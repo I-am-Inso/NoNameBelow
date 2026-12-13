@@ -117,12 +117,21 @@ class NavigationProgressTracker(
         return NavigationEdge(from, to) in failedEdges
     }
 
-    private fun synchronizeRevision(mapRevision: Long) {
-        val prior = currentMapRevision
-        if (prior == mapRevision) return
-        currentMapRevision = mapRevision
+    /**
+     * A map revision is a visual-content version, not a floor identity. New reveals
+     * must not erase failed-edge evidence or the no-progress guard. Reset explicitly
+     * when a new floor/run is positively recognized.
+     */
+    fun resetForNewFloor() {
+        currentMapRevision = null
         pendingEdge = null
         failedEdges.clear()
+        visited.clear()
+        confirmedCell = null
         noProgressActions = 0
+    }
+
+    private fun synchronizeRevision(mapRevision: Long) {
+        currentMapRevision = mapRevision
     }
 }
