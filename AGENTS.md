@@ -1,0 +1,46 @@
+# Agent instructions — No Name Below Bot
+
+## Mandatory project-memory procedure
+
+Before doing any work in this repository, every AI agent MUST:
+
+1. Read `docs/PROJECT_ROADMAP.md` completely.
+2. Read the relevant product specification and implementation plan linked from the roadmap.
+3. Inspect the current GitHub branch, PRs, latest commit, CI status, and releases before assuming what is implemented.
+4. Inspect existing source code and tests before proposing or implementing a feature.
+5. Distinguish implementation, automated verification, and real-device/game verification. Never promote one status into another without evidence.
+
+The roadmap is the project's canonical high-level source of truth. Do not rely on chat history alone.
+
+## Avoid duplicate work
+
+- Search the codebase, tests, roadmap, specifications, plans, PRs, and commit history before creating a new module or repeating a task.
+- Extend existing components where appropriate; do not create a second implementation of an existing capability.
+- If documentation conflicts with the current code, inspect the latest code/PR/CI and update the roadmap with the discrepancy. Do not silently assume an old document is correct.
+- Keep detailed implementation plans in their existing files. The roadmap is an index and status summary, not a duplicate implementation plan.
+
+## Required updates
+
+After every material change, update `docs/PROJECT_ROADMAP.md` in the same branch/PR when practical. Record:
+- what changed and where;
+- branch, commit, PR and build/release identifiers;
+- automated test/build result;
+- device/game test result (or explicitly "not tested");
+- remaining limitations, risks and the next concrete step.
+
+Update the milestone status only when its acceptance criteria are met. Record important architectural decisions as separate dated ADRs under `docs/adr/`, linking them from the roadmap. Preserve the history of superseded decisions.
+
+## Safety and collaboration constraints
+
+- Keep processing local on-device unless the user explicitly approves otherwise.
+- Do not add root requirements, anti-cheat bypass, stealth, or network-protocol manipulation.
+- Unknown/low-confidence states, stale frames, failed postconditions, or repeated no-progress must fail safe.
+- Keep actions bounded and emergency stop authoritative.
+- Do not merge or close pull requests without explicit user approval.
+- Do not claim a feature works in the game solely because code compiles or unit tests pass.
+
+## User workflow
+
+- User works on Windows/PowerShell and prefers complete, ready-to-run deliverables and a small number of meaningful integrated tests.
+- Give the architecture, required/optional/experimental elements, risks, and acceptance criteria before substantial implementation.
+- Prefer one end-to-end validation pass over many redundant micro-tests when practical.
