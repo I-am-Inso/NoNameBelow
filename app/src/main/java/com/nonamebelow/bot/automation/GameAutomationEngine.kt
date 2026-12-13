@@ -35,6 +35,8 @@ class GameAutomationEngine(
     private val minimumActionIntervalMillis: Long = 1_200L,
     private val postconditionTimeoutMillis: Long = 15_000L,
     private val navigationTracker: NavigationProgressTracker = NavigationProgressTracker(),
+    private val floorIdentityTracker: FloorHudIdentityTracker = FloorHudIdentityTracker(),
+    private val floorCoverageTracker: FloorCoverageTracker = FloorCoverageTracker(),
 ) {
     private var lastActionAtMillis: Long? = null
     private var pendingExpectedState: GameState? = null
@@ -60,6 +62,8 @@ class GameAutomationEngine(
         pendingActionStartedAtMillis = null
         pendingSinceMillis = null
         navigationTracker.resetForNewFloor()
+        floorIdentityTracker.reset()
+        floorCoverageTracker.resetForNewFloor()
         events.record(AutomationEvent("BOT_STARTED", "Автономный цикл запущен", clockMillis()))
     }
 
@@ -94,7 +98,21 @@ class GameAutomationEngine(
             navigationTracker.failedDirectedEdges,
         )
         val observation = recognizer.recognize(frame)
-        if (observation.state == GameState.HOME) navigationTracker.resetForNewFloor()
+        if (observation.state == GameState.HOME) {
+            navigationTracker.resetForNewFloor()
+            floorIdentityTracker.reset()
+            floorCoverageTracker.resetForNewFloor()
+        } else {
+            when (floorIdentityTracker.observe(observation.floorHudReading)) {
+                FloorIdentityUpdate.INITIALIZED -> events.record(AutomationEvent("FLOOR_IDENTITY_INITIALIZED", floorIdentityTracker.currentIdentity.toString(), now))
+                FloorIdentityUpdate.TRANSITION_CONFIRMED -> {
+                    navigationTracker.resetForNewFloor()
+                    floorCoverageTracker.resetForNewFloor()
+                    events.record(AutomationEvent("FLOOR_CHANGED", floorIdentityTracker.currentIdentity.toString(), now))
+                }
+                FloorIdentityUpdate.UNKNOWN, FloorIdentityUpdate.UNCHANGED -> Unit
+            }
+        }
         events.record(AutomationEvent("OBSERVATION", "${observation.state} confidence=${observation.stateConfidence}", now))
         var failedEdgeThisFrame = false
 
