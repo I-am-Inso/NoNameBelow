@@ -251,3 +251,19 @@ Implementation requirements:
 Acceptance tests must cover: stable I→II transition resets per-floor ledgers; a single noisy OCR frame does not reset; a map reveal with unchanged HUD does not reset; unknown layer text pauses/retains memory; and a descriptor change is handled without mixing objectives between floors.
 
 Status: requirement and visual ROI evidence confirmed from the supplied screenshot; OCR/recognizer implementation and device verification are not yet complete.
+
+
+## 14. Live navigation-memory integration
+
+The first live integration pass now connects the tracker to the observe-decide-act loop:
+- A memory-aware recognizer contract receives immutable snapshots of visited cells and failed directed edges before each frame is analyzed.
+- DungeonScreenRecognizer merges tracker visits with its local visit set and passes failed directed edges into MinimapFrameAnalyzer / FrontierRoutePlanner.
+- A game-field frontier action registers one expected directed cell transition. A confirmed arrival resolves it as progress.
+- If the player remains at the source through the bounded timeout, the directed edge is marked failed; the engine waits for a fresh frame before replanning so the just-produced stale proposal cannot immediately repeat the same tap.
+- The failed edge is directional; A→B does not block B→A. Minimap long-distance destinations do not create a false single-edge record.
+- Input dispatch failure cancels the pending transition rather than recording a false navigation failure.
+- Three consecutive no-progress transitions still cause a safe pause through NavigationProgressTracker.
+
+Regression coverage includes a live-engine scenario where a failed game-field edge is passed back to the recognizer and the next frame selects an alternate frontier.
+
+Known boundary: this does not yet integrate FloorCoverageTracker with actual room/chest/stairs recognition. It also does not yet implement the HUD OCR recognizer; the floor identity source and acceptance rules are documented in section 13. The navigation engine integration remains subject to CI and real-device verification.
