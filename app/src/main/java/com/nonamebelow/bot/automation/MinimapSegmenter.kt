@@ -59,23 +59,42 @@ class MinimapSegmenter(
             for (x in 0 until region.width) {
                 val frameX = region.left + x
                 val frameY = region.top + y
-                if (excludedRegions.any { frameX >= it.left && frameX < it.rightExclusive &&
-                        frameY >= it.top && frameY < it.bottomExclusive }) continue
+                var excluded = false
+                for (overlay in excludedRegions) {
+                    if (frameX >= overlay.left && frameX < overlay.rightExclusive &&
+                        frameY >= overlay.top && frameY < overlay.bottomExclusive
+                    ) {
+                        excluded = true
+                        break
+                    }
+                }
+                if (excluded) continue
 
                 val offset = (frameY * frame.width + frameX) * ScreenFrame.BYTES_PER_PIXEL
+                if ((frame.pixels[offset + 3].toInt() and 0xFF) == 0) continue
                 val red = frame.pixels[offset].toInt() and 0xFF
                 val green = frame.pixels[offset + 1].toInt() and 0xFF
                 val blue = frame.pixels[offset + 2].toInt() and 0xFF
-                val matches = listOfNotNull(
-                    profile.walkable?.takeIf { it.matches(red, green, blue) }?.let { MinimapCellClass.WALKABLE to it.confidence },
-                    profile.blocked?.takeIf { it.matches(red, green, blue) }?.let { MinimapCellClass.BLOCKED to it.confidence },
-                    profile.player?.takeIf { it.matches(red, green, blue) }?.let { MinimapCellClass.PLAYER_CANDIDATE to it.confidence },
-                    profile.target?.takeIf { it.matches(red, green, blue) }?.let { MinimapCellClass.TARGET_CANDIDATE to it.confidence },
-                )
-                if (matches.size == 1) {
+
+                var matchedClass = MinimapCellClass.UNKNOWN
+                var matchedConfidence = 0f
+                var matchCount = 0
+                fun consider(range: RgbRange?, type: MinimapCellClass) {
+                    if (range != null && range.matches(red, green, blue)) {
+                        matchCount++
+                        matchedClass = type
+                        matchedConfidence = range.confidence
+                    }
+                }
+                consider(profile.walkable, MinimapCellClass.WALKABLE)
+                consider(profile.blocked, MinimapCellClass.BLOCKED)
+                consider(profile.player, MinimapCellClass.PLAYER_CANDIDATE)
+                consider(profile.target, MinimapCellClass.TARGET_CANDIDATE)
+
+                if (matchCount == 1) {
                     val index = y * region.width + x
-                    classes[index] = MinimapMask.encode(matches[0].first)
-                    confidences[index] = matches[0].second
+                    classes[index] = MinimapMask.encode(matchedClass)
+                    confidences[index] = matchedConfidence
                 }
             }
         }
