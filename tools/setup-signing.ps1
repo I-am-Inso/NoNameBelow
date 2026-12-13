@@ -25,21 +25,19 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $Keytool = Get-Command keytool -ErrorAction SilentlyContinue
-if (-not $Keytool) {
-    $Candidates = @(
-        (Join-Path $env:JAVA_HOME "bin\keytool.exe"),
-        (Join-Path $env:ProgramFiles "Android\Android Studio\jbr\bin\keytool.exe"),
-        (Join-Path $env:LOCALAPPDATA "Programs\Android Studio\jbr\bin\keytool.exe")
-    ) | Where-Object { $_ -and (Test-Path $_) }
-    if ($Candidates.Count -gt 0) {
-        $KeytoolPath = $Candidates[0]
-    }
-    else {
-        throw "keytool.exe не найден. Установи JDK 17 или Android Studio и добавь keytool в PATH."
-    }
+$KeytoolPath = $null
+if ($Keytool) {
+    $KeytoolPath = $Keytool.Source
 }
 else {
-    $KeytoolPath = $Keytool.Source
+    $Candidates = @()
+    if ($env:JAVA_HOME) { $Candidates += (Join-Path $env:JAVA_HOME "bin\keytool.exe") }
+    if ($env:ProgramFiles) { $Candidates += (Join-Path $env:ProgramFiles "Android\Android Studio\jbr\bin\keytool.exe") }
+    if ($env:LOCALAPPDATA) { $Candidates += (Join-Path $env:LOCALAPPDATA "Programs\Android Studio\jbr\bin\keytool.exe") }
+    $KeytoolPath = $Candidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+}
+if (-not $KeytoolPath -or -not (Test-Path $KeytoolPath)) {
+    throw "keytool.exe не найден. Установи JDK 17 или Android Studio и добавь keytool в PATH."
 }
 
 $SecurePassword = Read-Host "Придумай пароль для постоянного ключа подписи (не менее 16 символов)" -AsSecureString
@@ -48,10 +46,11 @@ if ($Password.Length -lt 16) {
     throw "Пароль должен содержать не менее 16 символов."
 }
 
-if (-not (Test-Path $KeystorePath)) {
-    $PasswordFile = [System.IO.Path]::GetTempFileName()
-    try {
-        [System.IO.File]::WriteAllText($PasswordFile, $Password, [System.Text.Encoding]::ASCII)
+$PasswordFile = [System.IO.Path]::GetTempFileName()
+try {
+    [System.IO.File]::WriteAllText($PasswordFile, $Password, [System.Text.Encoding]::ASCII)
+
+    if (-not (Test-Path $KeystorePath)) {
         $KeytoolArgs = @(
             "-genkeypair", "-v",
             "-keystore", $KeystorePath,
@@ -68,12 +67,17 @@ if (-not (Test-Path $KeystorePath)) {
             throw "keytool не смог создать ключ подписи."
         }
     }
-    finally {
-        Remove-Item $PasswordFile -Force -ErrorAction SilentlyContinue
+    else {
+        Write-Host "Найден существующий keystore — использую его, новый ключ не создаю." -ForegroundColor Yellow
+    }
+
+    & $KeytoolPath -list -keystore $KeystorePath -alias $Alias -storepass:file $PasswordFile
+    if ($LASTEXITCODE -ne 0) {
+        throw "Пароль не подходит к существующему keystore или alias отсутствует. Секреты не изменены."
     }
 }
-else {
-    Write-Host "Найден существующий keystore — использую его, новый ключ не создаю." -ForegroundColor Yellow
+finally {
+    Remove-Item $PasswordFile -Force -ErrorAction SilentlyContinue
 }
 
 $KeystoreBase64 = [Convert]::ToBase64String([System.IO.File]::ReadAllBytes($KeystorePath))
@@ -94,3 +98,6 @@ if ($LASTEXITCODE -ne 0) {
     throw "Не удалось запустить workflow. Можно запустить Android CI вручную на ветке $Branch."
 }
 Write-Host "Workflow запущен. APK появится в GitHub Releases после успешной сборки." -ForegroundColor Green
+
+$Password = $null
+$KeystoreBase64 = $null
