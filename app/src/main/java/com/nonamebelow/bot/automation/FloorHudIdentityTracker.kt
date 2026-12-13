@@ -135,7 +135,7 @@ object FloorHudTextParser {
         var result = 0
         for (index in value.indices) {
             val current = values.getValue(value[index])
-            val next = value.getOrNull(index + 1)?.let(values::getValue) ?: 0
+            val next = value.getOrNull(index + 1)?.let { values[it] ?: 0 } ?: 0
             result += if (current < next) -current else current
         }
         if (result !in 1..100 || toRoman(result) != value) return null
