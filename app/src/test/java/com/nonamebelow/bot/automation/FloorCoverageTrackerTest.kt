@@ -1,0 +1,68 @@
+package com.nonamebelow.bot.automation
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class FloorCoverageTrackerTest {
+    @Test
+    fun fullClearDoesNotDescendWhileDiscoveredRoomsOrLootRemain() {
+        val tracker = FloorCoverageTracker()
+        tracker.discover("north-room", FloorObjectiveKind.ROOM, GridPoint(5, 2))
+        tracker.discover("chest-1", FloorObjectiveKind.CHEST, GridPoint(4, 3))
+
+        assertFalse(tracker.canDescend(stairsConfirmedReachable = true))
+        tracker.complete("north-room")
+        assertFalse(tracker.canDescend(stairsConfirmedReachable = true))
+        tracker.complete("chest-1")
+        assertTrue(tracker.canDescend(stairsConfirmedReachable = true))
+        assertTrue(tracker.isPerfectClear)
+        assertEquals(100, tracker.coveragePercent)
+    }
+
+    @Test
+    fun blockedOrUncertainObjectivesNeverCountAsPerfectClear() {
+        val tracker = FloorCoverageTracker()
+        tracker.discover("locked-door", FloorObjectiveKind.FRONTIER, GridPoint(8, 1))
+        tracker.markBlocked("locked-door", "Key required")
+
+        assertTrue(tracker.canDescend(stairsConfirmedReachable = true))
+        assertFalse(tracker.isPerfectClear)
+        assertEquals(0, tracker.coveragePercent)
+    }
+
+    @Test
+    fun fastExitCanDescendWithoutClearingEveryRoom() {
+        val tracker = FloorCoverageTracker(FloorExplorationMode.FAST_EXIT)
+        tracker.discover("side-room", FloorObjectiveKind.ROOM, GridPoint(3, 7))
+
+        assertFalse(tracker.canDescend(stairsConfirmedReachable = false))
+        assertTrue(tracker.canDescend(stairsConfirmedReachable = true))
+        assertFalse(tracker.isPerfectClear)
+    }
+
+    @Test
+    fun newlyDiscoveredObjectivesDoNotErasePreviouslyCompletedWork() {
+        val tracker = FloorCoverageTracker()
+        tracker.discover("room-a", FloorObjectiveKind.ROOM, GridPoint(1, 1))
+        tracker.complete("room-a")
+        tracker.discover("room-b", FloorObjectiveKind.ROOM, GridPoint(2, 1))
+
+        assertEquals(FloorObjectiveStatus.COMPLETED, tracker.objectives.first { it.id == "room-a" }.status)
+        assertEquals(1, tracker.unresolvedCount)
+        assertFalse(tracker.canDescend(stairsConfirmedReachable = true))
+    }
+
+    @Test
+    fun floorResetClearsOnlyTheCurrentCoverageLedger() {
+        val tracker = FloorCoverageTracker()
+        tracker.discover("room-a", FloorObjectiveKind.ROOM, GridPoint(1, 1))
+        tracker.complete("room-a")
+        tracker.resetForNewFloor()
+
+        assertTrue(tracker.objectives.isEmpty())
+        assertFalse(tracker.isPerfectClear)
+        assertEquals(0, tracker.coveragePercent)
+    }
+}
