@@ -38,7 +38,7 @@ class GameAutomationPolicyTest {
         assertIs<BotCommand.Pause>(result)
     }
 
-    @Test fun confirmedMinimapFrontierProducesSingleTapToGoalCell() {
+    @Test fun confirmedFrontierUsesGameFieldDirectionAndVerifiesOneCellStep() {
         val start = GridPoint(4, 5)
         val goal = GridPoint(7, 5)
         val proposal = NavigationProposal(
@@ -57,7 +57,7 @@ class GameAutomationPolicyTest {
         )
         assertEquals(GameTarget.MAP_FRONTIER, tap.target)
         assertEquals(proposal.targetPoint, tap.point)
-        assertEquals(goal, tap.expectedPlayerCell)
+        assertEquals(GridPoint(5, 5), tap.expectedPlayerCell)
         assertEquals(start, tap.sourcePlayerCell)
     }
 

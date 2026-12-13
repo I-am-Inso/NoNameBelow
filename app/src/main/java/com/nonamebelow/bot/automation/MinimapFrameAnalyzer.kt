@@ -23,7 +23,7 @@ class MinimapFrameAnalyzer(
         require(minimumWalkableRatio.isFinite() && minimumWalkableRatio in 0f..1f)
     }
 
-    fun analyze(frame: ScreenFrame): MinimapFrameAnalysis {
+    fun analyze(frame: ScreenFrame, visitedCells: Set<GridPoint> = emptySet()): MinimapFrameAnalysis {
         val region = PixelRegion.fromNormalized(
             frameWidth = frame.width,
             frameHeight = frame.height,
@@ -32,20 +32,24 @@ class MinimapFrameAnalyzer(
             right = MINIMAP_RIGHT,
             bottom = MINIMAP_BOTTOM,
         )
-        val gridWidth = region.width / blockSize
-        val gridHeight = region.height / blockSize
+        val gridWidth = GRID_WIDTH
+        val gridHeight = GRID_HEIGHT
         require(gridWidth > 2 && gridHeight > 2) { "Minimap region is too small" }
 
         val rawWalkable = BooleanArray(gridWidth * gridHeight)
         for (gy in 0 until gridHeight) for (gx in 0 until gridWidth) {
             var matches = 0
-            for (dy in 0 until blockSize) for (dx in 0 until blockSize) {
-                val x = region.left + gx * blockSize + dx
-                val y = region.top + gy * blockSize + dy
+            val left = region.left + gx * region.width / gridWidth
+            val right = region.left + (gx + 1) * region.width / gridWidth
+            val top = region.top + gy * region.height / gridHeight
+            val bottom = region.top + (gy + 1) * region.height / gridHeight
+            var samples = 0
+            for (y in top until bottom) for (x in left until right) {
                 if (isWalkablePixel(frame, x, y)) matches++
+                samples++
             }
             rawWalkable[gy * gridWidth + gx] =
-                matches.toFloat() / (blockSize * blockSize) >= minimumWalkableRatio
+                samples > 0 && matches.toFloat() / samples >= minimumWalkableRatio
         }
 
         // Majority filtering suppresses thin diagonal hatching; closing fills tiny gaps.
@@ -71,8 +75,8 @@ class MinimapFrameAnalyzer(
             nearestWalkableCell(
                 grid,
                 GridPoint(
-                    x = ((centerX - region.left) / blockSize).toInt(),
-                    y = ((centerY - region.top) / blockSize).toInt(),
+                    x = (((centerX - region.left) / region.width) * gridWidth).toInt(),
+                    y = (((centerY - region.top) / region.height) * gridHeight).toInt(),
                 ),
                 maximumRadius = 4,
             )
@@ -81,7 +85,7 @@ class MinimapFrameAnalyzer(
             FrontierRoutePlanner.propose(
                 grid = grid,
                 start = it,
-                visited = setOf(it),
+                visited = visitedCells,
                 minimumConfidence = MINIMUM_GRID_CONFIDENCE,
             )
         }
@@ -251,6 +255,8 @@ class MinimapFrameAnalyzer(
     }
 
     private companion object {
+        const val GRID_WIDTH = 60
+        const val GRID_HEIGHT = 65
         const val MINIMAP_LEFT = 0.049f
         const val MINIMAP_TOP = 0.734f
         const val MINIMAP_RIGHT = 0.246f

@@ -39,13 +39,14 @@ class GameAutomationPolicy(
             proposal.targetConfidence < 0.90f
         ) return BotCommand.Pause("Недостаточная уверенность карты, игрока или цели")
         val point = proposal.targetPoint
-            ?: return BotCommand.Pause("Не удалось вычислить точку цели на мини-карте")
-        if (proposal.start == proposal.goal) return BotCommand.Wait("Игрок уже находится у выбранной границы")
+            ?: return BotCommand.Pause("Не удалось вычислить безопасное направление на игровом поле")
+        val nextStep = proposal.nextStep ?: return BotCommand.Pause("Не найден следующий шаг маршрута")
+        if (proposal.start == nextStep) return BotCommand.Wait("Игрок уже находится у выбранной границы")
         return BotCommand.Tap(
             target = GameTarget.MAP_FRONTIER,
             point = point,
             expectedState = GameState.MOVING,
-            expectedPlayerCell = proposal.goal,
+            expectedPlayerCell = nextStep,
             sourcePlayerCell = proposal.start,
         )
     }

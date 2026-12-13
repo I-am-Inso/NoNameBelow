@@ -38,6 +38,7 @@ class GameAutomationEngine(
     private var lastTarget: GameTarget? = null
     private var lastTargetPoint: com.nonamebelow.bot.platform.NormalizedPoint? = null
     private var lastTargetActionAtMillis: Long? = null
+    private var lastSourcePlayerCell: GridPoint? = null
     private var stopped: Boolean = true
     private var halted: Boolean = false
 
@@ -122,6 +123,7 @@ class GameAutomationEngine(
         }
         val previousTargetAt = lastTargetActionAtMillis
         if (command.target == lastTarget && command.point == lastTargetPoint &&
+            command.sourcePlayerCell == lastSourcePlayerCell &&
             previousTargetAt != null && now - previousTargetAt < 5_000L
         ) {
             halted = true
@@ -134,6 +136,7 @@ class GameAutomationEngine(
             lastTarget = command.target
             lastTargetPoint = command.point
             lastTargetActionAtMillis = now
+            lastSourcePlayerCell = command.sourcePlayerCell
             pendingExpectedState = if (command.expectedPlayerCell == null) command.expectedState else null
             pendingPlayerCell = command.expectedPlayerCell
             pendingSinceMillis = now

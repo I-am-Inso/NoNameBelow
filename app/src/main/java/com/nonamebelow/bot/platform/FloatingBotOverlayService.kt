@@ -14,6 +14,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import java.io.File
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -39,6 +40,7 @@ import kotlinx.coroutines.withContext
 class FloatingBotOverlayService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val rawInputController = AccessibilityInputController()
+    private val runEventLogger by lazy { RunEventLogger(File(filesDir, "diagnostics")) }
     // Re-check the run state at the last possible moment so a pause/stop cancels queued taps.
     private val inputController = object : InputController {
         override suspend fun tap(normalizedX: Float, normalizedY: Float): InputResult {
@@ -55,6 +57,7 @@ class FloatingBotOverlayService : Service() {
         input = inputController,
         events = AutomationEventSink { event ->
             BotControlRuntime.publishDiagnostic("${event.name}: ${event.detail}")
+            scope.launch(Dispatchers.IO) { runCatching { runEventLogger.record(event) } }
         },
         clockMillis = { SystemClock.elapsedRealtime() },
     )
