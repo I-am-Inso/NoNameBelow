@@ -136,7 +136,10 @@ class MainActivity : ComponentActivity() {
         setContentView(content)
         ViewCompat.requestApplyInsets(content)
         UpdateScheduler.schedule(this)
-        if (updateRepository.isConfigured()) UpdateScheduler.checkNow(this)
+        if (updateRepository.isConfigured()) {
+            updateStatus.text = "GitHub подключён. Фоновая проверка выполняется примерно раз в 24 часа."
+            UpdateScheduler.checkNow(this)
+        }
         observeRuntime()
         observeViewModel()
     }
@@ -431,8 +434,8 @@ class MainActivity : ComponentActivity() {
                 dialog.setOnShowListener {
                     dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                         val token = tokenInput.text.toString().trim()
-                        if (token.isBlank()) {
-                            updateStatus.text = "Введи GitHub token"
+                        if (!token.startsWith("github_pat_")) {
+                            updateStatus.text = "Нужен Fine-grained token, начинающийся с github_pat_"
                             return@setOnClickListener
                         }
                         dialog.dismiss()
