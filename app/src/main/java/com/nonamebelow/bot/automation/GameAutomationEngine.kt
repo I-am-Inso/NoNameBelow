@@ -8,6 +8,10 @@ fun interface GameScreenRecognizer {
     suspend fun recognize(frame: ScreenFrame): GameObservation
 }
 
+interface NavigationMemoryAwareRecognizer {
+    fun updateNavigationMemory(visitedCells: Set<GridPoint>, failedEdges: Set<NavigationEdge>)
+}
+
 fun interface AutomationEventSink {
     fun record(event: AutomationEvent)
 }
@@ -30,6 +34,7 @@ class GameAutomationEngine(
     private val maximumFrameAgeMillis: Long = 1_500L,
     private val minimumActionIntervalMillis: Long = 1_200L,
     private val postconditionTimeoutMillis: Long = 15_000L,
+    private val navigationTracker: NavigationProgressTracker = NavigationProgressTracker(),
 ) {
     private var lastActionAtMillis: Long? = null
     private var pendingExpectedState: GameState? = null
@@ -54,6 +59,7 @@ class GameAutomationEngine(
         pendingVerifyIntermediateProgress = false
         pendingActionStartedAtMillis = null
         pendingSinceMillis = null
+        navigationTracker.resetForNewFloor()
         events.record(AutomationEvent("BOT_STARTED", "Автономный цикл запущен", clockMillis()))
     }
 
@@ -83,7 +89,12 @@ class GameAutomationEngine(
             return AutomationResult(null, command)
         }
 
+        (recognizer as? NavigationMemoryAwareRecognizer)?.updateNavigationMemory(
+            navigationTracker.visitedCells,
+            navigationTracker.failedDirectedEdges,
+        )
         val observation = recognizer.recognize(frame)
+        if (observation.state == GameState.HOME) navigationTracker.resetForNewFloor()
         events.record(AutomationEvent("OBSERVATION", "${observation.state} confidence=${observation.stateConfidence}", now))
 
         val expectedCell = pendingPlayerCell
@@ -95,6 +106,14 @@ class GameAutomationEngine(
                 pendingVerifyIntermediateProgress = false
                 pendingActionStartedAtMillis = null
                 pendingSinceMillis = null
+                if (lastTarget == GameTarget.MAP_FRONTIER) {
+                    val revision = observation.navigationProposal?.mapRevision ?: 0L
+                    val decision = navigationTracker.observe(currentCell, revision)
+                    if (decision == NavigationProgressDecision.PAUSE) {
+                        halted = true
+                        return AutomationResult(observation, BotCommand.Pause("Не удалось подтвердить безопасное положение после движения"))
+                    }
+                }
                 events.record(AutomationEvent("MOVEMENT_CONFIRMED", "Игрок достиг ячейки $expectedCell", now))
             } else {
                 val sourceCell = pendingSourcePlayerCell
@@ -111,12 +130,31 @@ class GameAutomationEngine(
                 if (now - started >= postconditionTimeoutMillis ||
                     now - actionStarted >= MAXIMUM_PROGRESS_ACTION_DURATION_MILLIS
                 ) {
-                    halted = true
-                    val reason = "Перемещение к $expectedCell не подтверждено; бот остановлен"
-                    events.record(AutomationEvent("MOVEMENT_TIMEOUT", reason, now))
-                    return AutomationResult(observation, BotCommand.Pause(reason))
+                    if (lastTarget == GameTarget.MAP_FRONTIER && currentCell != null) {
+                        val revision = observation.navigationProposal?.mapRevision ?: 0L
+                        val decision = navigationTracker.observe(currentCell, revision)
+                        pendingPlayerCell = null
+                        pendingSourcePlayerCell = null
+                        pendingVerifyIntermediateProgress = false
+                        pendingActionStartedAtMillis = null
+                        pendingSinceMillis = null
+                        if (decision == NavigationProgressDecision.NO_PROGRESS) {
+                            events.record(AutomationEvent("NAVIGATION_EDGE_FAILED", "Переход \${pendingSourcePlayerCell}→\${expectedCell} исключён; перестраиваю маршрут", now))
+                        } else {
+                            halted = true
+                            val reason = "Нет безопасного подтверждения движения ($decision); бот остановлен"
+                            events.record(AutomationEvent("MOVEMENT_TIMEOUT", reason, now))
+                            return AutomationResult(observation, BotCommand.Pause(reason))
+                        }
+                    } else {
+                        halted = true
+                        val reason = "Перемещение к $expectedCell не подтверждено; бот остановлен"
+                        events.record(AutomationEvent("MOVEMENT_TIMEOUT", reason, now))
+                        return AutomationResult(observation, BotCommand.Pause(reason))
+                    }
+                } else {
+                    return AutomationResult(observation, BotCommand.Wait("Ожидание перемещения к $expectedCell"))
                 }
-                return AutomationResult(observation, BotCommand.Wait("Ожидание перемещения к $expectedCell"))
             }
         }
 
@@ -138,6 +176,10 @@ class GameAutomationEngine(
             }
         }
 
+        val stableProposal = observation.navigationProposal
+        if (stableProposal != null && pendingPlayerCell == null) {
+            navigationTracker.observe(stableProposal.start, stableProposal.mapRevision)
+        }
         val command = policy.decide(observation)
         if (command !is BotCommand.Tap) {
             if (command is BotCommand.Pause) events.record(AutomationEvent("SAFE_PAUSE", command.reason, now))
@@ -157,6 +199,15 @@ class GameAutomationEngine(
             return AutomationResult(observation, BotCommand.Pause("Повтор той же точки заблокирован"))
         }
 
+        if (command.target == GameTarget.MAP_FRONTIER) {
+            val source = command.sourcePlayerCell
+            val destination = command.expectedPlayerCell
+            val revision = observation.navigationProposal?.mapRevision ?: 0L
+            if (source == null || destination == null || !navigationTracker.expectTransition(source, destination, revision)) {
+                halted = true
+                return AutomationResult(observation, BotCommand.Pause("Переход уже не разрешён навигационной памятью; бот остановлен"))
+            }
+        }
         val result = input.tap(command.point.x, command.point.y)
         if (result == InputResult.Dispatched) {
             lastActionAtMillis = now
@@ -172,6 +223,7 @@ class GameAutomationEngine(
             pendingSinceMillis = now
             events.record(AutomationEvent("ACTION_DISPATCHED", "${command.target} at ${command.point}", now))
         } else {
+            if (command.target == GameTarget.MAP_FRONTIER) navigationTracker.observe(command.sourcePlayerCell, observation.navigationProposal?.mapRevision ?: 0L)
             halted = true
             events.record(AutomationEvent("ACTION_FAILED", result.toString(), now))
         }
