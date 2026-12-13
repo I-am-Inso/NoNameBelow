@@ -1,0 +1,92 @@
+package com.nonamebelow.bot.automation
+
+import com.nonamebelow.bot.platform.NormalizedPoint
+
+/** Game states are deliberately explicit; UNKNOWN never authorizes an action. */
+enum class GameState {
+    HOME,
+    DUNGEON_ENTRY,
+    FLOOR_MAP,
+    MINIMAP_CLOSED,
+    MOVING,
+    COMBAT,
+    COMBAT_RESULT,
+    CHEST_APPROACH,
+    CHEST_REWARD,
+    FLOOR_EXIT,
+    ROUTE_SELECTION,
+    RETREAT_CONFIRMATION,
+    RUN_RESULT,
+    ERROR_RECOVERY,
+    UNKNOWN,
+}
+
+enum class GameTarget {
+    ENTER_DUNGEON,
+    MINIMAP_TOGGLE,
+    MAP_FRONTIER,
+    CHEST_INTERACT,
+    REWARD_CONTINUE,
+    FLOOR_EXIT,
+    CROSSED_SWORDS_ROUTE,
+    RUN_AGAIN,
+    RETURN_TO_SHELTER,
+}
+
+data class DetectedTarget(
+    val kind: GameTarget,
+    val point: NormalizedPoint,
+    val confidence: Float,
+) {
+    init { require(confidence.isFinite() && confidence in 0f..1f) }
+}
+
+/** Proposed route metadata for diagnostics only; it is never an input command. */
+data class NavigationProposal(
+    val start: GridPoint,
+    val nextStep: GridPoint?,
+    val goal: GridPoint,
+    val reachable: Boolean,
+    val mapConfidence: Float,
+    val playerConfidence: Float,
+    val targetConfidence: Float,
+    val mapRevision: Long,
+) {
+    init {
+        require(mapConfidence.isFinite() && mapConfidence in 0f..1f)
+        require(playerConfidence.isFinite() && playerConfidence in 0f..1f)
+        require(targetConfidence.isFinite() && targetConfidence in 0f..1f)
+        require(mapRevision >= 0L)
+        require(!reachable || nextStep != null || start == goal)
+    }
+}
+
+data class GameObservation(
+    val state: GameState,
+    val stateConfidence: Float,
+    val targets: List<DetectedTarget>,
+    val capturedAtMillis: Long,
+    val frameWidth: Int,
+    val frameHeight: Int,
+    val navigationProposal: NavigationProposal? = null,
+) {
+    init {
+        require(stateConfidence.isFinite() && stateConfidence in 0f..1f)
+        require(capturedAtMillis >= 0L)
+        require(frameWidth > 0 && frameHeight > 0)
+    }
+
+    fun target(kind: GameTarget, minimumConfidence: Float): DetectedTarget? =
+        targets.firstOrNull { it.kind == kind && it.confidence >= minimumConfidence }
+}
+
+sealed interface BotCommand {
+    data class Tap(
+        val target: GameTarget,
+        val point: NormalizedPoint,
+        val expectedState: GameState,
+    ) : BotCommand
+
+    data class Wait(val reason: String) : BotCommand
+    data class Pause(val reason: String) : BotCommand
+}

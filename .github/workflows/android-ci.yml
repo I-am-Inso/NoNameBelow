@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   push:
-    branches: ["main", "work/**"]
+    branches: ["main", "work/**", "feature/**"]
   pull_request:
   workflow_dispatch:
 
@@ -51,20 +51,12 @@ jobs:
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
 
-      - name: Upload debug APK artifact
-        uses: actions/upload-artifact@v4
-        continue-on-error: true
-        with:
-          name: NoNameBelowBot-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Publish APK as a GitHub pre-release asset
+      - name: Publish APK directly as a GitHub pre-release asset
         if: github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          test -s app/build/outputs/apk/debug/app-debug.apk
           TAG="ci-build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
           gh release create "$TAG" app/build/outputs/apk/debug/app-debug.apk#NoNameBelowBot-debug.apk \
             --repo "$GITHUB_REPOSITORY" \
