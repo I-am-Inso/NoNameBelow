@@ -53,6 +53,22 @@ class FloorHudIdentityTrackerTest {
         assertEquals(first, tracker.currentIdentity)
     }
 
+
+    @Test
+    fun textParserAcceptsExpectedHudShapeAndRomanLayer() {
+        val reading = FloorHudTextParser.parse(" T2 ", " II ", "/10", 0.97f)
+        assertEquals(DungeonFloorIdentity("T2", 2, 10), reading?.identity)
+        assertEquals(0.97f, reading?.confidence)
+    }
+
+    @Test
+    fun textParserRejectsMalformedOrImpossibleHudValues() {
+        assertNull(FloorHudTextParser.parse("T2", "0", "/10", 0.99f))
+        assertNull(FloorHudTextParser.parse("T2", "XI", "/10", 0.99f))
+        assertNull(FloorHudTextParser.parse("T2", "II", "/1", 0.99f))
+        assertNull(FloorHudTextParser.parse("T?", "I", "/10", 0.99f))
+    }
+
     @Test
     fun resetForNewRunClearsIdentity() {
         val tracker = FloorHudIdentityTracker()
