@@ -491,6 +491,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun installPendingUpdate() {
+        if (BotControlRuntime.state.value != BotRunState.STOPPED ||
+            CaptureServiceRuntime.state.value != CaptureLifecycleState.STOPPED
+        ) {
+            updateStatus.text = "Установка отложена: сначала останови бота и захват экрана."
+            return
+        }
+
         val file = updateRepository.pendingUpdateFile()
         when (val result = ApkUpdateInstaller(this).install(file)) {
             InstallRequestResult.Started -> {
