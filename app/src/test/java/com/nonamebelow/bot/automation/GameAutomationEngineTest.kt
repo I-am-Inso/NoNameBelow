@@ -204,8 +204,8 @@ class GameAutomationEngineTest {
         )
         engine.start()
         val result = engine.process(frame(now))
-        assertIs<BotCommand.Tap>(result.command)
-        assertEquals(GameTarget.FLOOR_EXIT, result.command.target)
+        val tap = assertIs<BotCommand.Tap>(result.command)
+        assertEquals(GameTarget.FLOOR_EXIT, tap.target)
         assertEquals(1, input.points.size)
     }
 
