@@ -1,0 +1,202 @@
+# Minimap navigation reliability — design
+
+- Date: 2026-12-13
+- Status: Proposed for implementation
+- Parent decision: [ADR-001 — hybrid minimap and game-field movement](../../adr/ADR-001-hybrid-minimap-game-field-navigation.md)
+- Scope: reliable exploration of one dungeon floor using the minimap as both a map and a long-distance movement control.
+
+## 1. Goals
+
+1. Use the minimap for long-distance movement through confirmed revealed terrain.
+2. Use the main game field only when the next objective is an unknown passage/frontier that cannot be selected on the minimap.
+3. Avoid repeating failed movements and revisiting already exhausted frontiers.
+4. Detect real progress from fresh frames; a dispatched touch is never proof of movement.
+5. Keep all perception and decisions on-device. Never store or upload gameplay frames.
+6. Prefer a safe pause over guessing when player position, map geometry, or game state is uncertain.
+
+Non-goals for this iteration: combat automation, chest handling, route selection between floors, OCR-heavy general scene understanding, and learning from cloud services.
+
+## 2. Important findings in current implementation
+
+The current code already has the core hybrid input selection:
+- `DungeonScreenRecognizer` builds a 60×65 minimap grid and proposes a frontier.
+- `GameAutomationPolicy` uses a minimap destination for routes of at least four cells and a game-field directional tap for shorter frontier approaches.
+- `GameAutomationEngine` verifies the expected player cell and checks intermediate progress during long minimap travel.
+
+Two reliability gaps need to be addressed before long autonomous runs:
+
+1. `DungeonScreenRecognizer` clears `visitedCells` whenever `mapRevision` changes. The revision is a fingerprint of currently detected walkable cells; opening a new area changes it naturally. Therefore exploration can erase its own visit history.
+2. `NavigationProgressTracker` records failed directed edges and visited cells, but the current live `GameAutomationEngine` does not consult it. The tracker is not yet an effective loop-prevention mechanism.
+
+There is also a model limitation: the current analyzer labels every non-walkable cell UNKNOWN. It cannot yet distinguish a confirmed wall/obstacle from genuinely unexplored terrain. The planner must therefore remain conservative and treat uncertain cells as non-traversable.
+
+## 3. Navigation model
+
+Each floor maintains a session-local state:
+
+- `currentPlayerCell`: last stable player cell, confirmed from at least two fresh frames.
+- `knownWalkableCells`: cells classified as walkable with sufficient confidence.
+- `visitedCells`: cells occupied by the player after confirmed movement.
+- `frontierAttempts`: frontier targets already approached, with outcome and timestamp.
+- `failedDirectedEdges`: confirmed failed one-cell game-field transitions (A→B is distinct from B→A).
+- `pendingAction`: one active action, its source, target, input mode, start time and verification policy.
+- `floorSessionId`: local identity for the current floor; it is not the map fingerprint/revision.
+
+### Map revision versus floor identity
+
+A map revision means the visible map pixels/cell classifications changed. It must NOT reset visit history by itself. New reveal should update the known-cell set while preserving visited cells and prior frontier outcomes.
+
+Reset the floor session only after a positively recognized floor transition, a confirmed new run, or a clear loss of map-coordinate continuity. If the minimap appears to scroll/recenter and stable landmarks cannot be aligned, pause and recalibrate instead of carrying coordinates into a potentially different coordinate frame.
+
+## 4. Decision loop
+
+Every iteration follows this order:
+
+1. **Observe:** capture a fresh frame; reject stale frames.
+2. **Recognize state:** confirm dungeon/map is visible, minimap is open, player marker is localized, and no blocking dialog/result state is active.
+3. **Stabilize:** require the player cell to agree across two consecutive frames before planning or confirming a movement outcome.
+4. **Update map:** classify cells; merge newly confirmed walkable cells into the current floor map. Preserve visit history when only map revision changes.
+5. **Resolve pending action:** compare the stable player location with the action's source and target.
+6. **Select a frontier:** find walkable cells adjacent to unknown cells that are reachable from the player without crossing unknown/low-confidence cells or failed directed edges.
+7. **Select input mode:** use a minimap destination for a sufficiently long known-area route; otherwise use a game-field directional tap to reveal/approach the frontier.
+8. **Dispatch exactly one action:** never issue a burst of navigation taps.
+9. **Verify:** continue observing until expected progress, completion, or timeout. Do not plan another movement while an action is pending.
+10. **Replan:** after confirmed movement or map reveal, rebuild the route from the new player cell.
+
+## 5. Frontier scoring and selection
+
+First filter candidates:
+- Candidate is a confirmed walkable cell.
+- At least one orthogonal neighbor is UNKNOWN or below the walkability confidence threshold.
+- Candidate is reachable from the current player cell through confirmed walkable cells.
+- Candidate is not currently pending.
+- The corresponding directed approach edge is not marked failed.
+- Candidate has not been exhausted without new map information.
+
+Then rank candidates lexicographically or with a deterministic score:
+1. Lowest path cost from current player cell.
+2. Prefer a frontier that has not been attempted before.
+3. Prefer a frontier adjacent to a larger number of unknown cells (more likely to reveal new territory).
+4. Penalize recent no-progress attempts and repeated arrival at the same frontier.
+5. Use deterministic coordinate tie-breaking so identical observations do not produce random route changes.
+
+Visited cells remain valid transit nodes. They are excluded as fresh exploration goals only when their adjacent frontier has already been exhausted; do not make visited cells globally unwalkable.
+
+## 6. Input-mode selection
+
+### MINIMAP_DESTINATION
+
+Use when:
+- the destination cell is confirmed walkable and reachable;
+- the entire route is inside the known walkable component;
+- minimap ROI and player position confidence pass thresholds;
+- the route is long enough to justify a direct minimap tap (the current four-cell threshold remains provisional).
+
+Tap the center of the confirmed destination cell. For a long route, intermediate progress is valid if Manhattan distance to the destination decreases. If the player reaches the destination, complete the action. If progress stops, do not blindly tap the same point again; time out and replan/pause.
+
+### GAME_FIELD_DIRECTION
+
+Use when:
+- the next useful action is to approach a frontier or reveal an unknown passage;
+- the destination is not a confirmed selectable minimap cell, or only a short approach remains.
+
+Tap one conservative directional point on the main game field. Expect only the next adjacent player-cell transition, not the whole route. After movement, wait for the minimap to reveal new cells before choosing another frontier.
+
+### MIXED_ROUTE
+
+A mixed route is a sequence, not a multi-touch gesture:
+- one minimap destination action through known territory;
+- observe and verify arrival;
+- then one game-field directional action at the frontier;
+- observe and verify reveal/progress;
+- repeat.
+
+Unknown minimap cells are never tap targets.
+
+## 7. Postcondition and recovery rules
+
+For every action retain:
+- mode, source cell, target cell, tap point, map revision at dispatch, start timestamp;
+- last confirmed player cell and last progress timestamp;
+- expected outcome and timeout.
+
+Outcomes:
+- `PROGRESSED`: stable player cell moved closer to minimap destination, or reached expected adjacent cell for game-field action.
+- `COMPLETED`: stable player cell reached the requested destination/next step.
+- `NO_PROGRESS`: player remains at source after bounded timeout.
+- `UNEXPECTED_MOVEMENT`: player appears at a cell inconsistent with the expected transition.
+- `UNKNOWN`: player marker or minimap cannot be confidently read.
+
+Recovery:
+- On `PROGRESSED`, update last-progress time and continue observing; do not dispatch another tap.
+- On `COMPLETED`, record the visit and replan from the new cell.
+- On `NO_PROGRESS`, record the directed edge/frontier attempt as failed and replan once from a fresh stable observation. Never immediately repeat the same target.
+- If the same frontier fails again, mark it exhausted until the map changes in a way that makes a new route plausible.
+- On `UNEXPECTED_MOVEMENT` or `UNKNOWN`, pause immediately; do not infer a new route from uncertain coordinates.
+- After three consecutive no-progress actions in one floor session, pause and request user review.
+
+A map revision change during a pending action is not itself success. It is evidence to re-analyze; the player must still be localized.
+
+## 8. Floor/session reset policy
+
+Keep navigation memory across incremental map reveals. Reset only on:
+- positively recognized new floor/route transition;
+- confirmed new dungeon run;
+- explicit return to shelter/home followed by a new run.
+
+Do not reset because:
+- one or more unknown cells became walkable;
+- the map fingerprint changed;
+- the player moved;
+- a new frontier appeared.
+
+If the minimap coordinate frame appears to shift, do not reset silently. Pause with a diagnostic event such as `MAP_COORDINATE_FRAME_UNCERTAIN`.
+
+## 9. Diagnostics (compact, local only)
+
+Record structured events:
+- `PLAYER_CELL_CONFIRMED`
+- `MAP_REVISION_CHANGED`
+- `FRONTIER_SELECTED`
+- `NAV_MODE_SELECTED`
+- `ACTION_DISPATCHED`
+- `MOVEMENT_PROGRESS`
+- `MOVEMENT_CONFIRMED`
+- `NAV_EDGE_FAILED`
+- `FRONTIER_EXHAUSTED`
+- `NAV_REPLANNED`
+- `NAV_SAFE_PAUSE`
+
+Each event should contain only small scalar data: floor session ID, grid coordinates, mode, target, revision, confidence, elapsed time. No screenshots, video, OCR dumps, account data, or network upload.
+
+## 10. Implementation sequence
+
+1. **Fix memory lifetime:** stop clearing visited cells on every map revision; add tests proving a newly revealed cell does not erase earlier visits. Define explicit floor-session reset.
+2. **Integrate progress tracking:** make the live engine consult a tracker for confirmed movement, failed directed edges, and consecutive no-progress. Ensure the tracker is not reset by every incremental map revision.
+3. **Track frontier attempts:** distinguish not-tried, pending, reached-but-not-revealed, revealed-new-area, failed, and exhausted. Reopen an exhausted frontier only when relevant map evidence changes.
+4. **Make action lifecycle explicit:** one pending action at a time, stable-frame confirmation, bounded timeout, no blind repeated taps.
+5. **Improve route ranking:** nearest reachable frontier first, then novelty/reveal potential, with deterministic tie-breaking.
+6. **Add synthetic regression tests:** incremental reveal, repeated failed edge, reverse edge remains independently available, long minimap route, mixed route, player displacement, missing marker, stale frame, floor reset.
+7. **Run CI.** Only after CI passes should a single integrated device test be requested.
+
+## 11. Acceptance criteria
+
+Automated:
+- A map revision caused by revealing new cells preserves prior visited cells.
+- A floor transition resets visits/failed edges exactly once.
+- The tracker is used by the live engine, not only unit-tested in isolation.
+- A failed A→B movement does not block B→A.
+- The planner never chooses UNKNOWN as a minimap tap target.
+- Long known routes choose minimap input; frontier reveal chooses game-field input.
+- The engine never sends a second navigation tap while the first is pending.
+- Missing/stale/unstable player position pauses safely.
+- Repeated no-progress cannot create an infinite loop.
+
+Device:
+- One minimap tap moves the character to a distant revealed point and the bot confirms progress/arrival.
+- One game-field tap approaches/reveals an unknown passage and the bot confirms the map update.
+- The bot can continue from a newly revealed map without forgetting prior visited cells.
+- A blocked/failed direction is not hammered repeatedly.
+- Stop/pause remains immediately authoritative.
+
+No milestone is marked device-verified until these observations are recorded on the target phone.
