@@ -58,18 +58,15 @@ The implementation environment used to prepare this source archive did not conta
 - `docs/superpowers/plans/` — implementation plan.
 - `docs/testing/` — device validation procedure and report template.
 
-## Automated build with GitHub Actions
+## Automated builds and self-update
 
-The workflow at `.github/workflows/android-ci.yml` runs on pushes to `main` and `work/**`, pull requests, and manual dispatch. It installs JDK 17 and Android SDK 35, runs the pure Kotlin checks and Android unit tests, builds the debug APK, and uploads the APK plus test reports as workflow artifacts (7-day retention).
+The workflow at `.github/workflows/android-ci.yml` runs Kotlin checks, Android unit tests and builds the debug APK. When the permanent signing key is configured in GitHub Actions Secrets, CI signs the APK with that key and publishes a GitHub pre-release containing the APK and SHA-256 file. Without the signing secrets, CI still verifies/builds the app but deliberately does **not** publish an update release.
 
-The workflow intentionally uses a standard Ubuntu runner and does not require repository secrets. On a private GitHub Free repository, Actions usage is subject to the account's included monthly compute and artifact-storage allowance. It is not unlimited. The first workflow run must be checked in GitHub Actions; a successful YAML/configuration review is not proof that the Android project compiles.
+The app's built-in updater uses the private GitHub Releases API, a fine-grained read-only token stored encrypted with Android Keystore, and WorkManager for background checks. It verifies the APK digest, package ID, version and signing certificate before handing installation to Android. It can attempt a background self-install when the app is in the background and the bot/capture are stopped; Android may still require user confirmation.
 
-To download the APK after a successful run: open the repository's **Actions** tab, select the **Android CI** run, and download the `NoNameBelowBot-debug-apk` artifact.
-
-Current CI scope: compile, unit tests, and APK packaging. Emulator/instrumentation tests and real-device/game validation are separate later stages; this workflow does not claim to test the game itself.
-
+One-time Windows setup, including the permanent signing key and private-repository token, is documented in **[Self-update setup](docs/SELF_UPDATE_SETUP.md)**. The local keystore must be backed up and must never be committed to Git.
 
 ## Project roadmap and AI-agent instructions
 
-- **[Project roadmap & development log](docs/PROJECT_ROADMAP.md)** — canonical project goal, milestones, implementation status, next step, known limitations, and documentation index. Read this before continuing development.
+- **[Self-update setup](docs/SELF_UPDATE_SETUP.md)** — one-time permanent signing key, private GitHub token and Android install permissions.\n- **[Project roadmap & development log](docs/PROJECT_ROADMAP.md)** — canonical project goal, milestones, implementation status, next step, known limitations, and documentation index. Read this before continuing development.
 - **[AGENTS.md](AGENTS.md)** — mandatory instructions for AI agents: read the roadmap first, inspect existing code/PRs/CI, avoid duplicate work, and update the roadmap after material changes.
