@@ -47,6 +47,10 @@ class FloorCoverageTracker(
     val mode: FloorExplorationMode = FloorExplorationMode.FULL_CLEAR,
 ) {
     private val entries = linkedMapOf<String, FloorObjective>()
+    private var frontierScanComplete = false
+
+    val isFrontierScanComplete: Boolean
+        get() = frontierScanComplete
 
     val objectives: List<FloorObjective>
         get() = entries.values.toList()
@@ -59,11 +63,14 @@ class FloorCoverageTracker(
 
     val isPerfectClear: Boolean
         get() = entries.isNotEmpty() &&
-            entries.values.all { it.status == FloorObjectiveStatus.COMPLETED }
+            frontierScanComplete && entries.values.all { it.status == FloorObjectiveStatus.COMPLETED }
 
     val coveragePercent: Int
         get() = if (entries.isEmpty()) 0
-        else (entries.values.count { it.status == FloorObjectiveStatus.COMPLETED } * 100) / entries.size
+        else {
+            val raw = (entries.values.count { it.status == FloorObjectiveStatus.COMPLETED } * 100) / entries.size
+            if (frontierScanComplete) raw else raw.coerceAtMost(99)
+        }
 
     /** Add a newly observed room/frontier/chest/stairs objective without erasing its progress. */
     fun discover(id: String, kind: FloorObjectiveKind, cell: GridPoint?): FloorObjective {
@@ -75,6 +82,7 @@ class FloorCoverageTracker(
             existing.copy(kind = kind, cell = cell ?: existing.cell)
         }
         entries[id] = updated
+        if (kind == FloorObjectiveKind.FRONTIER && existing == null) frontierScanComplete = false
         return updated
     }
 
@@ -85,15 +93,21 @@ class FloorCoverageTracker(
     fun markUncertain(id: String, reason: String) =
         updateStatus(id, FloorObjectiveStatus.UNCERTAIN, reason)
 
+    /** Explicit evidence that the current map contains no remaining reachable frontier. */
+    fun markFrontierScanComplete() {
+        frontierScanComplete = true
+    }
+
     /**
      * In FULL_CLEAR, the exit is gated by actionable discovered work.
      * BLOCKED/UNCERTAIN entries permit a safe partial descent but prevent a 100% claim.
      */
     fun canDescend(stairsConfirmedReachable: Boolean): Boolean =
-        stairsConfirmedReachable && (mode == FloorExplorationMode.FAST_EXIT || unresolvedCount == 0)
+        stairsConfirmedReachable && (mode == FloorExplorationMode.FAST_EXIT || (frontierScanComplete && unresolvedCount == 0))
 
     fun resetForNewFloor() {
         entries.clear()
+        frontierScanComplete = false
     }
 
     private fun updateStatus(id: String, status: FloorObjectiveStatus, detail: String? = null) {
