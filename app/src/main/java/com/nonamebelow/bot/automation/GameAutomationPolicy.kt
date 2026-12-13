@@ -11,14 +11,15 @@ class GameAutomationPolicy(
         ) return BotCommand.Pause("Состояние игры не распознано с достаточной уверенностью")
 
         return when (observation.state) {
-            GameState.HOME -> tap(observation, GameTarget.ENTER_DUNGEON, GameState.DUNGEON_ENTRY)
+            // The supplied home-screen screenshot and previously confirmed tap both identify this target.
+            GameState.HOME -> tap(observation, GameTarget.ENTER_DUNGEON, GameState.FLOOR_MAP)
             GameState.MINIMAP_CLOSED -> tap(observation, GameTarget.MINIMAP_TOGGLE, GameState.FLOOR_MAP)
             GameState.CHEST_REWARD -> tap(observation, GameTarget.REWARD_CONTINUE, GameState.FLOOR_MAP)
             GameState.FLOOR_EXIT -> tap(observation, GameTarget.FLOOR_EXIT, GameState.ROUTE_SELECTION)
             GameState.ROUTE_SELECTION -> tap(observation, GameTarget.CROSSED_SWORDS_ROUTE, GameState.FLOOR_MAP)
             GameState.RUN_RESULT -> {
                 val again = observation.target(GameTarget.RUN_AGAIN, minimumTargetConfidence)
-                if (again != null) BotCommand.Tap(again.kind, again.point, GameState.DUNGEON_ENTRY)
+                if (again != null) BotCommand.Tap(again.kind, again.point, GameState.FLOOR_MAP)
                 else tap(observation, GameTarget.RETURN_TO_SHELTER, GameState.HOME)
             }
             GameState.DUNGEON_ENTRY, GameState.MOVING, GameState.COMBAT,
