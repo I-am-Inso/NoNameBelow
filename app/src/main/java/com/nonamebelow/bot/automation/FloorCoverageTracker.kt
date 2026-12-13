@@ -122,7 +122,7 @@ class FloorCoverageTracker(
      * BLOCKED/UNCERTAIN entries permit a safe partial descent but prevent a 100% claim.
      */
     fun canDescend(stairsConfirmedReachable: Boolean): Boolean =
-        stairsConfirmedReachable && (mode == FloorExplorationMode.FAST_EXIT || (frontierScanComplete && unresolvedCount == 0))
+        stairsConfirmedReachable && (mode == FloorExplorationMode.FAST_EXIT || (entries.isNotEmpty() && frontierScanComplete && unresolvedCount == 0))
 
     fun resetForNewFloor() {
         entries.clear()
