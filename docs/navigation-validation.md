@@ -24,6 +24,13 @@ The previous analyzer also used a fixed 4-pixel cell size. That changed the logi
 
 ## Navigation implementation in feature/navigation-rework-diagnostics
 
+Hybrid input selection is now wired into the live policy (CI/device verification pending):
+- Route length of 4 or more grid steps selects a confirmed open minimap destination.
+- Shorter approaches select a directional point on the main game field.
+- The minimap tap coordinate is the normalized center of the selected walkable goal cell.
+- Minimap travel waits for the destination cell; game-field exploration waits for the adjacent next step.
+- The 4-step threshold is provisional and will be tuned only from device evidence.
+
 1. Analyze the minimap and build a fixed 60×65 normalized grid.
 2. Locate the player and build a reachable known-area graph plus frontier candidates.
 3. Select an action mode for each route segment: a known minimap destination for long runs, or a main-game-field directional tap to reveal unexplored space.
