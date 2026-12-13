@@ -33,20 +33,30 @@ class DungeonScreenRecognizerTest {
     }
 
     @Test
-    fun frameWithAllFourDungeonAnchorsIsRecognizedWithoutInventingTargets() = runBlocking {
-        val frame = frameWith { x, y ->
-            when {
-                inRoi(x, y, 0.20f, 0.015f, 0.80f, 0.11f) -> Triple(220, 220, 220)
-                inRoi(x, y, 0.00f, 0.70f, 0.28f, 0.91f) -> Triple(180, 130, 55)
-                inRoi(x, y, 0.00f, 0.88f, 1.00f, 0.999f) -> Triple(180, 130, 55)
-                inRoi(x, y, 0.15f, 0.15f, 0.85f, 0.75f) -> Triple(50, 50, 50)
-                else -> Triple(0, 0, 0)
-            }
-        }
+    fun frameWithAllDungeonAnchorsIncludingFloorBadgeIsRecognized() = runBlocking {
+        val frame = dungeonAnchorFrame(includeFloorBadge = true)
         val result = recognizer.recognize(frame)
         assertEquals(GameState.FLOOR_MAP, result.state)
         assertTrue(result.stateConfidence >= 0.90f)
         assertTrue(result.targets.isEmpty())
+    }
+
+    @Test
+    fun dungeonLikeFrameWithoutUpperLeftFloorBadgeIsNotAcceptedAsDungeon() = runBlocking {
+        val result = recognizer.recognize(dungeonAnchorFrame(includeFloorBadge = false))
+        assertEquals(GameState.UNKNOWN, result.state)
+        assertTrue(result.targets.isEmpty())
+    }
+
+    private fun dungeonAnchorFrame(includeFloorBadge: Boolean) = frameWith { x, y ->
+        when {
+            includeFloorBadge && inRoi(x, y, 0.015f, 0.015f, 0.19f, 0.13f) -> Triple(220, 220, 220)
+            inRoi(x, y, 0.20f, 0.015f, 0.80f, 0.11f) -> Triple(220, 220, 220)
+            inRoi(x, y, 0.00f, 0.70f, 0.28f, 0.91f) -> Triple(180, 130, 55)
+            inRoi(x, y, 0.00f, 0.88f, 1.00f, 0.999f) -> Triple(180, 130, 55)
+            inRoi(x, y, 0.15f, 0.15f, 0.85f, 0.75f) -> Triple(50, 50, 50)
+            else -> Triple(0, 0, 0)
+        }
     }
 
     private fun frameWith(colorAt: (Float, Float) -> Triple<Int, Int, Int>): ScreenFrame {
