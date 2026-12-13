@@ -119,8 +119,14 @@ class MinimapFrameAnalyzer(
         val red = frame.pixels[offset].toInt() and 0xFF
         val green = frame.pixels[offset + 1].toInt() and 0xFF
         val blue = frame.pixels[offset + 2].toInt() and 0xFF
-        return red >= 180 && green >= 150 && blue >= 80 &&
+        val goldMarker = red >= 180 && green >= 150 && blue >= 80 &&
             red >= green * 0.90f && green >= blue * 0.80f
+        // Some game builds/themes render the player marker violet rather than gold.
+        // Keep this as a second candidate color; two-frame player stabilization still applies.
+        val violetMarker = red >= 105 && blue >= 145 &&
+            blue > green * 1.25f && red > green * 1.15f &&
+            kotlin.math.abs(red - blue) <= 110
+        return goldMarker || violetMarker
     }
 
     private fun locateBrightPlayerMarker(
