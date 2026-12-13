@@ -276,3 +276,16 @@ A pure FloorHudIdentityTracker now accepts a parsed local HUD reading (descripto
 GameObservation has an optional floorHudReading field. GameAutomationEngine consumes it and resets NavigationProgressTracker and FloorCoverageTracker only after TRANSITION_CONFIRMED. A positively recognized HOME boundary also clears the identity and per-run ledgers. If a stable layer change is detected while an input action is pending, the engine stops that input and clears its pending postcondition before starting the new floor session.
 
 The OCR/template adapter that populates floorHudReading is not implemented yet. Until then, the engine safely retains its current memory because absent readings are UNKNOWN. The pure debounce behavior is covered by unit tests.
+
+
+## 12. Variable upper-left floor HUD
+
+The upper-left badge is a source of floor identity, but its displayed dungeon descriptor, layer numeral, and total-layer count are data, not constants. Never hard-code the observed sample `T2 / I /10`.
+
+- Parse the descriptor as normalized variable text (letters, digits, spaces and conservative separators); do not require a `T<number>` prefix.
+- Accept the current layer as Arabic numerals or canonical Roman numerals from I through C.
+- Accept a variable total-layer count from 1 through 100; validate that the current layer does not exceed it.
+- Reject malformed OCR, non-canonical Roman numerals, impossible ranges, empty descriptors, and low-confidence readings.
+- Floor identity is the complete tuple (normalized descriptor, current layer, total layers). A change to any part is only a candidate until the configured consecutive high-confidence readings confirm it.
+- A changed descriptor or total count can represent a different dungeon/run context even when the layer number is unchanged; do not compare only the layer field.
+- The parser is a pure text-validation layer. It does not itself recognize pixels or perform OCR. The on-device HUD text/pixel adapter remains a separate implementation task; until connected, automatic floor identification is not available.
