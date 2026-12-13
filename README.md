@@ -68,5 +68,6 @@ One-time Windows setup, including the permanent signing key and private-reposito
 
 ## Project roadmap and AI-agent instructions
 
-- **[Self-update setup](docs/SELF_UPDATE_SETUP.md)** — one-time permanent signing key, private GitHub token and Android install permissions.\n- **[Project roadmap & development log](docs/PROJECT_ROADMAP.md)** — canonical project goal, milestones, implementation status, next step, known limitations, and documentation index. Read this before continuing development.
+- **[Self-update setup](docs/SELF_UPDATE_SETUP.md)** — one-time permanent signing key, private GitHub token and Android install permissions.
+- **[Project roadmap & development log](docs/PROJECT_ROADMAP.md)** — canonical project goal, milestones, implementation status, next step, known limitations, and documentation index. Read this before continuing development.
 - **[AGENTS.md](AGENTS.md)** — mandatory instructions for AI agents: read the roadmap first, inspect existing code/PRs/CI, avoid duplicate work, and update the roadmap after material changes.
