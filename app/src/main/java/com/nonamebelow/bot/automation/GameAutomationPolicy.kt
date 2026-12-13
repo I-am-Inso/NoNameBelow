@@ -27,15 +27,34 @@ class GameAutomationPolicy(
                 }
             }
             GameState.DUNGEON_ENTRY,
-            GameState.FLOOR_MAP,
             GameState.MOVING,
             GameState.COMBAT,
             GameState.COMBAT_RESULT,
             GameState.CHEST_APPROACH,
             GameState.RETREAT_CONFIRMATION,
+            GameState.FLOOR_MAP -> navigationDecision(observation)
             GameState.ERROR_RECOVERY -> BotCommand.Wait("Ожидание следующего подтверждённого состояния")
             GameState.UNKNOWN -> BotCommand.Pause("Неизвестное состояние")
         }
+    }
+
+    private fun navigationDecision(observation: GameObservation): BotCommand {
+        val proposal = observation.navigationProposal
+            ?: return BotCommand.Wait("Маршрут пока не построен")
+        if (!proposal.reachable) {
+            return BotCommand.Pause("Нет подтверждённого проходимого маршрута к цели")
+        }
+        if (proposal.mapConfidence < 0.85f ||
+            proposal.playerConfidence < 0.90f ||
+            proposal.targetConfidence < 0.90f
+        ) {
+            return BotCommand.Pause("Недостаточная уверенность карты, игрока или цели")
+        }
+        // Deliberately diagnostic-only: movement dispatch remains disabled in this iteration.
+        return BotCommand.Wait(
+            "Маршрут предложен: ${proposal.start} -> ${proposal.nextStep} -> ${proposal.goal}; " +
+                "revision=${proposal.mapRevision}; движение отключено",
+        )
     }
 
     private fun tap(
