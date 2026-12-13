@@ -34,6 +34,8 @@ import com.nonamebelow.bot.platform.android.AccessibilityInputController
 import com.nonamebelow.bot.platform.android.BotAccessibilityService
 import com.nonamebelow.bot.validation.PlatformValidationViewModel
 import com.nonamebelow.bot.validation.ValidationUiState
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** Supervised capture/input test screen. No autonomous game actions are present. */
@@ -49,6 +51,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var inputResultStatus: TextView
     private lateinit var preview: ImageView
     private lateinit var testTapButton: Button
+    private lateinit var delayedGameTapButton: Button
+    private var delayedTapJob: Job? = null
     private lateinit var emergencyStopButton: Button
     private lateinit var touchDiagnosticsStatus: TextView
     private lateinit var coordinateTestButton: Button
@@ -166,6 +170,13 @@ class MainActivity : ComponentActivity() {
         }
         root.addView(testTapButton, matchWidth())
 
+        delayedGameTapButton = Button(this).apply {
+            text = "4. Отправить касание в игру (через 5 секунд)"
+            isEnabled = false
+            setOnClickListener { showDelayedGameTapDialog() }
+        }
+        root.addView(delayedGameTapButton, matchWidth())
+
         emergencyStopButton = Button(this).apply {
             text = "АВАРИЙНАЯ ОСТАНОВКА"
             setOnTouchListener { _, event ->
@@ -274,6 +285,8 @@ class MainActivity : ComponentActivity() {
             state.inputReady && !state.emergencyStopped
         coordinateTestButton.isEnabled = state.captureState == CaptureLifecycleState.CAPTURING &&
             state.inputReady && !state.emergencyStopped
+        delayedGameTapButton.isEnabled = state.captureState == CaptureLifecycleState.CAPTURING &&
+            state.inputReady && !state.emergencyStopped && delayedTapJob?.isActive != true
         emergencyStopButton.text = if (state.emergencyStopped) "АВАРИЙНАЯ ОСТАНОВКА АКТИВНА" else "АВАРИЙНАЯ ОСТАНОВКА"
     }
 
@@ -354,6 +367,74 @@ class MainActivity : ComponentActivity() {
     }
 
 
+    /** Schedule one supervised tap after a short delay so the user can switch to the game. */
+    private fun showDelayedGameTapDialog() {
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+        }
+        val xInput = coordinateInput("0.5")
+        val yInput = coordinateInput("0.5")
+        fields.addView(TextView(this).apply { text = "X (0–1)" })
+        fields.addView(xInput)
+        fields.addView(TextView(this).apply { text = "Y (0–1)" })
+        fields.addView(yInput)
+
+        AlertDialog.Builder(this)
+            .setTitle("Касание в игре")
+            .setMessage("После подтверждения будет отсчёт 5 секунд. Сразу переключись в No Name Below. Будет отправлено ровно одно касание.")
+            .setView(fields)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Запустить отсчёт", null)
+            .create()
+            .also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val x = xInput.text.toString().replace(',', '.').toFloatOrNull()
+                        val y = yInput.text.toString().replace(',', '.').toFloatOrNull()
+                        if (x == null || y == null || !x.isFinite() || x !in 0f..1f || y == null || !y.isFinite() || y !in 0f..1f) {
+                            lastActionStatus.text = "Координаты должны быть числами от 0 до 1"
+                            return@setOnClickListener
+                        }
+                        if (CaptureServiceRuntime.state.value != CaptureLifecycleState.CAPTURING || viewModel.state.value.emergencyStopped) {
+                            lastActionStatus.text = "Тест отменён: захват не активен или включена аварийная остановка"
+                            dialog.dismiss()
+                            return@setOnClickListener
+                        }
+                        dialog.dismiss()
+                        delayedGameTapButton.isEnabled = false
+                        lastActionStatus.text = "Переключись в игру: касание X=$x, Y=$y через 5 секунд"
+                        delayedTapJob = lifecycleScope.launch {
+                            for (remaining in 5 downTo 1) {
+                                if (viewModel.state.value.emergencyStopped || CaptureServiceRuntime.state.value != CaptureLifecycleState.CAPTURING) {
+                                    lastActionStatus.text = "Отложенное касание отменено: захват остановлен"
+                                    delayedTapJob = null
+                                    return@launch
+                                }
+                                lastActionStatus.text = "Касание в игру через $remaining… Переключись в игру"
+                                delay(1_000L)
+                            }
+                            if (!viewModel.state.value.emergencyStopped && CaptureServiceRuntime.state.value == CaptureLifecycleState.CAPTURING) {
+                                lastActionStatus.text = "Отправляю одно касание в игру: X=$x, Y=$y"
+                                val result = inputController.tap(x, y)
+                                viewModel.onInputResult(result)
+                                lastActionStatus.text = when (result) {
+                                    com.nonamebelow.bot.platform.InputResult.Dispatched -> "Android завершил отправку касания X=$x, Y=$y. Проверь реакцию игры."
+                                    com.nonamebelow.bot.platform.InputResult.NotEnabled -> "Касание не отправлено: служба Accessibility отключена"
+                                    is com.nonamebelow.bot.platform.InputResult.Failed -> "Ошибка касания: " + result.reason
+                                }
+                            } else {
+                                lastActionStatus.text = "Касание отменено защитой"
+                            }
+                            delayedTapJob = null
+                            renderState(viewModel.state.value)
+                        }
+                    }
+                }
+                dialog.show()
+            }
+    }
+
     /**
      * Uses the emergency button's measured on-screen bounds instead of guessed preview coordinates.
      * This is a single tap and can stop capture if the click handler fires.
@@ -412,6 +493,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun emergencyStop() {
+        delayedTapJob?.cancel()
+        delayedTapJob = null
         viewModel.emergencyStop()
         lifecycleScope.launch {
             inputController.stop()
