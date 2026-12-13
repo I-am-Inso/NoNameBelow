@@ -8,6 +8,7 @@ import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
@@ -16,8 +17,14 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
-import com.nonamebelow.bot.automation.DungeonFrameDiagnosticAnalyzer
-import com.nonamebelow.bot.automation.PlayerTracker
+import com.nonamebelow.bot.automation.AutomationEventSink
+import com.nonamebelow.bot.automation.DungeonScreenRecognizer
+import com.nonamebelow.bot.automation.GameAutomationEngine
+import com.nonamebelow.bot.automation.GameAutomationPolicy
+import com.nonamebelow.bot.automation.BotCommand
+import com.nonamebelow.bot.platform.android.AccessibilityInputController
+import com.nonamebelow.bot.platform.InputController
+import com.nonamebelow.bot.platform.InputResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -28,11 +35,31 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** Draggable always-on-top controls and background game observation. */
+/** Draggable always-on-top controls and bounded observe-decide-act game loop. */
 class FloatingBotOverlayService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val analyzer = DungeonFrameDiagnosticAnalyzer()
-    private val playerTracker = PlayerTracker()
+    private val rawInputController = AccessibilityInputController()
+    // Re-check the run state at the last possible moment so a pause/stop cancels queued taps.
+    private val inputController = object : InputController {
+        override suspend fun tap(normalizedX: Float, normalizedY: Float): InputResult {
+            if (BotControlRuntime.state.value != BotRunState.RUNNING) {
+                return InputResult.Failed("Управление приостановлено до отправки касания")
+            }
+            return rawInputController.tap(normalizedX, normalizedY)
+        }
+        override suspend fun stop() = rawInputController.stop()
+    }
+    private val automationEngine = GameAutomationEngine(
+        recognizer = DungeonScreenRecognizer(),
+        policy = GameAutomationPolicy(),
+        input = inputController,
+        events = AutomationEventSink { event ->
+            BotControlRuntime.publishDiagnostic("${event.name}: ${event.detail}")
+        },
+        clockMillis = { SystemClock.elapsedRealtime() },
+    )
+    private var engineStarted = false
+    private var lastObservedRunState: BotRunState? = null
     private var windowManager: WindowManager? = null
     private var overlay: View? = null
     private var statusText: TextView? = null
@@ -67,6 +94,7 @@ class FloatingBotOverlayService : Service() {
 
     override fun onDestroy() {
         analysisJob?.cancel()
+        if (engineStarted) scope.launch { automationEngine.stop("Служба управления закрыта") }
         scope.cancel()
         removeOverlay()
         super.onDestroy()
@@ -93,7 +121,7 @@ class FloatingBotOverlayService : Service() {
         }
         root.addView(header)
         statusText = TextView(this).apply {
-            text = "ЗАПУСК…"
+            text = "ОЖИДАНИЕ…"
             setTextColor(Color.WHITE)
             textSize = 10f
             maxLines = 2
@@ -106,7 +134,10 @@ class FloatingBotOverlayService : Service() {
         }
         pauseButton = smallButton("Пауза") { BotControlRuntime.pause() }
         controls.addView(pauseButton, buttonParams())
-        resumeButton = smallButton("Старт") { BotControlRuntime.resume() }
+        resumeButton = smallButton("Старт") {
+            if (BotControlRuntime.state.value == BotRunState.STOPPED) BotControlRuntime.start()
+            else BotControlRuntime.resume()
+        }
         controls.addView(resumeButton, buttonParams())
         controls.addView(smallButton("Стоп") { stopBot() }, buttonParams())
         root.addView(controls)
@@ -115,14 +146,12 @@ class FloatingBotOverlayService : Service() {
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            } else {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            else {
                 @Suppress("DEPRECATION")
                 WindowManager.LayoutParams.TYPE_PHONE
             },
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -150,7 +179,24 @@ class FloatingBotOverlayService : Service() {
                 }
                 statusText?.text = "$label\n${BotControlRuntime.diagnostic.value}"
                 pauseButton?.isEnabled = state == BotRunState.RUNNING
-                resumeButton?.isEnabled = state == BotRunState.PAUSED
+                resumeButton?.isEnabled = state != BotRunState.RUNNING
+                when (state) {
+                    BotRunState.RUNNING -> {
+                        if (!engineStarted) {
+                            automationEngine.start()
+                            engineStarted = true
+                        } else if (lastObservedRunState == BotRunState.PAUSED) {
+                            // A manual or safety pause starts a fresh observation cycle on resume.
+                            automationEngine.start()
+                        }
+                    }
+                    BotRunState.STOPPED -> if (engineStarted) {
+                        engineStarted = false
+                        scope.launch { automationEngine.stop("Остановлен пользователем") }
+                    }
+                    BotRunState.PAUSED -> Unit
+                }
+                lastObservedRunState = state
             }
         }
         scope.launch {
@@ -169,33 +215,34 @@ class FloatingBotOverlayService : Service() {
     private fun observeFrames() {
         scope.launch {
             CaptureServiceRuntime.frames.collect { frame ->
-                if (BotControlRuntime.state.value != BotRunState.RUNNING) return@collect
+                if (BotControlRuntime.state.value != BotRunState.RUNNING || !engineStarted) return@collect
                 frameCount++
                 if (frame.capturedAtMillis - lastAnalysisAt < ANALYSIS_INTERVAL_MS) return@collect
                 if (analysisJob?.isActive == true) return@collect
                 lastAnalysisAt = frame.capturedAtMillis
                 analysisJob = scope.launch {
                     try {
-                        val diagnostic = withContext(Dispatchers.Default) { analyzer.analyze(frame) }
-                        val stablePlayer = playerTracker.update(diagnostic.playerCandidate)
-                        val player = when {
-                            stablePlayer != null -> "игрок ${"%.2f".format(stablePlayer.center.x)},${"%.2f".format(stablePlayer.center.y)}"
-                            diagnostic.playerCandidate != null -> "кандидат игрока ${(diagnostic.playerCandidate.confidence * 100).toInt()}%"
-                            else -> "игрок не найден"
+                        val result = withContext(Dispatchers.Default) { automationEngine.process(frame) }
+                        val observation = result.observation
+                        val map = observation?.navigationProposal?.let {
+                            "карта цель ${it.goal}, игрок ${it.start}"
+                        } ?: "маршрут не подтверждён"
+                        val action = when (val command = result.command) {
+                            is BotCommand.Tap -> "касание ${command.target}"
+                            is BotCommand.Wait -> command.reason
+                            is BotCommand.Pause -> command.reason
                         }
-                        val map = diagnostic.minimapAnalysis?.let {
-                            "карта ${it.grid.width}×${it.grid.height}, проходов ${it.walkableCellCount}"
-                        } ?: "карта не подтверждена"
-                        val route = diagnostic.minimapAnalysis?.routeProposal?.let {
-                            "маршрут ${it.nextStep}"
-                        } ?: "маршрут ожидается"
                         BotControlRuntime.publishDiagnostic(
-                            "кадров $frameCount · ${diagnostic.gameState.name}\n$player · $map · $route",
+                            "кадров $frameCount · ${observation?.state?.name ?: "нет кадра"} · $map · $action",
                         )
+                        if (result.command is BotCommand.Pause && BotControlRuntime.state.value == BotRunState.RUNNING) {
+                            BotControlRuntime.pause()
+                        }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {
-                        BotControlRuntime.publishDiagnostic("ошибка анализа: ${error.message ?: error.javaClass.simpleName}")
+                        BotControlRuntime.publishDiagnostic("ошибка цикла: ${error.message ?: error.javaClass.simpleName}")
+                        BotControlRuntime.pause()
                     }
                 }
             }
@@ -204,13 +251,10 @@ class FloatingBotOverlayService : Service() {
 
     private fun stopBot() {
         BotControlRuntime.stop()
-        playerTracker.reset()
         analysisJob?.cancel()
-        BotControlRuntime.publishDiagnostic("захват и анализ остановлены")
-        startService(
-            Intent(this, MediaProjectionCaptureService::class.java)
-                .setAction(MediaProjectionCaptureService.ACTION_STOP),
-        )
+        scope.launch { automationEngine.stop("Остановлен пользователем") }
+        BotControlRuntime.publishDiagnostic("захват и управление остановлены")
+        startService(Intent(this, MediaProjectionCaptureService::class.java).setAction(MediaProjectionCaptureService.ACTION_STOP))
         stopSelf()
     }
 
@@ -231,10 +275,7 @@ class FloatingBotOverlayService : Service() {
             setOnClickListener { action() }
         }
 
-    private fun buttonParams() = LinearLayout.LayoutParams(0, dp(48), 1f).apply {
-        marginEnd = dp(3)
-    }
-
+    private fun buttonParams() = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(3) }
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private inner class DragTouchListener : View.OnTouchListener {

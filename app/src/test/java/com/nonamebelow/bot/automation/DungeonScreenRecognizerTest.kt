@@ -1,5 +1,6 @@
 package com.nonamebelow.bot.automation
 
+import com.nonamebelow.bot.platform.NormalizedPoint
 import com.nonamebelow.bot.platform.ScreenFrame
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
@@ -10,11 +11,25 @@ class DungeonScreenRecognizerTest {
     private val recognizer = DungeonScreenRecognizer()
 
     @Test
-    fun darkFrameIsNotMistakenForDungeon() = runBlocking {
-        val frame = frameWith { _, _ -> Triple(0, 0, 0) }
-        val result = recognizer.recognize(frame)
+    fun darkFrameIsNotMistakenForDungeonOrHome() = runBlocking {
+        val result = recognizer.recognize(frameWith { _, _ -> Triple(0, 0, 0) })
         assertEquals(GameState.UNKNOWN, result.state)
         assertTrue(result.targets.isEmpty())
+    }
+
+    @Test
+    fun homeHallAndEnterDungeonButtonAreRecognizedAtConfirmedCoordinate() = runBlocking {
+        val frame = frameWith { x, y ->
+            when {
+                inRoi(x, y, 0.22f, 0.24f, 0.75f, 0.30f) -> Triple(200, 140, 50)
+                inRoi(x, y, 0.76f, 0.27f, 0.95f, 0.37f) -> Triple(200, 140, 50)
+                else -> Triple(0, 0, 0)
+            }
+        }
+        val result = recognizer.recognize(frame)
+        assertEquals(GameState.HOME, result.state)
+        val target = result.target(GameTarget.ENTER_DUNGEON, 0.95f)
+        assertEquals(NormalizedPoint(0.847f, 0.319f), target?.point)
     }
 
     @Test
@@ -51,12 +66,6 @@ class DungeonScreenRecognizerTest {
         return ScreenFrame(width, height, 1_000L, pixels)
     }
 
-    private fun inRoi(
-        x: Float,
-        y: Float,
-        left: Float,
-        top: Float,
-        right: Float,
-        bottom: Float,
-    ): Boolean = x >= left && x < right && y >= top && y < bottom
+    private fun inRoi(x: Float, y: Float, left: Float, top: Float, right: Float, bottom: Float): Boolean =
+        x >= left && x < right && y >= top && y < bottom
 }

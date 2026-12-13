@@ -4,33 +4,14 @@ import com.nonamebelow.bot.platform.NormalizedPoint
 
 /** Game states are deliberately explicit; UNKNOWN never authorizes an action. */
 enum class GameState {
-    HOME,
-    DUNGEON_ENTRY,
-    FLOOR_MAP,
-    MINIMAP_CLOSED,
-    MOVING,
-    COMBAT,
-    COMBAT_RESULT,
-    CHEST_APPROACH,
-    CHEST_REWARD,
-    FLOOR_EXIT,
-    ROUTE_SELECTION,
-    RETREAT_CONFIRMATION,
-    RUN_RESULT,
-    ERROR_RECOVERY,
-    UNKNOWN,
+    HOME, DUNGEON_ENTRY, FLOOR_MAP, MINIMAP_CLOSED, MOVING, COMBAT, COMBAT_RESULT,
+    CHEST_APPROACH, CHEST_REWARD, FLOOR_EXIT, ROUTE_SELECTION, RETREAT_CONFIRMATION,
+    RUN_RESULT, ERROR_RECOVERY, UNKNOWN,
 }
 
 enum class GameTarget {
-    ENTER_DUNGEON,
-    MINIMAP_TOGGLE,
-    MAP_FRONTIER,
-    CHEST_INTERACT,
-    REWARD_CONTINUE,
-    FLOOR_EXIT,
-    CROSSED_SWORDS_ROUTE,
-    RUN_AGAIN,
-    RETURN_TO_SHELTER,
+    ENTER_DUNGEON, MINIMAP_TOGGLE, MAP_FRONTIER, CHEST_INTERACT, REWARD_CONTINUE,
+    FLOOR_EXIT, CROSSED_SWORDS_ROUTE, RUN_AGAIN, RETURN_TO_SHELTER,
 }
 
 data class DetectedTarget(
@@ -41,7 +22,7 @@ data class DetectedTarget(
     init { require(confidence.isFinite() && confidence in 0f..1f) }
 }
 
-/** Proposed route metadata for diagnostics only; it is never an input command. */
+/** Navigation target is a point on the explored minimap, not an arbitrary screen coordinate. */
 data class NavigationProposal(
     val start: GridPoint,
     val nextStep: GridPoint?,
@@ -51,6 +32,7 @@ data class NavigationProposal(
     val playerConfidence: Float,
     val targetConfidence: Float,
     val mapRevision: Long,
+    val targetPoint: NormalizedPoint? = null,
 ) {
     init {
         require(mapConfidence.isFinite() && mapConfidence in 0f..1f)
@@ -85,6 +67,8 @@ sealed interface BotCommand {
         val target: GameTarget,
         val point: NormalizedPoint,
         val expectedState: GameState,
+        val expectedPlayerCell: GridPoint? = null,
+        val sourcePlayerCell: GridPoint? = null,
     ) : BotCommand
 
     data class Wait(val reason: String) : BotCommand

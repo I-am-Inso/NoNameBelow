@@ -1,61 +1,56 @@
 package com.nonamebelow.bot.automation
 
 import com.nonamebelow.bot.platform.NormalizedPoint
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class NavigationDecisionTest {
     @Test fun floorMapWithoutProposalWaits() {
-        val command = GameAutomationPolicy().decide(observation(null))
-        assertTrue(command is BotCommand.Wait)
+        assertTrue(GameAutomationPolicy().decide(observation(null)) is BotCommand.Wait)
     }
 
     @Test fun uncertainNavigationEvidencePauses() {
-        val proposal = NavigationProposal(
-            start = GridPoint(2, 2),
-            nextStep = GridPoint(3, 2),
-            goal = GridPoint(5, 2),
-            reachable = true,
-            mapConfidence = 0.60f,
-            playerConfidence = 0.95f,
-            targetConfidence = 0.95f,
-            mapRevision = 1L,
-        )
-        val command = GameAutomationPolicy().decide(observation(proposal))
-        assertTrue(command is BotCommand.Pause)
+        val proposal = proposal(mapConfidence = 0.60f, point = NormalizedPoint(0.10f, 0.80f))
+        assertTrue(GameAutomationPolicy().decide(observation(proposal)) is BotCommand.Pause)
     }
 
-    @Test fun validRouteIsDiagnosticOnlyAndNeverProducesTap() {
-        val proposal = NavigationProposal(
-            start = GridPoint(2, 2),
-            nextStep = GridPoint(3, 2),
-            goal = GridPoint(5, 2),
-            reachable = true,
-            mapConfidence = 0.95f,
-            playerConfidence = 0.95f,
-            targetConfidence = 0.95f,
-            mapRevision = 3L,
-        )
-        val command = GameAutomationPolicy().decide(observation(proposal))
-        assertTrue(command is BotCommand.Wait)
-        assertFalse(command is BotCommand.Tap)
+    @Test fun validRouteProducesTapToConfirmedFrontierCell() {
+        val point = NormalizedPoint(0.10f, 0.80f)
+        val proposal = proposal(point = point)
+        val tap = GameAutomationPolicy().decide(observation(proposal)) as BotCommand.Tap
+        assertEquals(GameTarget.MAP_FRONTIER, tap.target)
+        assertEquals(point, tap.point)
+        assertEquals(proposal.goal, tap.expectedPlayerCell)
+        assertEquals(proposal.start, tap.sourcePlayerCell)
+    }
+
+    @Test fun routeWithoutTapCoordinatePauses() {
+        val proposal = proposal(point = null)
+        assertTrue(GameAutomationPolicy().decide(observation(proposal)) is BotCommand.Pause)
     }
 
     @Test fun unreachableTargetPauses() {
-        val proposal = NavigationProposal(
-            start = GridPoint(2, 2),
-            nextStep = null,
-            goal = GridPoint(5, 2),
-            reachable = false,
-            mapConfidence = 0.95f,
-            playerConfidence = 0.95f,
-            targetConfidence = 0.95f,
-            mapRevision = 3L,
-        )
-        val command = GameAutomationPolicy().decide(observation(proposal))
-        assertTrue(command is BotCommand.Pause)
+        val proposal = proposal(reachable = false, nextStep = null, point = null)
+        assertTrue(GameAutomationPolicy().decide(observation(proposal)) is BotCommand.Pause)
     }
+
+    private fun proposal(
+        mapConfidence: Float = 0.95f,
+        reachable: Boolean = true,
+        nextStep: GridPoint? = GridPoint(3, 2),
+        point: NormalizedPoint? = NormalizedPoint(0.10f, 0.80f),
+    ) = NavigationProposal(
+        start = GridPoint(2, 2),
+        nextStep = nextStep,
+        goal = GridPoint(5, 2),
+        reachable = reachable,
+        mapConfidence = mapConfidence,
+        playerConfidence = 0.95f,
+        targetConfidence = 0.95f,
+        mapRevision = 3L,
+        targetPoint = point,
+    )
 
     private fun observation(proposal: NavigationProposal?) = GameObservation(
         state = GameState.FLOOR_MAP,

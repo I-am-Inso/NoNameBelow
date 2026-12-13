@@ -1,0 +1,90 @@
+package com.nonamebelow.bot.automation
+
+import com.nonamebelow.bot.platform.InputController
+import com.nonamebelow.bot.platform.InputResult
+import com.nonamebelow.bot.platform.NormalizedPoint
+import com.nonamebelow.bot.platform.ScreenFrame
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+
+class GameAutomationEngineTest {
+    @Test
+    fun reachingOneFrontierAllowsASecondDifferentFrontierTap() = runBlocking {
+        var now = 1_000L
+        var current = observation(start = GridPoint(1, 1), goal = GridPoint(2, 1), point = NormalizedPoint(0.20f, 0.70f))
+        val input = RecordingInput()
+        val engine = GameAutomationEngine(
+            recognizer = GameScreenRecognizer { current },
+            policy = GameAutomationPolicy(),
+            input = input,
+            events = AutomationEventSink {},
+            clockMillis = { now },
+        )
+        engine.start()
+
+        val first = engine.process(frame(now))
+        assertIs<BotCommand.Tap>(first.command)
+        assertEquals(1, input.points.size)
+
+        now = 3_000L
+        current = observation(start = GridPoint(2, 1), goal = GridPoint(3, 1), point = NormalizedPoint(0.30f, 0.70f))
+        val second = engine.process(frame(now))
+        assertIs<BotCommand.Tap>(second.command)
+        assertEquals(2, input.points.size)
+        assertEquals(NormalizedPoint(0.30f, 0.70f), input.points.last())
+    }
+
+    @Test
+    fun movementTimeoutHaltsFurtherInput() = runBlocking {
+        var now = 1_000L
+        val current = observation(start = GridPoint(1, 1), goal = GridPoint(2, 1), point = NormalizedPoint(0.20f, 0.70f))
+        val input = RecordingInput()
+        val engine = GameAutomationEngine(
+            recognizer = GameScreenRecognizer { current },
+            policy = GameAutomationPolicy(),
+            input = input,
+            events = AutomationEventSink {},
+            clockMillis = { now },
+        )
+        engine.start()
+        assertIs<BotCommand.Tap>(engine.process(frame(now)).command)
+
+        now = 16_000L
+        assertIs<BotCommand.Pause>(engine.process(frame(now)).command)
+        assertIs<BotCommand.Pause>(engine.process(frame(now)).command)
+        assertEquals(1, input.points.size)
+    }
+
+    private fun observation(start: GridPoint, goal: GridPoint, point: NormalizedPoint) = GameObservation(
+        state = GameState.FLOOR_MAP,
+        stateConfidence = 0.95f,
+        targets = emptyList(),
+        capturedAtMillis = 1_000L,
+        frameWidth = 100,
+        frameHeight = 100,
+        navigationProposal = NavigationProposal(
+            start = start,
+            nextStep = goal,
+            goal = goal,
+            reachable = true,
+            mapConfidence = 0.95f,
+            playerConfidence = 0.95f,
+            targetConfidence = 0.95f,
+            mapRevision = 1L,
+            targetPoint = point,
+        ),
+    )
+
+    private fun frame(timestamp: Long) = ScreenFrame(2, 2, timestamp, ByteArray(16))
+
+    private class RecordingInput : InputController {
+        val points = mutableListOf<NormalizedPoint>()
+        override suspend fun tap(normalizedX: Float, normalizedY: Float): InputResult {
+            points += NormalizedPoint(normalizedX, normalizedY)
+            return InputResult.Dispatched
+        }
+        override suspend fun stop() = Unit
+    }
+}
