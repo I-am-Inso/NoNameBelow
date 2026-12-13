@@ -18,6 +18,15 @@ class DungeonScreenRecognizer(
         externalFailedEdges = failedEdges.toSet()
     }
 
+    override fun resetNavigationMemoryForNewFloor() {
+        externalVisitedCells = emptySet()
+        externalFailedEdges = emptySet()
+        previousPlayerCell = null
+        stablePlayerFrames = 0
+        visitedCells.clear()
+        frontierObjectiveTracker.reset()
+    }
+
     private var previousPlayerCell: GridPoint? = null
     private var stablePlayerFrames = 0
     private val visitedCells = linkedSetOf<GridPoint>()
@@ -28,10 +37,7 @@ class DungeonScreenRecognizer(
         val homeRecognized = features.homeEnterTextGoldRatio >= HOME_ENTER_TEXT_MIN &&
             features.homeEnterIconGoldRatio >= HOME_ENTER_ICON_MIN
         if (homeRecognized) {
-            previousPlayerCell = null
-            stablePlayerFrames = 0
-            visitedCells.clear()
-            frontierObjectiveTracker.reset()
+            resetNavigationMemoryForNewFloor()
             return GameObservation(
                 state = GameState.HOME,
                 stateConfidence = HOME_CONFIDENCE,
