@@ -56,7 +56,7 @@ class MinimapSegmenterTest {
     private fun profile() = MinimapColorProfile(
         walkable = RgbRange(0, 120, 0, 80, 220, 80, 0.95f),
         blocked = RgbRange(150, 0, 0, 240, 80, 80, 0.90f),
-        player = RgbRange(100, 0, 100, 180, 100, 180, 0.93f),
+        player = RgbRange(100, 0, 0, 180, 100, 80, 0.93f),
         target = RgbRange(180, 100, 0, 255, 190, 80, 0.92f),
     )
 
