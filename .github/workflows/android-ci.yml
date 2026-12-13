@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: android-ci-${{ github.ref }}
@@ -51,19 +51,14 @@ jobs:
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
 
-      - name: Upload debug APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: NoNameBelowBot-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Upload test reports
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: NoNameBelowBot-test-reports
-          path: app/build/reports/tests/testDebugUnitTest/
-          if-no-files-found: ignore
-          retention-days: 7
+      - name: Publish APK as a GitHub pre-release asset
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="ci-build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$TAG" app/build/outputs/apk/debug/app-debug.apk#NoNameBelowBot-debug.apk \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "NoNameBelowBot debug build ${GITHUB_RUN_NUMBER}" \
+            --notes "Automated debug APK. Source commit: ${GITHUB_SHA}" \
+            --prerelease
