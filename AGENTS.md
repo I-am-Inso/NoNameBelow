@@ -5,10 +5,11 @@
 Before doing any work in this repository, every AI agent MUST:
 
 1. Read `docs/PROJECT_ROADMAP.md` completely.
-2. Read the relevant product specification and implementation plan linked from the roadmap.
-3. Inspect the current GitHub branch, PRs, latest commit, CI status, and releases before assuming what is implemented.
-4. Inspect existing source code and tests before proposing or implementing a feature.
-5. Distinguish implementation, automated verification, and real-device/game verification. Never promote one status into another without evidence.
+2. Read `docs/AI_AGENT_WORKFLOW.md` completely; it contains the full persistent workflow and tool-selection rules.
+3. Read the relevant product specification and implementation plan linked from the roadmap.
+4. Inspect the current GitHub branch, PRs, latest commit, CI status, and releases before assuming what is implemented.
+5. Inspect existing source code and tests before proposing or implementing a feature.
+6. Distinguish implementation, automated verification, and real-device/game verification. Never promote one status into another without evidence.
 
 The roadmap is the project's canonical high-level source of truth. Do not rely on chat history alone.
 
