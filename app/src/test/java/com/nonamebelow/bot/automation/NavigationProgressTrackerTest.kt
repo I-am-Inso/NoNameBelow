@@ -13,6 +13,7 @@ class NavigationProgressTrackerTest {
         val start = GridPoint(1, 1)
         val next = GridPoint(2, 1)
 
+        assertEquals(NavigationProgressDecision.WAITING, tracker.observe(start, mapRevision = 4L))
         assertTrue(tracker.expectTransition(start, next, mapRevision = 4L))
         assertEquals(NavigationProgressDecision.PROGRESSED, tracker.observe(next, mapRevision = 4L))
         assertEquals(next, tracker.lastConfirmedPlayerCell)
@@ -26,6 +27,7 @@ class NavigationProgressTrackerTest {
         val start = GridPoint(1, 1)
         val blocked = GridPoint(2, 1)
 
+        assertEquals(NavigationProgressDecision.WAITING, tracker.observe(start, 7L))
         assertTrue(tracker.expectTransition(start, blocked, 7L))
         assertEquals(NavigationProgressDecision.NO_PROGRESS, tracker.observe(start, 7L))
         assertTrue(tracker.isEdgeBlocked(start, blocked, 7L))
@@ -41,8 +43,8 @@ class NavigationProgressTrackerTest {
         val start = GridPoint(0, 0)
         val next = GridPoint(1, 0)
 
-        tracker.expectTransition(start, next, 2L)
         tracker.observe(start, 2L)
+        tracker.expectTransition(start, next, 2L)
         tracker.markEdgeTraversable(start, next, 2L)
 
         assertFalse(tracker.isEdgeBlocked(start, next, 2L))
@@ -53,6 +55,7 @@ class NavigationProgressTrackerTest {
     fun missingPlayerPausesAndNeverReusesStalePosition() {
         val tracker = NavigationProgressTracker()
         val start = GridPoint(0, 0)
+        tracker.observe(start, 1L)
         tracker.expectTransition(start, GridPoint(1, 0), 1L)
 
         assertEquals(NavigationProgressDecision.PAUSE, tracker.observe(null, 1L))
@@ -64,6 +67,7 @@ class NavigationProgressTrackerTest {
         val tracker = NavigationProgressTracker(maxConsecutiveNoProgressActions = 2)
         val start = GridPoint(0, 0)
 
+        tracker.observe(start, 1L)
         tracker.expectTransition(start, GridPoint(1, 0), 1L)
         assertEquals(NavigationProgressDecision.NO_PROGRESS, tracker.observe(start, 1L))
         tracker.expectTransition(start, GridPoint(0, 1), 1L)
