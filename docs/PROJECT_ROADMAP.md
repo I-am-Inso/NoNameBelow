@@ -1,10 +1,10 @@
 # No Name Below Bot — Project Roadmap & Development Log
 
 **Последнее обновление:** 2026-12-13  
-**Текущая ветка реализации:** `feature/navigation-rework-diagnostics`  
+**Текущая ветка реализации:** `feature/github-self-updater`  
 **Текущий интеграционный PR:** [#6 — Connect main-screen entry and autonomous minimap exploration](https://github.com/I-am-Inso/NoNameBelowBot/pull/6)  
 **Зависимый PR:** [#5 — Add floating controls for the running game bot](https://github.com/I-am-Inso/NoNameBelowBot/pull/5)  
-**Статус:** активная разработка; гибридная навигация и локальный JSONL-журнал реализованы в коде. Build 127 прошёл Kotlin checks, Android unit tests и assembleDebug; оба способа движения ещё требуют проверки на реальном телефоне.
+**Статус:** активная разработка; гибридная навигация и локальный JSONL-журнал остаются в проверке на телефоне. Ветка `feature/github-self-updater` содержит встроенное автообновление; CI и стабильный APK ещё требуют итоговой проверки и однократной настройки ключа подписи.
 
 > **Это главный навигационный документ проекта.** Перед любой новой задачей в новом или текущем чате сначала прочитать этот файл, затем открыть связанные спецификации/планы и проверить актуальное состояние GitHub. Не начинать реализацию, пока не проверено, не существует ли уже нужный функционал.
 
@@ -224,7 +224,7 @@ Build 127 — тестовая версия гибридной навигаци�
 - [Спецификация зрения и навигации](superpowers/specs/2026-12-13-reuse-game-bot-vision-navigation-design.md) — анализ существующих проектов и выбранная архитектура.
 - [План Android capture/input spike](superpowers/plans/2026-12-13-android-capture-input-spike.md) — ранний этап платформенной основы.
 - [План vision/navigation](superpowers/plans/2026-12-13-reuse-game-bot-vision-navigation.md) — подробный план реализации подсистемы карты.
-- [ADR-001 — гибридная навигация](adr/ADR-001-hybrid-minimap-game-field-navigation.md) — обязательная логика выбора способа движения.
+- [ADR-001 — гибридная навигация](adr/ADR-001-hybrid-minimap-game-field-navigation.md) — обязательная логика выбора способа движения.\n- [Настройка автообновления](SELF_UPDATE_SETUP.md) — постоянный ключ подписи, GitHub token и установка без Google Play.
 - [Проверка навигации](navigation-validation.md) — исходные кадры, схема движения и результаты тестирования.
 - [PR #5](https://github.com/I-am-Inso/NoNameBelowBot/pull/5), [PR #6](https://github.com/I-am-Inso/NoNameBelowBot/pull/6) и [PR #7](https://github.com/I-am-Inso/NoNameBelowBot/pull/7) — открытые изменения.
 - [Build 127 / CI](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49114137572) и [Release](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-127-1).
@@ -273,3 +273,18 @@ Build 127 — тестовая версия гибридной навигаци�
 - Локальный JSONL-журнал добавлен, но экспорт из приложения и отправка в GitHub ещё не реализованы.
 - При ревью найден риск: `DungeonScreenRecognizer` очищает visitedCells при каждом изменении mapRevision; при раскрытии новой области fingerprint закономерно меняется. Защиту от повторных маршрутов нельзя считать надёжной до исправления.
 - Проверка на реальном телефоне для Build 127 ещё не выполнялась. Следующая веха — короткая проверка дальнего minimap-перехода и game-field-направления.
+
+
+### 2026-12-13 — Встроенное автообновление через приватный GitHub
+
+- Создана ветка `feature/github-self-updater` от актуального navigation branch; PR будет направлен в `feature/navigation-rework-diagnostics`, слияние не выполняется.
+- Добавлен GitHub Releases клиент для приватного репозитория `I-am-Inso/NoNameBelowBot`; fine-grained PAT с Contents: Read-only шифруется AES-GCM ключом Android Keystore.
+- Добавлены проверка release tag/versionCode, SHA-256 digest из GitHub Releases API, package ID и сертификата подписи; APK скачивается только через HTTPS, Authorization не передаётся на CDN redirect host.
+- Добавлен WorkManager: проверка при запуске и примерно раз в 24 часа при наличии сети и нормального уровня батареи.
+- Добавлен staged download и PackageInstaller: при фоне и остановленном боте приложение пытается выполнить self-update; при необходимости Android показывает подтверждение. При активном боте/захвате установка откладывается.
+- Добавлены UI для настройки token, ручной проверки/скачивания и установки; Android install permission и notification permission.
+- Добавлен постоянный CI signing через secrets `ANDROID_KEYSTORE_BASE64` и `ANDROID_KEYSTORE_PASSWORD`, монотонный versionCode `run_number * 100 + attempt`, публикация APK и SHA-256 asset только при наличии стабильного ключа.
+- Добавлен Windows PowerShell setup script `tools/setup-signing.ps1`; keystore остаётся вне Git и должен быть сохранён пользователем.
+- **Ограничение до следующей сборки:** GitHub Actions Secrets ещё не настроены, поэтому update-capable APK пока не опубликован. Выполнить один раз [инструкцию](SELF_UPDATE_SETUP.md), после чего workflow выпустит стабильную подписанную версию.
+- Старые тестовые APK могли быть подписаны временным CI debug key. При несовпадении сертификата понадобится однократное удаление старой версии и установка новой стабильной APK; последующие версии обновляются поверх.
+- CI/device verification: ожидает завершения последнего workflow и проверки на Redmi Note 10 Pro.
