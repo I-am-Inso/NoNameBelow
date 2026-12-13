@@ -1,6 +1,6 @@
 package com.nonamebelow.bot.automation
 
-/** Conservative first policy: only actions with a recognized target are allowed. */
+/** Conservative policy: only recognized controls or a confirmed minimap frontier may be tapped. */
 class GameAutomationPolicy(
     private val minimumStateConfidence: Float = 0.90f,
     private val minimumTargetConfidence: Float = 0.92f,
@@ -20,18 +20,11 @@ class GameAutomationPolicy(
             GameState.ROUTE_SELECTION -> tap(observation, GameTarget.CROSSED_SWORDS_ROUTE, GameState.FLOOR_MAP)
             GameState.RUN_RESULT -> {
                 val again = observation.target(GameTarget.RUN_AGAIN, minimumTargetConfidence)
-                if (again != null) {
-                    BotCommand.Tap(again.kind, again.point, GameState.DUNGEON_ENTRY)
-                } else {
-                    tap(observation, GameTarget.RETURN_TO_SHELTER, GameState.HOME)
-                }
+                if (again != null) BotCommand.Tap(again.kind, again.point, GameState.DUNGEON_ENTRY)
+                else tap(observation, GameTarget.RETURN_TO_SHELTER, GameState.HOME)
             }
-            GameState.DUNGEON_ENTRY,
-            GameState.MOVING,
-            GameState.COMBAT,
-            GameState.COMBAT_RESULT,
-            GameState.CHEST_APPROACH,
-            GameState.RETREAT_CONFIRMATION,
+            GameState.DUNGEON_ENTRY, GameState.MOVING, GameState.COMBAT,
+            GameState.COMBAT_RESULT, GameState.CHEST_APPROACH, GameState.RETREAT_CONFIRMATION,
             GameState.FLOOR_MAP -> navigationDecision(observation)
             GameState.ERROR_RECOVERY -> BotCommand.Wait("Ожидание следующего подтверждённого состояния")
             GameState.UNKNOWN -> BotCommand.Pause("Неизвестное состояние")
@@ -40,20 +33,21 @@ class GameAutomationPolicy(
 
     private fun navigationDecision(observation: GameObservation): BotCommand {
         val proposal = observation.navigationProposal
-            ?: return BotCommand.Wait("Маршрут пока не построен")
-        if (!proposal.reachable) {
-            return BotCommand.Pause("Нет подтверждённого проходимого маршрута к цели")
-        }
+            ?: return BotCommand.Wait("Ожидание двух стабильных кадров с игроком на мини-карте")
+        if (!proposal.reachable) return BotCommand.Pause("Нет подтверждённого проходимого маршрута к цели")
         if (proposal.mapConfidence < 0.85f ||
             proposal.playerConfidence < 0.90f ||
             proposal.targetConfidence < 0.90f
-        ) {
-            return BotCommand.Pause("Недостаточная уверенность карты, игрока или цели")
-        }
-        // Deliberately diagnostic-only: movement dispatch remains disabled in this iteration.
-        return BotCommand.Wait(
-            "Маршрут предложен: ${proposal.start} -> ${proposal.nextStep} -> ${proposal.goal}; " +
-                "revision=${proposal.mapRevision}; движение отключено",
+        ) return BotCommand.Pause("Недостаточная уверенность карты, игрока или цели")
+        val point = proposal.targetPoint
+            ?: return BotCommand.Pause("Не удалось вычислить точку цели на мини-карте")
+        if (proposal.start == proposal.goal) return BotCommand.Wait("Игрок уже находится у выбранной границы")
+        return BotCommand.Tap(
+            target = GameTarget.MAP_FRONTIER,
+            point = point,
+            expectedState = GameState.MOVING,
+            expectedPlayerCell = proposal.goal,
+            sourcePlayerCell = proposal.start,
         )
     }
 
