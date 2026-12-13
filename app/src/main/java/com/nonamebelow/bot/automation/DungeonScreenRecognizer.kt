@@ -3,15 +3,15 @@ package com.nonamebelow.bot.automation
 import com.nonamebelow.bot.platform.ScreenFrame
 
 /**
- * Low-cost visual anchor detector for the currently documented dungeon HUD.
- *
- * It intentionally recognizes only the broad dungeon-screen layout. It does not
- * infer enemies, loot, paths, or clickable controls. An empty target list therefore
- * makes the first automation policy wait instead of issuing speculative taps.
- *
- * Coordinates are normalized so the detector works with scaled captures.
+ * Recognizes the dungeon HUD and builds a minimap target only after the player marker
+ * remains in the same cell for two consecutive captured frames.
  */
-class DungeonScreenRecognizer : GameScreenRecognizer {
+class DungeonScreenRecognizer(
+    private val minimapAnalyzer: MinimapFrameAnalyzer = MinimapFrameAnalyzer(),
+) : GameScreenRecognizer {
+    private var previousPlayerCell: GridPoint? = null
+    private var stablePlayerFrames = 0
+
     override suspend fun recognize(frame: ScreenFrame): GameObservation {
         val features = extractFeatures(frame)
         val recognized = features.titleTextLikeRatio >= TITLE_MIN &&
@@ -19,18 +19,70 @@ class DungeonScreenRecognizer : GameScreenRecognizer {
             features.hudGoldRatio >= HUD_GOLD_MIN &&
             features.fieldVariationRatio >= FIELD_VARIATION_MIN
 
+        if (!recognized) {
+            previousPlayerCell = null
+            stablePlayerFrames = 0
+            return observation(frame, GameState.UNKNOWN, UNKNOWN_CONFIDENCE)
+        }
+
+        val minimap = try { minimapAnalyzer.analyze(frame) } catch (_: IllegalArgumentException) { null }
+        val cell = minimap?.playerCell
+        if (cell == null) {
+            previousPlayerCell = null
+            stablePlayerFrames = 0
+        } else if (cell == previousPlayerCell) {
+            stablePlayerFrames++
+        } else {
+            previousPlayerCell = cell
+            stablePlayerFrames = 1
+        }
+
+        val proposal = if (stablePlayerFrames >= REQUIRED_STABLE_PLAYER_FRAMES &&
+            minimap != null && minimap.walkableCellCount >= MINIMUM_WALKABLE_CELLS
+        ) {
+            minimap.routeProposal?.let { route ->
+                val point = minimapCellCenter(frame, route.goal)
+                NavigationProposal(
+                    start = cell!!,
+                    nextStep = route.nextStep,
+                    goal = route.goal,
+                    reachable = route.path.size >= 2,
+                    mapConfidence = MAP_CONFIDENCE,
+                    playerConfidence = minimap.playerConfidence,
+                    targetConfidence = TARGET_CONFIDENCE,
+                    mapRevision = minimap.grid.mapRevision,
+                    targetPoint = point,
+                )
+            }
+        } else null
+
         return GameObservation(
-            state = if (recognized) GameState.FLOOR_MAP else GameState.UNKNOWN,
-            stateConfidence = if (recognized) RECOGNIZED_CONFIDENCE else UNKNOWN_CONFIDENCE,
+            state = GameState.FLOOR_MAP,
+            stateConfidence = RECOGNIZED_CONFIDENCE,
             targets = emptyList(),
             capturedAtMillis = frame.capturedAtMillis,
             frameWidth = frame.width,
             frameHeight = frame.height,
+            navigationProposal = proposal,
         )
     }
 
+    private fun observation(frame: ScreenFrame, state: GameState, confidence: Float) = GameObservation(
+        state = state,
+        stateConfidence = confidence,
+        targets = emptyList(),
+        capturedAtMillis = frame.capturedAtMillis,
+        frameWidth = frame.width,
+        frameHeight = frame.height,
+    )
+
+    private fun minimapCellCenter(frame: ScreenFrame, cell: GridPoint) =
+        com.nonamebelow.bot.platform.NormalizedPoint(
+            x = (MINIMAP_LEFT * frame.width + (cell.x + 0.5f) * MINIMAP_BLOCK_SIZE) / frame.width,
+            y = (MINIMAP_TOP * frame.height + (cell.y + 0.5f) * MINIMAP_BLOCK_SIZE) / frame.height,
+        )
+
     internal fun extractFeatures(frame: ScreenFrame): DungeonVisualFeatures {
-        // Sample every 4th pixel in both axes to keep CPU cost bounded.
         return DungeonVisualFeatures(
             titleTextLikeRatio = measure(frame, TITLE_ROI, ::isLightNeutral),
             minimapGoldRatio = measure(frame, MINIMAP_ROI, ::isWarmGold),
@@ -39,11 +91,7 @@ class DungeonScreenRecognizer : GameScreenRecognizer {
         )
     }
 
-    private fun measure(
-        frame: ScreenFrame,
-        roi: Roi,
-        predicate: (Int, Int, Int) -> Boolean,
-    ): Float {
+    private fun measure(frame: ScreenFrame, roi: Roi, predicate: (Int, Int, Int) -> Boolean): Float {
         val left = (frame.width * roi.left).toInt().coerceIn(0, frame.width - 1)
         val top = (frame.height * roi.top).toInt().coerceIn(0, frame.height - 1)
         val right = (frame.width * roi.right).toInt().coerceIn(left + 1, frame.width)
@@ -80,12 +128,7 @@ class DungeonScreenRecognizer : GameScreenRecognizer {
     private fun isVisiblyLit(red: Int, green: Int, blue: Int): Boolean =
         maxOf(red, green, blue) >= 24
 
-    private data class Roi(
-        val left: Float,
-        val top: Float,
-        val right: Float,
-        val bottom: Float,
-    )
+    private data class Roi(val left: Float, val top: Float, val right: Float, val bottom: Float)
 
     private companion object {
         const val SAMPLE_STEP = 4
@@ -95,8 +138,13 @@ class DungeonScreenRecognizer : GameScreenRecognizer {
         const val FIELD_VARIATION_MIN = 0.12f
         const val RECOGNIZED_CONFIDENCE = 0.91f
         const val UNKNOWN_CONFIDENCE = 0.0f
-
-        // Based on the supplied 691x1536 dungeon screenshot, expressed proportionally.
+        const val REQUIRED_STABLE_PLAYER_FRAMES = 2
+        const val MINIMUM_WALKABLE_CELLS = 12
+        const val MAP_CONFIDENCE = 0.90f
+        const val TARGET_CONFIDENCE = 0.90f
+        const val MINIMAP_LEFT = 0.049f
+        const val MINIMAP_TOP = 0.734f
+        const val MINIMAP_BLOCK_SIZE = 4f
         val TITLE_ROI = Roi(0.20f, 0.015f, 0.80f, 0.11f)
         val MINIMAP_ROI = Roi(0.00f, 0.70f, 0.28f, 0.91f)
         val HUD_ROI = Roi(0.00f, 0.88f, 1.00f, 0.999f)
