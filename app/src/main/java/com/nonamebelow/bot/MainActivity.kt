@@ -312,12 +312,14 @@ class MainActivity : ComponentActivity() {
                 "Персонаж: кандидат найден (${(diagnostic.playerCandidate.confidence * 100).toInt()}%), подтверждение…"
             else -> "Персонаж: пока не найден"
         }
-        val map = if (diagnostic.minimapCalibrationRequired) {
-            "Мини-карта: калибровка не завершена"
-        } else {
-            "Мини-карта: готова"
-        }
-        return "$state\n$player\n$map\nДвижение: заблокировано до проверки карты и маршрута"
+        val map = diagnostic.minimapAnalysis?.let { analysis ->
+            val playerCell = analysis.playerCell?.toString() ?: "не найден"
+            "Мини-карта: ${analysis.grid.width}×${analysis.grid.height}, проходимых ячеек ${analysis.walkableCellCount}, игрок $playerCell"
+        } ?: "Мини-карта: экран подземелья не подтверждён"
+        val route = diagnostic.minimapAnalysis?.routeProposal?.let { proposal ->
+            "Маршрут: следующий шаг ${proposal.nextStep}, цель ${proposal.goal}"
+        } ?: "Маршрут: пока не построен"
+        return "$state\n$player\n$map\n$route\nДвижение: отключено до проверки одного шага в игре"
     }
 
     private fun renderState(state: ValidationUiState) {
