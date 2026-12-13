@@ -1,0 +1,126 @@
+package com.nonamebelow.bot.automation
+
+/** Outcome of comparing the latest player observation with the expected transition. */
+enum class NavigationProgressDecision {
+    WAITING,
+    PROGRESSED,
+    NO_PROGRESS,
+    PAUSE,
+}
+
+/** A directed edge matters: failing A→B does not imply B→A is blocked. */
+data class NavigationEdge(val from: GridPoint, val to: GridPoint)
+
+/**
+ * Tracks confirmed player cells and failed movement edges for one minimap revision.
+ *
+ * This class only records evidence. It does not issue input and must be consulted
+ * before a caller proposes a movement action.
+ */
+class NavigationProgressTracker(
+    private val maxConsecutiveNoProgressActions: Int = 3,
+) {
+    private var currentMapRevision: Long? = null
+    private var pendingEdge: NavigationEdge? = null
+    private val failedEdges = mutableSetOf<NavigationEdge>()
+    private val visited = linkedSetOf<GridPoint>()
+    private var confirmedCell: GridPoint? = null
+    private var noProgressActions = 0
+
+    init {
+        require(maxConsecutiveNoProgressActions > 0)
+    }
+
+    val lastConfirmedPlayerCell: GridPoint?
+        get() = confirmedCell
+
+    val visitedCells: Set<GridPoint>
+        get() = visited.toSet()
+
+    val consecutiveNoProgressActions: Int
+        get() = noProgressActions
+
+    /**
+     * Records a new expected one-cell transition. The start must match the
+     * latest confirmed player cell; failed directed edges cannot be retried.
+     */
+    fun expectTransition(from: GridPoint, to: GridPoint, mapRevision: Long): Boolean {
+        require(mapRevision >= 0L)
+        require(from != to)
+        synchronizeRevision(mapRevision)
+        if (confirmedCell != from || pendingEdge != null) return false
+        val edge = NavigationEdge(from, to)
+        if (edge in failedEdges) return false
+        pendingEdge = edge
+        return true
+    }
+
+    /**
+     * Compares a fresh player location with the pending transition.
+     * A missing player or unexpected displacement pauses immediately.
+     */
+    fun observe(playerCell: GridPoint?, mapRevision: Long): NavigationProgressDecision {
+        require(mapRevision >= 0L)
+        synchronizeRevision(mapRevision)
+
+        if (playerCell == null) {
+            confirmedCell = null
+            pendingEdge = null
+            return NavigationProgressDecision.PAUSE
+        }
+
+        val expected = pendingEdge
+        if (expected == null) {
+            confirmedCell = playerCell
+            visited.add(playerCell)
+            return NavigationProgressDecision.WAITING
+        }
+
+        pendingEdge = null
+        return when (playerCell) {
+            expected.to -> {
+                confirmedCell = playerCell
+                visited.add(playerCell)
+                noProgressActions = 0
+                NavigationProgressDecision.PROGRESSED
+            }
+            expected.from -> {
+                confirmedCell = playerCell
+                visited.add(playerCell)
+                failedEdges.add(expected)
+                noProgressActions++
+                if (noProgressActions >= maxConsecutiveNoProgressActions) {
+                    NavigationProgressDecision.PAUSE
+                } else {
+                    NavigationProgressDecision.NO_PROGRESS
+                }
+            }
+            else -> {
+                confirmedCell = null
+                NavigationProgressDecision.PAUSE
+            }
+        }
+    }
+
+    /** A later, fresh observation may prove that a previously failed edge works. */
+    fun markEdgeTraversable(from: GridPoint, to: GridPoint, mapRevision: Long) {
+        require(mapRevision >= 0L)
+        synchronizeRevision(mapRevision)
+        failedEdges.remove(NavigationEdge(from, to))
+    }
+
+    fun isEdgeBlocked(from: GridPoint, to: GridPoint, mapRevision: Long): Boolean {
+        require(mapRevision >= 0L)
+        synchronizeRevision(mapRevision)
+        return NavigationEdge(from, to) in failedEdges
+    }
+
+    private fun synchronizeRevision(mapRevision: Long) {
+        val prior = currentMapRevision
+        if (prior == mapRevision) return
+        currentMapRevision = mapRevision
+        pendingEdge = null
+        failedEdges.clear()
+        noProgressActions = 0
+    }
+}
