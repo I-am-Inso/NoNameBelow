@@ -27,22 +27,33 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.nonamebelow.bot.automation.DungeonFrameDiagnosticAnalyzer
+import com.nonamebelow.bot.automation.PlayerCandidate
+import com.nonamebelow.bot.automation.PlayerTracker
 import com.nonamebelow.bot.platform.CaptureLifecycleState
 import com.nonamebelow.bot.platform.CaptureServiceRuntime
 import com.nonamebelow.bot.platform.MediaProjectionScreenCapture
+import com.nonamebelow.bot.platform.ScreenFrame
 import com.nonamebelow.bot.platform.android.AccessibilityInputController
 import com.nonamebelow.bot.platform.android.BotAccessibilityService
 import com.nonamebelow.bot.validation.PlatformValidationViewModel
 import com.nonamebelow.bot.validation.ValidationUiState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
-/** Supervised capture/input test screen. No autonomous game actions are present. */
+/** Live game diagnostics over the existing user-authorized capture/input layer. */
 class MainActivity : ComponentActivity() {
     private val viewModel: PlatformValidationViewModel by viewModels()
     private lateinit var screenCapture: MediaProjectionScreenCapture
     private lateinit var inputController: AccessibilityInputController
+
+    private val diagnosticAnalyzer = DungeonFrameDiagnosticAnalyzer()
+    private val playerTracker = PlayerTracker()
+    private var diagnosticJob: Job? = null
+    private var lastDiagnosticAtMillis = 0L
 
     private lateinit var captureStatus: TextView
     private lateinit var inputStatus: TextView
@@ -55,6 +66,7 @@ class MainActivity : ComponentActivity() {
     private var delayedTapJob: Job? = null
     private lateinit var emergencyStopButton: Button
     private lateinit var touchDiagnosticsStatus: TextView
+    private lateinit var diagnosticStatus: TextView
     private lateinit var coordinateTestButton: Button
     private var emergencyButtonDownSeen = false
     private var emergencyButtonUpSeen = false
@@ -115,6 +127,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        diagnosticJob?.cancel()
         lastBitmap?.recycle()
         lastBitmap = null
         super.onDestroy()
@@ -130,7 +143,7 @@ class MainActivity : ComponentActivity() {
             textSize = 24f
         })
         root.addView(TextView(this).apply {
-            text = "Этап 1 · Проверка Android-захвата и ввода"
+            text = "Захват экрана + анализ игрового поля"
             textSize = 15f
             setPadding(0, dp(6), 0, dp(12))
         })
@@ -140,13 +153,15 @@ class MainActivity : ComponentActivity() {
         frameStatus = statusText("Кадр: нет данных")
         lastActionStatus = statusText("Ожидание действия пользователя")
         inputResultStatus = statusText("Последнее касание: ещё не выполнялось")
-        touchDiagnosticsStatus = statusText("Диагностика кнопки: не выполнялась")
+        touchDiagnosticsStatus = statusText("Диагностика касаний: готова")
+        diagnosticStatus = statusText("Игра: ожидаю первый кадр")
         root.addView(captureStatus)
         root.addView(inputStatus)
         root.addView(frameStatus)
         root.addView(lastActionStatus)
         root.addView(inputResultStatus)
         root.addView(touchDiagnosticsStatus)
+        root.addView(diagnosticStatus)
 
         root.addView(Button(this).apply {
             text = "1. Разрешить захват экрана"
@@ -221,7 +236,7 @@ class MainActivity : ComponentActivity() {
         ).apply { topMargin = dp(12) })
 
         root.addView(TextView(this).apply {
-            text = "Важно: тестовое касание отправляется только после отдельного подтверждения. Выбери безопасную точку экрана. Автоматического управления игрой нет."
+            text = "Анализ запускается автоматически вместе с захватом. Навигация пока заблокирована: цвета мини-карты не откалиброваны на нескольких реальных кадрах. Аварийная остановка отключает захват и ввод."
             textSize = 13f
             setPadding(0, dp(12), 0, 0)
         })
@@ -248,6 +263,7 @@ class MainActivity : ComponentActivity() {
                             lastPreviewUpdateMillis = now
                             showFrame(frame.width, frame.height, frame.pixels)
                         }
+                        scheduleGameDiagnostics(frame, now)
                     }
                 }
             }
@@ -260,6 +276,48 @@ class MainActivity : ComponentActivity() {
                 viewModel.state.collect(::renderState)
             }
         }
+    }
+
+    private fun scheduleGameDiagnostics(frame: ScreenFrame, now: Long) {
+        if (now - lastDiagnosticAtMillis < DIAGNOSTIC_INTERVAL_MS || diagnosticJob?.isActive == true) return
+        lastDiagnosticAtMillis = now
+        diagnosticJob = lifecycleScope.launch(Dispatchers.Default) {
+            try {
+                val diagnostic = diagnosticAnalyzer.analyze(frame)
+                val stableCandidate = playerTracker.update(diagnostic.playerCandidate)
+                val message = buildDiagnosticText(diagnostic, stableCandidate)
+                withContext(Dispatchers.Main) {
+                    if (!isFinishing && !isDestroyed) diagnosticStatus.text = message
+                }
+            } catch (error: Exception) {
+                withContext(Dispatchers.Main) {
+                    if (!isFinishing && !isDestroyed) {
+                        diagnosticStatus.text = "Анализ кадра: ошибка — ${error.message ?: error.javaClass.simpleName}"
+                    }
+                }
+            }
+        }
+    }
+
+    private fun buildDiagnosticText(
+        diagnostic: com.nonamebelow.bot.automation.DungeonFrameDiagnostic,
+        stableCandidate: PlayerCandidate?,
+    ): String {
+        val state = "Экран: ${diagnostic.gameState.name} (${(diagnostic.gameStateConfidence * 100).toInt()}%)"
+        val player = when {
+            stableCandidate != null ->
+                "Персонаж: устойчивый цветовой кандидат X=${"%.3f".format(stableCandidate.center.x)}, " +
+                    "Y=${"%.3f".format(stableCandidate.center.y)}"
+            diagnostic.playerCandidate != null ->
+                "Персонаж: кандидат найден (${(diagnostic.playerCandidate.confidence * 100).toInt()}%), подтверждение…"
+            else -> "Персонаж: пока не найден"
+        }
+        val map = if (diagnostic.minimapCalibrationRequired) {
+            "Мини-карта: калибровка не завершена"
+        } else {
+            "Мини-карта: готова"
+        }
+        return "$state\n$player\n$map\nДвижение: заблокировано до проверки карты и маршрута"
     }
 
     private fun renderState(state: ValidationUiState) {
@@ -493,6 +551,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun emergencyStop() {
+        diagnosticJob?.cancel()
+        diagnosticJob = null
+        playerTracker.reset()
         delayedTapJob?.cancel()
         delayedTapJob = null
         viewModel.emergencyStop()
@@ -531,6 +592,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val PREVIEW_INTERVAL_MS = 250L
+        private const val DIAGNOSTIC_INTERVAL_MS = 1_000L
         private const val PREVIEW_MAX_EDGE = 1280
     }
 }
