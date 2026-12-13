@@ -41,6 +41,26 @@ data class DetectedTarget(
     init { require(confidence.isFinite() && confidence in 0f..1f) }
 }
 
+/** Proposed route metadata for diagnostics only; it is never an input command. */
+data class NavigationProposal(
+    val start: GridPoint,
+    val nextStep: GridPoint?,
+    val goal: GridPoint,
+    val reachable: Boolean,
+    val mapConfidence: Float,
+    val playerConfidence: Float,
+    val targetConfidence: Float,
+    val mapRevision: Long,
+) {
+    init {
+        require(mapConfidence.isFinite() && mapConfidence in 0f..1f)
+        require(playerConfidence.isFinite() && playerConfidence in 0f..1f)
+        require(targetConfidence.isFinite() && targetConfidence in 0f..1f)
+        require(mapRevision >= 0L)
+        require(!reachable || nextStep != null || start == goal)
+    }
+}
+
 data class GameObservation(
     val state: GameState,
     val stateConfidence: Float,
@@ -48,6 +68,7 @@ data class GameObservation(
     val capturedAtMillis: Long,
     val frameWidth: Int,
     val frameHeight: Int,
+    val navigationProposal: NavigationProposal? = null,
 ) {
     init {
         require(stateConfidence.isFinite() && stateConfidence in 0f..1f)
