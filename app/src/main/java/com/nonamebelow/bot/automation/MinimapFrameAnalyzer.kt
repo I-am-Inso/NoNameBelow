@@ -11,8 +11,10 @@ data class MinimapFrameAnalysis(
 )
 
 /**
- * Reads the bottom-left minimap using a conservative profile measured from several
- * real dungeon moments. Unmatched pixels remain UNKNOWN and cannot be traversed.
+ * Reads the bottom-left minimap conservatively. Unmatched pixels remain UNKNOWN.
+ *
+ * No morphological closing/majority expansion is applied: a one-cell wall or narrow
+ * obstacle must never be silently converted into a traversable corridor.
  */
 class MinimapFrameAnalyzer(
     private val blockSize: Int = 4,
@@ -40,7 +42,7 @@ class MinimapFrameAnalyzer(
         val gridHeight = GRID_HEIGHT
         require(gridWidth > 2 && gridHeight > 2) { "Minimap region is too small" }
 
-        val rawWalkable = BooleanArray(gridWidth * gridHeight)
+        val walkable = BooleanArray(gridWidth * gridHeight)
         for (gy in 0 until gridHeight) for (gx in 0 until gridWidth) {
             var matches = 0
             val left = region.left + gx * region.width / gridWidth
@@ -52,26 +54,23 @@ class MinimapFrameAnalyzer(
                 if (isWalkablePixel(frame, x, y)) matches++
                 samples++
             }
-            rawWalkable[gy * gridWidth + gx] =
+            walkable[gy * gridWidth + gx] =
                 samples > 0 && matches.toFloat() / samples >= minimumWalkableRatio
         }
 
-        // Majority filtering suppresses thin diagonal hatching; closing fills tiny gaps.
-        val smoothed = majorityFilter(rawWalkable, gridWidth, gridHeight)
-        val closed = closeSmallGaps(smoothed, gridWidth, gridHeight)
-        val classes = Array(closed.size) { index ->
-            if (closed[index]) MinimapCellClass.WALKABLE else MinimapCellClass.UNKNOWN
+        val classes = Array(walkable.size) { index ->
+            if (walkable[index]) MinimapCellClass.WALKABLE else MinimapCellClass.UNKNOWN
         }
-        val confidences = FloatArray(closed.size) { index ->
-            if (closed[index]) WALKABLE_CONFIDENCE else 0f
+        val confidences = FloatArray(walkable.size) { index ->
+            if (walkable[index]) WALKABLE_CONFIDENCE else 0f
         }
-        val walkableCount = closed.count { it }
+        val walkableCount = walkable.count { it }
         val grid = NavigationGrid(
             width = gridWidth,
             height = gridHeight,
             classes = classes,
             confidences = confidences,
-            mapRevision = fingerprint(closed),
+            mapRevision = fingerprint(walkable),
         )
 
         val marker = locateBrightPlayerMarker(frame, region)
@@ -82,7 +81,7 @@ class MinimapFrameAnalyzer(
                     x = (((centerX - region.left) / region.width) * gridWidth).toInt(),
                     y = (((centerY - region.top) / region.height) * gridHeight).toInt(),
                 ),
-                maximumRadius = 4,
+                maximumRadius = 2,
             )
         }
         val route = playerCell?.let {
@@ -211,44 +210,6 @@ class MinimapFrameAnalyzer(
             if (best != null) return best
         }
         return null
-    }
-
-    private fun majorityFilter(source: BooleanArray, width: Int, height: Int): BooleanArray {
-        val result = BooleanArray(source.size)
-        for (y in 0 until height) for (x in 0 until width) {
-            var count = 0
-            for (dy in -1..1) for (dx in -1..1) {
-                val nx = x + dx
-                val ny = y + dy
-                if (nx in 0 until width && ny in 0 until height && source[ny * width + nx]) count++
-            }
-            result[y * width + x] = count >= 5
-        }
-        return result
-    }
-
-    private fun closeSmallGaps(source: BooleanArray, width: Int, height: Int): BooleanArray {
-        val dilated = BooleanArray(source.size)
-        for (y in 0 until height) for (x in 0 until width) {
-            var found = false
-            for (dy in -1..1) for (dx in -1..1) {
-                val nx = x + dx
-                val ny = y + dy
-                if (nx in 0 until width && ny in 0 until height && source[ny * width + nx]) found = true
-            }
-            dilated[y * width + x] = found
-        }
-        val eroded = BooleanArray(source.size)
-        for (y in 0 until height) for (x in 0 until width) {
-            var all = true
-            for (dy in -1..1) for (dx in -1..1) {
-                val nx = x + dx
-                val ny = y + dy
-                if (nx !in 0 until width || ny !in 0 until height || !dilated[ny * width + nx]) all = false
-            }
-            eroded[y * width + x] = all
-        }
-        return eroded
     }
 
     private fun fingerprint(cells: BooleanArray): Long {
