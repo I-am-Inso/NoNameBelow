@@ -132,6 +132,7 @@ class GameAutomationEngine(
                 ) {
                     if (lastTarget == GameTarget.MAP_FRONTIER && currentCell != null) {
                         val revision = observation.navigationProposal?.mapRevision ?: 0L
+                        val failedSource = pendingSourcePlayerCell
                         val decision = navigationTracker.observe(currentCell, revision)
                         pendingPlayerCell = null
                         pendingSourcePlayerCell = null
@@ -139,7 +140,7 @@ class GameAutomationEngine(
                         pendingActionStartedAtMillis = null
                         pendingSinceMillis = null
                         if (decision == NavigationProgressDecision.NO_PROGRESS) {
-                            events.record(AutomationEvent("NAVIGATION_EDGE_FAILED", "Переход \${pendingSourcePlayerCell}→\${expectedCell} исключён; перестраиваю маршрут", now))
+                            events.record(AutomationEvent("NAVIGATION_EDGE_FAILED", "Переход \${failedSource}→\${expectedCell} исключён; перестраиваю маршрут", now))
                         } else {
                             halted = true
                             val reason = "Нет безопасного подтверждения движения ($decision); бот остановлен"
@@ -223,7 +224,9 @@ class GameAutomationEngine(
             pendingSinceMillis = now
             events.record(AutomationEvent("ACTION_DISPATCHED", "${command.target} at ${command.point}", now))
         } else {
-            if (command.target == GameTarget.MAP_FRONTIER) navigationTracker.observe(command.sourcePlayerCell, observation.navigationProposal?.mapRevision ?: 0L)
+            if (command.target == GameTarget.MAP_FRONTIER && command.sourcePlayerCell != null && command.expectedPlayerCell != null) {
+                navigationTracker.cancelExpectedTransition(command.sourcePlayerCell, command.expectedPlayerCell)
+            }
             halted = true
             events.record(AutomationEvent("ACTION_FAILED", result.toString(), now))
         }
