@@ -29,6 +29,8 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.nonamebelow.bot.platform.CaptureLifecycleState
 import com.nonamebelow.bot.platform.CaptureServiceRuntime
+import com.nonamebelow.bot.platform.DisplayCoordinateMapper
+import com.nonamebelow.bot.platform.NormalizedPoint
 import com.nonamebelow.bot.platform.MediaProjectionScreenCapture
 import com.nonamebelow.bot.platform.android.AccessibilityInputController
 import com.nonamebelow.bot.platform.android.BotAccessibilityService
@@ -55,6 +57,8 @@ class MainActivity : ComponentActivity() {
     private var emergencyButtonDownSeen = false
     private var emergencyButtonUpSeen = false
     private var emergencyButtonClickSeen = false
+    private var measuredEmergencyX: Float? = null
+    private var measuredEmergencyY: Float? = null
     private var lastPreviewUpdateMillis = 0L
     private var lastBitmap: android.graphics.Bitmap? = null
 
@@ -311,8 +315,10 @@ class MainActivity : ComponentActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(8), dp(20), 0)
         }
-        val xInput = coordinateInput("")
-        val yInput = coordinateInput("")
+        val measuredX = measuredEmergencyX
+        val measuredY = measuredEmergencyY
+        val xInput = coordinateInput(measuredX?.toString() ?: "")
+        val yInput = coordinateInput(measuredY?.toString() ?: "")
         fields.addView(TextView(this).apply { text = "X (0–1)" })
         fields.addView(xInput)
         fields.addView(TextView(this).apply { text = "Y (0–1)" })
@@ -320,7 +326,7 @@ class MainActivity : ComponentActivity() {
 
         AlertDialog.Builder(this)
             .setTitle("Тестовое касание")
-            .setMessage("Укажи безопасную точку экрана. После подтверждения будет отправлено ровно одно касание.")
+            .setMessage(if (measuredX != null && measuredY != null) "Подставлены точные координаты центра аварийной кнопки из последнего автоматического измерения. Их можно изменить. Будет отправлено ровно одно касание." else "Укажи безопасную точку экрана. После подтверждения будет отправлено ровно одно касание.")
             .setView(fields)
             .setNegativeButton("Отмена", null)
             .setPositiveButton("Подтвердить касание", null)
@@ -341,8 +347,13 @@ class MainActivity : ComponentActivity() {
                             dialog.dismiss()
                             return@setOnClickListener
                         }
+                        val display = Point()
+                        @Suppress("DEPRECATION")
+                        (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealSize(display)
+                        val pixel = DisplayCoordinateMapper.toPixels(NormalizedPoint(x, y), display.x, display.y)
                         dialog.dismiss()
-                        lastActionStatus.text = "Отправка одного касания: X=$x, Y=$y"
+                        lastActionStatus.text =
+                            "Отправка одного касания: X=$x, Y=$y → пиксель (${pixel.x}, ${pixel.y}) на экране ${display.x}×${display.y}"
                         lifecycleScope.launch {
                             val result = inputController.tap(x, y)
                             viewModel.onInputResult(result)
@@ -384,13 +395,16 @@ class MainActivity : ComponentActivity() {
             val centerY = location[1] + buttonHeight / 2f
             val normalizedX = (centerX / (display.x - 1f)).coerceIn(0f, 1f)
             val normalizedY = (centerY / (display.y - 1f)).coerceIn(0f, 1f)
+            measuredEmergencyX = normalizedX
+            measuredEmergencyY = normalizedY
 
             emergencyButtonDownSeen = false
             emergencyButtonUpSeen = false
             emergencyButtonClickSeen = false
             touchDiagnosticsStatus.text =
                 "Тест: кнопка ${buttonWidth}×${buttonHeight}px, экран ${display.x}×${display.y}px; " +
-                    "центр (${centerX.toInt()}, ${centerY.toInt()}), норм. (${normalizedX}, ${normalizedY}). Отправляю один жест."
+                    "центр кнопки (${centerX.toInt()}, ${centerY.toInt()}); экран ${display.x}×${display.y}; " +
+                    "координаты X=${normalizedX}, Y=${normalizedY}. Они будут подставлены в ручной тест. Отправляю один жест."
 
             lifecycleScope.launch {
                 val result = inputController.tap(normalizedX, normalizedY)
