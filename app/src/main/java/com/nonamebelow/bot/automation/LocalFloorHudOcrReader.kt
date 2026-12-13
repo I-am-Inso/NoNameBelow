@@ -67,7 +67,7 @@ object FloorHudOcrInterpreter {
     private const val LAYER_MAX_CENTER_RATIO = 0.78f
     private const val LAYER_TARGET_CENTER_RATIO = 0.53f
     private const val TOTAL_MIN_CENTER_RATIO = 0.62f
-    private const val STRUCTURAL_CONFIDENCE = 0.92f
+    private const val STRUCTURAL_CONFIDENCE = 0.90f
 }
 
 /** Injectable boundary so JVM tests never initialize Android or ML Kit classes. */
@@ -101,14 +101,17 @@ class LocalFloorHudOcrReader(
         val bitmap = badgeBitmap(frame) ?: return null
         lastProcessedAt = frame.capturedAtMillis
         return try {
+            val task = recognizer.process(InputImage.fromBitmap(bitmap, 0))
+            // A cancelled coroutine must not recycle a bitmap while ML Kit is still reading it.
+            task.addOnCompleteListener {
+                if (!bitmap.isRecycled) bitmap.recycle()
+            }
             val text = suspendCancellableCoroutine { continuation ->
-                recognizer.process(InputImage.fromBitmap(bitmap, 0))
-                    .addOnSuccessListener { result ->
-                        if (continuation.isActive) continuation.resume(result)
-                    }
-                    .addOnFailureListener {
-                        if (continuation.isActive) continuation.resume(null)
-                    }
+                task.addOnSuccessListener { result ->
+                    if (continuation.isActive) continuation.resume(result)
+                }.addOnFailureListener {
+                    if (continuation.isActive) continuation.resume(null)
+                }
             }
             val lines = text?.textBlocks.orEmpty().flatMap { block ->
                 block.lines.mapNotNull { line ->
@@ -118,10 +121,9 @@ class LocalFloorHudOcrReader(
             }
             FloorHudOcrInterpreter.interpret(lines).also { cachedReading = it }
         } catch (_: Exception) {
+            if (!bitmap.isRecycled) bitmap.recycle()
             cachedReading = null
             null
-        } finally {
-            if (!bitmap.isRecycled) bitmap.recycle()
         }
     }
 
