@@ -8,7 +8,15 @@ import com.nonamebelow.bot.platform.ScreenFrame
  */
 class DungeonScreenRecognizer(
     private val minimapAnalyzer: MinimapFrameAnalyzer = MinimapFrameAnalyzer(),
-) : GameScreenRecognizer {
+) : GameScreenRecognizer, NavigationMemoryAwareRecognizer {
+    private var externalVisitedCells: Set<GridPoint> = emptySet()
+    private var externalFailedEdges: Set<NavigationEdge> = emptySet()
+
+    override fun updateNavigationMemory(visitedCells: Set<GridPoint>, failedEdges: Set<NavigationEdge>) {
+        externalVisitedCells = visitedCells.toSet()
+        externalFailedEdges = failedEdges.toSet()
+    }
+
     private var previousPlayerCell: GridPoint? = null
     private var stablePlayerFrames = 0
     private val visitedCells = linkedSetOf<GridPoint>()
@@ -50,7 +58,10 @@ class DungeonScreenRecognizer(
 
         // mapRevision changes as new territory is revealed. It is not a floor identity:
         // preserve visited cells throughout incremental exploration of the same floor.
-        val minimap = try { minimapAnalyzer.analyze(frame, visitedCells) } catch (_: IllegalArgumentException) { null }
+        val combinedVisited = visitedCells + externalVisitedCells
+        val minimap = try {
+            minimapAnalyzer.analyze(frame, combinedVisited, externalFailedEdges)
+        } catch (_: IllegalArgumentException) { null }
         val cell = minimap?.playerCell
         if (cell == null) {
             previousPlayerCell = null
