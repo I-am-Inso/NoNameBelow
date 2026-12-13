@@ -113,6 +113,30 @@ class GameAutomationPolicyTest {
         assertEquals(GridPoint(3, 3), tap.expectedPlayerCell)
     }
 
+    @Test fun longRouteWithoutConfirmedMinimapPointFallsBackToGameFieldStep() {
+        val fieldPoint = NormalizedPoint(0.68f, 0.43f)
+        val proposal = NavigationProposal(
+            start = GridPoint(2, 3),
+            nextStep = GridPoint(3, 3),
+            goal = GridPoint(12, 3),
+            reachable = true,
+            mapConfidence = 0.95f,
+            playerConfidence = 0.90f,
+            targetConfidence = 0.92f,
+            mapRevision = 7L,
+            targetPoint = fieldPoint,
+            routeLength = 10,
+            minimapTargetPoint = null,
+        )
+
+        val tap = assertIs<BotCommand.Tap>(
+            policy.decide(observation(GameState.FLOOR_MAP, 0.95f).copy(navigationProposal = proposal)),
+        )
+        assertEquals(GameTarget.MAP_FRONTIER, tap.target)
+        assertEquals(fieldPoint, tap.point)
+        assertEquals(GridPoint(3, 3), tap.expectedPlayerCell)
+    }
+
     @Test fun navigationWithoutStablePlayerOrTargetPointDoesNotTap() {
         val proposal = NavigationProposal(
             start = GridPoint(4, 5),
