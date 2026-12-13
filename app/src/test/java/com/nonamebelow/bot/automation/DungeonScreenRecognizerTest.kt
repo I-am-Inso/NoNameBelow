@@ -48,6 +48,15 @@ class DungeonScreenRecognizerTest {
         assertTrue(result.targets.isEmpty())
     }
 
+    @Test
+    fun injectedHudReaderIsPassedIntoDungeonObservation() = runBlocking {
+        val expected = requireNotNull(FloorHudTextParser.parse("T2", "I", "/10", 0.95f))
+        val reader = FloorHudFrameReader { expected }
+        val result = DungeonScreenRecognizer(floorHudReader = reader)
+            .recognize(dungeonAnchorFrame(includeFloorBadge = true))
+        assertEquals(expected, result.floorHudReading)
+    }
+
     private fun dungeonAnchorFrame(includeFloorBadge: Boolean) = frameWith { x, y ->
         when {
             includeFloorBadge && inRoi(x, y, 0.015f, 0.015f, 0.19f, 0.13f) -> Triple(220, 220, 220)
