@@ -52,6 +52,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var emergencyStopButton: Button
     private lateinit var touchDiagnosticsStatus: TextView
     private lateinit var coordinateTestButton: Button
+    private var emergencyButtonDownSeen = false
+    private var emergencyButtonUpSeen = false
+    private var emergencyButtonClickSeen = false
     private var lastPreviewUpdateMillis = 0L
     private var lastBitmap: android.graphics.Bitmap? = null
 
@@ -167,16 +170,21 @@ class MainActivity : ComponentActivity() {
             text = "АВАРИЙНАЯ ОСТАНОВКА"
             setOnTouchListener { _, event ->
                 when (event.actionMasked) {
-                    android.view.MotionEvent.ACTION_DOWN ->
+                    android.view.MotionEvent.ACTION_DOWN -> {
+                        emergencyButtonDownSeen = true
                         touchDiagnosticsStatus.text = "Диагностика: ACTION_DOWN получен кнопкой"
-                    android.view.MotionEvent.ACTION_UP ->
+                    }
+                    android.view.MotionEvent.ACTION_UP -> {
+                        emergencyButtonUpSeen = true
                         touchDiagnosticsStatus.text = "Диагностика: ACTION_UP получен кнопкой"
+                    }
                     android.view.MotionEvent.ACTION_CANCEL ->
                         touchDiagnosticsStatus.text = "Диагностика: ACTION_CANCEL"
                 }
                 false
             }
             setOnClickListener {
+                emergencyButtonClickSeen = true
                 touchDiagnosticsStatus.text = "УСПЕХ: обработчик onClick аварийной кнопки вызван"
                 emergencyStop()
             }
@@ -377,6 +385,9 @@ class MainActivity : ComponentActivity() {
             val normalizedX = (centerX / (display.x - 1f)).coerceIn(0f, 1f)
             val normalizedY = (centerY / (display.y - 1f)).coerceIn(0f, 1f)
 
+            emergencyButtonDownSeen = false
+            emergencyButtonUpSeen = false
+            emergencyButtonClickSeen = false
             touchDiagnosticsStatus.text =
                 "Тест: кнопка ${buttonWidth}×${buttonHeight}px, экран ${display.x}×${display.y}px; " +
                     "центр (${centerX.toInt()}, ${centerY.toInt()}), норм. (${normalizedX}, ${normalizedY}). Отправляю один жест."
@@ -387,9 +398,14 @@ class MainActivity : ComponentActivity() {
                 if (result is com.nonamebelow.bot.platform.InputResult.Failed) {
                     touchDiagnosticsStatus.text = "Android не выполнил жест: ${result.reason}"
                 } else if (result == com.nonamebelow.bot.platform.InputResult.Dispatched) {
-                    touchDiagnosticsStatus.text =
-                        "Android завершил жест. Ожидаем ACTION_DOWN / ACTION_UP / onClick; " +
-                            "если их нет — координатная система или доставка жеста не совпадает."
+                    touchDiagnosticsStatus.text = when {
+                        emergencyButtonClickSeen ->
+                            "УСПЕХ: ACTION_DOWN=${emergencyButtonDownSeen}, ACTION_UP=${emergencyButtonUpSeen}, onClick вызван. Аварийная остановка запущена."
+                        emergencyButtonDownSeen || emergencyButtonUpSeen ->
+                            "Частичный результат: DOWN=${emergencyButtonDownSeen}, UP=${emergencyButtonUpSeen}, onClick=false."
+                        else ->
+                            "Android завершил жест, но кнопка не получила DOWN/UP. Проблема до обработчика кнопки."
+                    }
                 }
             }
         }
