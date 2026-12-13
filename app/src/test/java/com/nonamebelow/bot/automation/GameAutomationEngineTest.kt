@@ -137,7 +137,7 @@ class GameAutomationEngineTest {
 
         now = 17_000L
         assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
-        assertTrue(NavigationEdge(start, blocked) in receivedFailedEdges || input.points.size == 1)
+        assertEquals(1, input.points.size)
 
         now = 19_000L
         val replanned = engine.process(frame(now))
