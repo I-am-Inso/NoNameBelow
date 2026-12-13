@@ -4,6 +4,7 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
+import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
@@ -27,33 +28,25 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import com.nonamebelow.bot.automation.DungeonFrameDiagnosticAnalyzer
-import com.nonamebelow.bot.automation.PlayerCandidate
-import com.nonamebelow.bot.automation.PlayerTracker
+import com.nonamebelow.bot.platform.BotControlRuntime
+import com.nonamebelow.bot.platform.BotRunState
+import com.nonamebelow.bot.platform.FloatingBotOverlayService
 import com.nonamebelow.bot.platform.CaptureLifecycleState
 import com.nonamebelow.bot.platform.CaptureServiceRuntime
 import com.nonamebelow.bot.platform.MediaProjectionScreenCapture
-import com.nonamebelow.bot.platform.ScreenFrame
 import com.nonamebelow.bot.platform.android.AccessibilityInputController
 import com.nonamebelow.bot.platform.android.BotAccessibilityService
 import com.nonamebelow.bot.validation.PlatformValidationViewModel
 import com.nonamebelow.bot.validation.ValidationUiState
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** Live game diagnostics over the existing user-authorized capture/input layer. */
 class MainActivity : ComponentActivity() {
     private val viewModel: PlatformValidationViewModel by viewModels()
     private lateinit var screenCapture: MediaProjectionScreenCapture
     private lateinit var inputController: AccessibilityInputController
-
-    private val diagnosticAnalyzer = DungeonFrameDiagnosticAnalyzer()
-    private val playerTracker = PlayerTracker()
-    private var diagnosticJob: Job? = null
-    private var lastDiagnosticAtMillis = 0L
 
     private lateinit var captureStatus: TextView
     private lateinit var inputStatus: TextView
@@ -91,7 +84,13 @@ class MainActivity : ComponentActivity() {
             when (startResult) {
                 com.nonamebelow.bot.platform.CaptureStartResult.Started -> {
                     viewModel.onCaptureState(CaptureServiceRuntime.state.value)
-                    lastActionStatus.text = "Захват запущен"
+                    BotControlRuntime.start()
+                    if (Settings.canDrawOverlays(this@MainActivity)) {
+                        startFloatingOverlay(FloatingBotOverlayService.ACTION_START)
+                        lastActionStatus.text = "Захват и плавающее управление запущены"
+                    } else {
+                        lastActionStatus.text = "Захват запущен. Разреши отображение поверх окон для плавающего управления."
+                    }
                 }
                 com.nonamebelow.bot.platform.CaptureStartResult.PermissionRequired -> {
                     lastActionStatus.text = "Требуется разрешение Android на захват экрана"
@@ -124,10 +123,12 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.setInputReady(BotAccessibilityService.isEnabled)
+        if (CaptureServiceRuntime.state.value == CaptureLifecycleState.CAPTURING &&
+            Settings.canDrawOverlays(this)
+        ) startFloatingOverlay(FloatingBotOverlayService.ACTION_SHOW)
     }
 
     override fun onDestroy() {
-        diagnosticJob?.cancel()
         lastBitmap?.recycle()
         lastBitmap = null
         super.onDestroy()
@@ -168,6 +169,23 @@ class MainActivity : ComponentActivity() {
             setOnClickListener {
                 val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
                 capturePermissionLauncher.launch(manager.createScreenCaptureIntent())
+            }
+        }, matchWidth())
+
+        root.addView(Button(this).apply {
+            text = "Плавающее окно поверх игры"
+            setOnClickListener {
+                if (Settings.canDrawOverlays(this@MainActivity)) {
+                    val action = if (CaptureServiceRuntime.state.value == CaptureLifecycleState.CAPTURING) {
+                        FloatingBotOverlayService.ACTION_START
+                    } else {
+                        FloatingBotOverlayService.ACTION_SHOW
+                    }
+                    startFloatingOverlay(action)
+                } else {
+                    val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+                    startActivity(intent)
+                }
             }
         }, matchWidth())
 
@@ -263,7 +281,14 @@ class MainActivity : ComponentActivity() {
                             lastPreviewUpdateMillis = now
                             showFrame(frame.width, frame.height, frame.pixels)
                         }
-                        scheduleGameDiagnostics(frame, now)
+                    }
+                }
+                launch {
+                    BotControlRuntime.diagnostic.collect { diagnosticStatus.text = it }
+                }
+                launch {
+                    BotControlRuntime.state.collect { state ->
+                        if (state == BotRunState.STOPPED) diagnosticStatus.text = BotControlRuntime.diagnostic.value
                     }
                 }
             }
@@ -278,48 +303,9 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun scheduleGameDiagnostics(frame: ScreenFrame, now: Long) {
-        if (now - lastDiagnosticAtMillis < DIAGNOSTIC_INTERVAL_MS || diagnosticJob?.isActive == true) return
-        lastDiagnosticAtMillis = now
-        diagnosticJob = lifecycleScope.launch(Dispatchers.Default) {
-            try {
-                val diagnostic = diagnosticAnalyzer.analyze(frame)
-                val stableCandidate = playerTracker.update(diagnostic.playerCandidate)
-                val message = buildDiagnosticText(diagnostic, stableCandidate)
-                withContext(Dispatchers.Main) {
-                    if (!isFinishing && !isDestroyed) diagnosticStatus.text = message
-                }
-            } catch (error: Exception) {
-                withContext(Dispatchers.Main) {
-                    if (!isFinishing && !isDestroyed) {
-                        diagnosticStatus.text = "Анализ кадра: ошибка — ${error.message ?: error.javaClass.simpleName}"
-                    }
-                }
-            }
-        }
-    }
-
-    private fun buildDiagnosticText(
-        diagnostic: com.nonamebelow.bot.automation.DungeonFrameDiagnostic,
-        stableCandidate: PlayerCandidate?,
-    ): String {
-        val state = "Экран: ${diagnostic.gameState.name} (${(diagnostic.gameStateConfidence * 100).toInt()}%)"
-        val player = when {
-            stableCandidate != null ->
-                "Персонаж: устойчивый цветовой кандидат X=${"%.3f".format(stableCandidate.center.x)}, " +
-                    "Y=${"%.3f".format(stableCandidate.center.y)}"
-            diagnostic.playerCandidate != null ->
-                "Персонаж: кандидат найден (${(diagnostic.playerCandidate.confidence * 100).toInt()}%), подтверждение…"
-            else -> "Персонаж: пока не найден"
-        }
-        val map = diagnostic.minimapAnalysis?.let { analysis ->
-            val playerCell = analysis.playerCell?.toString() ?: "не найден"
-            "Мини-карта: ${analysis.grid.width}×${analysis.grid.height}, проходимых ячеек ${analysis.walkableCellCount}, игрок $playerCell"
-        } ?: "Мини-карта: экран подземелья не подтверждён"
-        val route = diagnostic.minimapAnalysis?.routeProposal?.let { proposal ->
-            "Маршрут: следующий шаг ${proposal.nextStep}, цель ${proposal.goal}"
-        } ?: "Маршрут: пока не построен"
-        return "$state\n$player\n$map\n$route\nДвижение: отключено до проверки одного шага в игре"
+    private fun startFloatingOverlay(action: String) {
+        val intent = Intent(this, FloatingBotOverlayService::class.java).setAction(action)
+        startService(intent)
     }
 
     private fun renderState(state: ValidationUiState) {
@@ -553,9 +539,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun emergencyStop() {
-        diagnosticJob?.cancel()
-        diagnosticJob = null
-        playerTracker.reset()
+        BotControlRuntime.stop()
+        stopService(Intent(this, FloatingBotOverlayService::class.java))
         delayedTapJob?.cancel()
         delayedTapJob = null
         viewModel.emergencyStop()
@@ -594,7 +579,6 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         private const val PREVIEW_INTERVAL_MS = 250L
-        private const val DIAGNOSTIC_INTERVAL_MS = 1_000L
         private const val PREVIEW_MAX_EDGE = 1280
     }
 }
