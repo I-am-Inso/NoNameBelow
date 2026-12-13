@@ -87,6 +87,21 @@ class FloorHudIdentityTrackerTest {
         assertNull(FloorHudTextParser.parse("Dungeon", "II", "/1", 0.99f))
     }
 
+
+    @Test
+    fun descriptorOrTotalChangeRequiresStableConfirmationToo() {
+        val tracker = FloorHudIdentityTracker()
+        val original = DungeonFloorIdentity("ABYSS", 3, 10)
+        val changedDescriptor = DungeonFloorIdentity("CRYPT", 3, 10)
+        tracker.observe(FloorHudReading(original, 0.99f))
+        assertEquals(FloorIdentityUpdate.INITIALIZED, tracker.observe(FloorHudReading(original, 0.99f)))
+
+        assertEquals(FloorIdentityUpdate.UNKNOWN, tracker.observe(FloorHudReading(changedDescriptor, 0.99f)))
+        assertEquals(original, tracker.currentIdentity)
+        assertEquals(FloorIdentityUpdate.TRANSITION_CONFIRMED, tracker.observe(FloorHudReading(changedDescriptor, 0.99f)))
+        assertEquals(changedDescriptor, tracker.currentIdentity)
+    }
+
     @Test
     fun resetForNewRunClearsIdentity() {
         val tracker = FloorHudIdentityTracker()
