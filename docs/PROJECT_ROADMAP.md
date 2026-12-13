@@ -419,3 +419,11 @@ Build 127 — тестовая версия гибридной навигаци�
 - Verification completed for head `72edfa95ba04f0717a944055f3de4b182e227cce`: push CI #323 and pull-request CI #324 both passed (Kotlin core checks, Android unit tests, debug APK build).
 - Published debug APK: [ci-build-323-1](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-323-1); direct asset: [app-debug.apk](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-323-1/app-debug.apk). GitHub asset SHA-256: `e954286b70826fdedb39f04fa32c055b4c5c1360e0ec808d9f70c7b2fb9e36e2`.
 - This APK is a CI debug build. No on-device gameplay verification has yet been performed; keep the installed app's data/logs before replacing an existing installation.
+
+## 2026-12-14 — Persistent AI agent instructions
+
+- Added [AI_AGENT_WORKFLOW.md](AI_AGENT_WORKFLOW.md) as the full reusable instruction for AI agents: mandatory context recovery, implementation workflow, safe boundaries, reuse/licensing checks, GitHub discipline, verification standards and roadmap updates.
+- Updated root [AGENTS.md](../AGENTS.md) to require reading the full workflow document on every task, alongside this roadmap.
+- These are documentation-only changes on `feature/minimap-navigation-reliability`; latest documentation commit: `345c0cb4c2ae3c4c28af4d7685198684b3cace7a` (the preceding workflow-file commit is `3510e34fab769e57fe5b71c72757b842210cb315`).
+- No application code, APK or runtime behavior changed. No build or device test was run for these documentation-only changes.
+- PR #9 remains a draft; no merge was performed.
