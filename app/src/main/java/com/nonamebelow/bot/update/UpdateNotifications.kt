@@ -56,6 +56,19 @@ object UpdateNotifications {
         )
     }
 
+    fun showInstalling(context: Context) {
+        ensureChannel(context)
+        notifySafely(
+            context,
+            NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle("Устанавливаю обновление No Name Below Bot")
+                .setContentText("Android выполняет обновление приложения.")
+                .setAutoCancel(true)
+                .build(),
+        )
+    }
+
     fun showInstalled(context: Context) {
         ensureChannel(context)
         notifySafely(
