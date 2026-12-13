@@ -96,6 +96,7 @@ class GameAutomationEngine(
         val observation = recognizer.recognize(frame)
         if (observation.state == GameState.HOME) navigationTracker.resetForNewFloor()
         events.record(AutomationEvent("OBSERVATION", "${observation.state} confidence=${observation.stateConfidence}", now))
+        var failedEdgeThisFrame = false
 
         val expectedCell = pendingPlayerCell
         if (expectedCell != null) {
@@ -140,7 +141,8 @@ class GameAutomationEngine(
                         pendingActionStartedAtMillis = null
                         pendingSinceMillis = null
                         if (decision == NavigationProgressDecision.NO_PROGRESS) {
-                            events.record(AutomationEvent("NAVIGATION_EDGE_FAILED", "Переход \${failedSource}→\${expectedCell} исключён; перестраиваю маршрут", now))
+                            failedEdgeThisFrame = true
+                            events.record(AutomationEvent("NAVIGATION_EDGE_FAILED", "Переход ${failedSource}→${expectedCell} исключён; перестраиваю маршрут", now))
                         } else {
                             halted = true
                             val reason = "Нет безопасного подтверждения движения ($decision); бот остановлен"
@@ -175,6 +177,10 @@ class GameAutomationEngine(
                 }
                 return AutomationResult(observation, BotCommand.Wait("Ожидание визуального подтверждения: $expectedState"))
             }
+        }
+
+        if (failedEdgeThisFrame) {
+            return AutomationResult(observation, BotCommand.Wait("Неудачный переход записан; перестраиваю маршрут по следующему кадру"))
         }
 
         val stableProposal = observation.navigationProposal
