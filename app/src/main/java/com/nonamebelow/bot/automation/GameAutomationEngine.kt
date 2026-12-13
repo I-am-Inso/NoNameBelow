@@ -73,6 +73,19 @@ class GameAutomationEngine(
             ),
         )
 
+        observation.navigationProposal?.let { proposal ->
+            events.record(
+                AutomationEvent(
+                    "NAVIGATION_PROPOSAL",
+                    "reachable=${proposal.reachable} start=${proposal.start} next=${proposal.nextStep} " +
+                        "goal=${proposal.goal} mapConfidence=${proposal.mapConfidence} " +
+                        "playerConfidence=${proposal.playerConfidence} targetConfidence=${proposal.targetConfidence} " +
+                        "revision=${proposal.mapRevision}; dispatch=disabled",
+                    now,
+                ),
+            )
+        }
+
         val expected = pendingExpectedState
         if (expected != null) {
             if (observation.state == expected && observation.stateConfidence >= 0.90f) {
