@@ -8,6 +8,7 @@ enum class FloorExplorationMode {
     /** Explore every discovered reachable branch and required optional objective before descending. */
     FULL_CLEAR,
     /** Descend as soon as the stairs/exit are positively confirmed reachable. */
+    FAST_EXIT,
 }
 
 enum class FloorObjectiveKind {
