@@ -20,6 +20,7 @@ class DungeonScreenRecognizer(
     private var previousPlayerCell: GridPoint? = null
     private var stablePlayerFrames = 0
     private val visitedCells = linkedSetOf<GridPoint>()
+    private val frontierObjectiveTracker = FrontierObjectiveTracker()
 
     override suspend fun recognize(frame: ScreenFrame): GameObservation {
         val features = extractFeatures(frame)
@@ -29,6 +30,7 @@ class DungeonScreenRecognizer(
             previousPlayerCell = null
             stablePlayerFrames = 0
             visitedCells.clear()
+            frontierObjectiveTracker.reset()
             return GameObservation(
                 state = GameState.HOME,
                 stateConfidence = HOME_CONFIDENCE,
@@ -110,6 +112,12 @@ class DungeonScreenRecognizer(
             }
         } else null
 
+        val stableCell = cell?.takeIf { stablePlayerFrames >= REQUIRED_STABLE_PLAYER_FRAMES }
+        val selectedFrontier = if (stableCell != null &&
+            minimap != null && minimap.walkableCellCount >= MINIMUM_WALKABLE_CELLS
+        ) minimap.routeProposal?.goal else null
+        val floorEvidence = frontierObjectiveTracker.observe(stableCell, selectedFrontier)
+
         return GameObservation(
             state = GameState.FLOOR_MAP,
             stateConfidence = RECOGNIZED_CONFIDENCE,
@@ -118,6 +126,7 @@ class DungeonScreenRecognizer(
             frameWidth = frame.width,
             frameHeight = frame.height,
             navigationProposal = proposal,
+            floorCoverageEvidence = floorEvidence,
         )
     }
 
