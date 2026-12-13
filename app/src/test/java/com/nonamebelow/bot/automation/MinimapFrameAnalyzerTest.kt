@@ -19,6 +19,14 @@ class MinimapFrameAnalyzerTest {
     }
 
     @Test
+    fun violetPlayerMarkerIsAlsoLocated() {
+        val result = MinimapFrameAnalyzer().analyze(
+            syntheticDungeonFrame(1220, 2712, markerColor = Triple(180, 80, 210)),
+        )
+        assertNotNull("Violet player marker should be located", result.playerCell)
+    }
+
+    @Test
     fun normalizedGridHasSameGeometryAtBothSupportedCaptureResolutions() {
         val analyzer = MinimapFrameAnalyzer()
         val native = analyzer.analyze(syntheticDungeonFrame(1220, 2712))
@@ -41,7 +49,12 @@ class MinimapFrameAnalyzerTest {
         assertFalse("A thin wall must remain non-traversable", result.grid.isTraversable(GridPoint(30, 30), 0.85f))
     }
 
-    private fun syntheticDungeonFrame(width: Int, height: Int, withWall: Boolean = false): ScreenFrame {
+    private fun syntheticDungeonFrame(
+        width: Int,
+        height: Int,
+        withWall: Boolean = false,
+        markerColor: Triple<Int, Int, Int> = Triple(240, 220, 160),
+    ): ScreenFrame {
         val pixels = ByteArray(width * height * ScreenFrame.BYTES_PER_PIXEL)
         for (offset in 3 until pixels.size step 4) pixels[offset] = 0xFF.toByte()
         fun px(value: Int, sourceSize: Int, targetSize: Int) = (value.toFloat() / sourceSize * targetSize).toInt()
@@ -67,9 +80,9 @@ class MinimapFrameAnalyzerTest {
         for (y in px(2080, 2712, height) until px(2086, 2712, height)) {
             for (x in px(145, 1220, width) until px(151, 1220, width)) {
                 val offset = (y * width + x) * 4
-                pixels[offset] = 240.toByte()
-                pixels[offset + 1] = 220.toByte()
-                pixels[offset + 2] = 160.toByte()
+                pixels[offset] = markerColor.first.toByte()
+                pixels[offset + 1] = markerColor.second.toByte()
+                pixels[offset + 2] = markerColor.third.toByte()
             }
         }
         return ScreenFrame(width, height, 1_000L, pixels)
