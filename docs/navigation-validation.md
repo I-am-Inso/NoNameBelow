@@ -24,7 +24,7 @@ The previous analyzer also used a fixed 4-pixel cell size. That changed the logi
 
 ## Navigation implementation in feature/navigation-rework-diagnostics
 
-Hybrid input selection is now wired into the live policy (CI/device verification pending):
+Hybrid input selection is wired into the live policy (Build 127 CI passed; device verification pending):
 - Route length of 4 or more grid steps selects a confirmed open minimap destination.
 - Shorter approaches select a directional point on the main game field.
 - The minimap tap coordinate is the normalized center of the selected walkable goal cell.
@@ -48,7 +48,7 @@ Automation events are appended to private app storage:
 - files/diagnostics/run-events.jsonl
 - files/diagnostics/run-events.previous.jsonl (one rotated backup)
 
-The journal is bounded to approximately 512 KiB per active file, written asynchronously on the IO dispatcher, and contains timestamps, event names and compact details. It does not store screenshots or video and does not upload anything to GitHub.
+The journal is bounded to approximately 512 KiB per active file, written asynchronously on the IO dispatcher, and contains timestamps, event names and compact details. It does not store screenshots or video and does not upload anything to GitHub. There is currently no in-app export/share control, so the journal is not yet conveniently accessible to the user.
 
 ## Available source observations
 
@@ -57,6 +57,19 @@ The journal is bounded to approximately 512 KiB per active file, written asynchr
 3. Screenshot_2026-12-13-12-49-16-124_com.elsegate.nonamebelow.jpg — Great Hall / home screen, 691×1536.
 
 The original media files were not available for fresh pixel-level inspection in this development session. Historical player-marker measurements are preliminary and are not an acceptance test.
+
+## Latest automated verification
+
+- Source commit: `ad2aafa2dce6e60c3e92211b3a4ae3fc0af10598`.
+- Build 127 push CI: PASS — Kotlin core checks, Android unit tests, assembleDebug, APK release publication.
+- Build 128 pull-request CI: PASS.
+- APK release: [ci-build-127-1](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-127-1).
+- SHA-256: `4e067b7d34fb953d85355ac9ac6c1f611a701df740bfd935bfce94ee2763f1e8`.
+- Device verification: not yet performed.
+
+## Known implementation risk found during review
+
+`DungeonScreenRecognizer` clears `visitedCells` whenever the minimap fingerprint changes. Opening new map cells changes that fingerprint, so the visit history may be lost during exploration and loop avoidance is not yet reliable. This needs a separate fix before longer autonomous runs. `NavigationProgressTracker` exists and has tests, but must be verified as integrated into the live decision path before claiming failed-edge avoidance.
 
 ## Automated checks planned for this revision
 
