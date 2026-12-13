@@ -34,6 +34,9 @@ class GameAutomationEngine(
     private var lastActionAtMillis: Long? = null
     private var pendingExpectedState: GameState? = null
     private var pendingPlayerCell: GridPoint? = null
+    private var pendingSourcePlayerCell: GridPoint? = null
+    private var pendingVerifyIntermediateProgress = false
+    private var pendingActionStartedAtMillis: Long? = null
     private var pendingSinceMillis: Long? = null
     private var lastTarget: GameTarget? = null
     private var lastTargetPoint: com.nonamebelow.bot.platform.NormalizedPoint? = null
@@ -47,6 +50,9 @@ class GameAutomationEngine(
         halted = false
         pendingExpectedState = null
         pendingPlayerCell = null
+        pendingSourcePlayerCell = null
+        pendingVerifyIntermediateProgress = false
+        pendingActionStartedAtMillis = null
         pendingSinceMillis = null
         events.record(AutomationEvent("BOT_STARTED", "Автономный цикл запущен", clockMillis()))
     }
@@ -56,10 +62,16 @@ class GameAutomationEngine(
         halted = true
         pendingExpectedState = null
         pendingPlayerCell = null
+        pendingSourcePlayerCell = null
+        pendingVerifyIntermediateProgress = false
+        pendingActionStartedAtMillis = null
         pendingSinceMillis = null
         input.stop()
         events.record(AutomationEvent("BOT_STOPPED", reason, clockMillis()))
     }
+
+    private fun manhattanDistance(a: GridPoint, b: GridPoint): Int =
+        kotlin.math.abs(a.x - b.x) + kotlin.math.abs(a.y - b.y)
 
     suspend fun process(frame: ScreenFrame): AutomationResult {
         if (stopped || halted) return AutomationResult(null, BotCommand.Pause("Бот остановлен или приостановлен защитой"))
@@ -79,11 +91,26 @@ class GameAutomationEngine(
             val currentCell = observation.navigationProposal?.start
             if (currentCell == expectedCell) {
                 pendingPlayerCell = null
+                pendingSourcePlayerCell = null
+                pendingVerifyIntermediateProgress = false
+                pendingActionStartedAtMillis = null
                 pendingSinceMillis = null
                 events.record(AutomationEvent("MOVEMENT_CONFIRMED", "Игрок достиг ячейки $expectedCell", now))
             } else {
+                val sourceCell = pendingSourcePlayerCell
+                val madeProgress = pendingVerifyIntermediateProgress &&
+                    currentCell != null && sourceCell != null &&
+                    manhattanDistance(currentCell, expectedCell) < manhattanDistance(sourceCell, expectedCell)
+                if (madeProgress) {
+                    pendingSourcePlayerCell = currentCell
+                    pendingSinceMillis = now
+                    events.record(AutomationEvent("MOVEMENT_PROGRESS", "Игрок приближается к $expectedCell: $currentCell", now))
+                }
                 val started = pendingSinceMillis ?: now
-                if (now - started >= postconditionTimeoutMillis) {
+                val actionStarted = pendingActionStartedAtMillis ?: started
+                if (now - started >= postconditionTimeoutMillis ||
+                    now - actionStarted >= MAXIMUM_PROGRESS_ACTION_DURATION_MILLIS
+                ) {
                     halted = true
                     val reason = "Перемещение к $expectedCell не подтверждено; бот остановлен"
                     events.record(AutomationEvent("MOVEMENT_TIMEOUT", reason, now))
@@ -139,6 +166,9 @@ class GameAutomationEngine(
             lastSourcePlayerCell = command.sourcePlayerCell
             pendingExpectedState = if (command.expectedPlayerCell == null) command.expectedState else null
             pendingPlayerCell = command.expectedPlayerCell
+            pendingSourcePlayerCell = command.sourcePlayerCell
+            pendingVerifyIntermediateProgress = command.verifyIntermediateProgress
+            pendingActionStartedAtMillis = now
             pendingSinceMillis = now
             events.record(AutomationEvent("ACTION_DISPATCHED", "${command.target} at ${command.point}", now))
         } else {
@@ -147,4 +177,6 @@ class GameAutomationEngine(
         }
         return AutomationResult(observation, command, result)
     }
+
+    private companion object { const val MAXIMUM_PROGRESS_ACTION_DURATION_MILLIS = 60_000L }
 }
