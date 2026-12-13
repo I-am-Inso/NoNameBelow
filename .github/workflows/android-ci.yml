@@ -42,6 +42,18 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
+      - name: Detect stable signing configuration
+        id: signing
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Run Kotlin core checks
         run: bash tools/run-core-tests.sh
 
@@ -49,17 +61,29 @@ jobs:
         run: gradle --no-daemon testDebugUnitTest
 
       - name: Build debug APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: gradle --no-daemon assembleDebug
 
-      - name: Publish APK directly as a GitHub pre-release asset
-        if: github.event_name != 'pull_request'
+      - name: Publish stable signed APK as a GitHub pre-release asset
+        if: github.event_name != 'pull_request' && steps.signing.outputs.configured == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          test -s app/build/outputs/apk/debug/app-debug.apk
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          SHA256="$(sha256sum "$APK" | awk '{print $1}')"
+          printf '%s  %s\n' "$SHA256" "app-debug.apk" > "$APK.sha256"
           TAG="ci-build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
-          gh release create "$TAG" app/build/outputs/apk/debug/app-debug.apk#NoNameBelowBot-debug.apk \
+          gh release create "$TAG" "$APK#NoNameBelowBot-debug.apk" "$APK.sha256#app-debug.apk.sha256" \
             --repo "$GITHUB_REPOSITORY" \
-            --title "NoNameBelowBot debug build ${GITHUB_RUN_NUMBER}" \
-            --notes "Automated debug APK. Source commit: ${GITHUB_SHA}" \
+            --title "NoNameBelowBot stable update build ${GITHUB_RUN_NUMBER}" \
+            --notes "Stable signed auto-update APK. versionCode=$((GITHUB_RUN_NUMBER * 100 + GITHUB_RUN_ATTEMPT)). Source commit: ${GITHUB_SHA}. SHA-256: ${SHA256}" \
             --prerelease
+
+      - name: Explain why no update release was published
+        if: github.event_name != 'pull_request' && steps.signing.outputs.configured != 'true'
+        run: |
+          echo "Tests and APK build completed, but no release was published."
+          echo "Configure ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD to enable stable in-place updates."
