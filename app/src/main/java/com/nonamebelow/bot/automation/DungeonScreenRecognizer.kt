@@ -1,6 +1,5 @@
 package com.nonamebelow.bot.automation
 
-import com.nonamebelow.bot.platform.NormalizedPoint
 import com.nonamebelow.bot.platform.ScreenFrame
 
 /**
