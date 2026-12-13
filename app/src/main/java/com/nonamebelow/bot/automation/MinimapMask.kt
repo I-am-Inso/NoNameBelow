@@ -23,7 +23,7 @@ class MinimapMask(
 
     fun classAt(x: Int, y: Int): MinimapCellClass {
         val index = indexOf(x, y)
-        return MinimapCellClass.entries[classes[index].toInt()]
+        return MinimapCellClass.values()[classes[index].toInt()]
     }
 
     fun confidenceAt(x: Int, y: Int): Float = confidences[indexOf(x, y)]
