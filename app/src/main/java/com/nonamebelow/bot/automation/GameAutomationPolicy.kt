@@ -8,9 +8,7 @@ class GameAutomationPolicy(
     fun decide(observation: GameObservation): BotCommand {
         if (observation.state == GameState.UNKNOWN ||
             observation.stateConfidence < minimumStateConfidence
-        ) {
-            return BotCommand.Pause("Состояние игры не распознано с достаточной уверенностью")
-        }
+        ) return BotCommand.Pause("Состояние игры не распознано с достаточной уверенностью")
 
         return when (observation.state) {
             GameState.HOME -> tap(observation, GameTarget.ENTER_DUNGEON, GameState.DUNGEON_ENTRY)
@@ -36,7 +34,7 @@ class GameAutomationPolicy(
             ?: return BotCommand.Wait("Ожидание двух стабильных кадров с игроком на мини-карте")
         if (!proposal.reachable) return BotCommand.Pause("Нет подтверждённого проходимого маршрута к цели")
         if (proposal.mapConfidence < 0.85f ||
-            proposal.playerConfidence < 0.90f ||
+            proposal.playerConfidence < 0.80f ||
             proposal.targetConfidence < 0.90f
         ) return BotCommand.Pause("Недостаточная уверенность карты, игрока или цели")
         val point = proposal.targetPoint
@@ -51,11 +49,7 @@ class GameAutomationPolicy(
         )
     }
 
-    private fun tap(
-        observation: GameObservation,
-        target: GameTarget,
-        expectedState: GameState,
-    ): BotCommand {
+    private fun tap(observation: GameObservation, target: GameTarget, expectedState: GameState): BotCommand {
         val detected = observation.target(target, minimumTargetConfidence)
             ?: return BotCommand.Pause("Не найден безопасный элемент управления: $target")
         return BotCommand.Tap(target, detected.point, expectedState)
