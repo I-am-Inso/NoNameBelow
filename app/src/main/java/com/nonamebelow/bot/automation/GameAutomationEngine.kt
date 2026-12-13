@@ -12,11 +12,7 @@ fun interface AutomationEventSink {
     fun record(event: AutomationEvent)
 }
 
-data class AutomationEvent(
-    val name: String,
-    val detail: String,
-    val atMillis: Long,
-)
+data class AutomationEvent(val name: String, val detail: String, val atMillis: Long)
 
 data class AutomationResult(
     val observation: GameObservation?,
@@ -26,7 +22,7 @@ data class AutomationResult(
 
 /**
  * One bounded observe-decide-act pass. The caller owns scheduling and emergency-stop lifecycle.
- * No command is sent for stale frames, low-confidence observations, or repeated identical targets.
+ * A dispatched action is not considered successful until its expected visual state is observed.
  */
 class GameAutomationEngine(
     private val recognizer: GameScreenRecognizer,
@@ -36,10 +32,13 @@ class GameAutomationEngine(
     private val clockMillis: () -> Long,
     private val maximumFrameAgeMillis: Long = 1_500L,
     private val minimumActionIntervalMillis: Long = 1_200L,
+    private val postconditionTimeoutMillis: Long = 5_000L,
 ) {
-    private var lastActionAtMillis: Long = Long.MIN_VALUE
+    private var lastActionAtMillis: Long? = null
+    private var pendingExpectedState: GameState? = null
+    private var pendingSinceMillis: Long? = null
     private var lastTarget: GameTarget? = null
-    private var lastTargetActionAtMillis: Long = Long.MIN_VALUE
+    private var lastTargetActionAtMillis: Long? = null
     private var stopped: Boolean = true
 
     fun start() {
@@ -49,6 +48,8 @@ class GameAutomationEngine(
 
     suspend fun stop(reason: String = "Остановлен пользователем") {
         stopped = true
+        pendingExpectedState = null
+        pendingSinceMillis = null
         input.stop()
         events.record(AutomationEvent("BOT_STOPPED", reason, clockMillis()))
     }
@@ -64,9 +65,35 @@ class GameAutomationEngine(
         }
 
         val observation = recognizer.recognize(frame)
-        val command = policy.decide(observation)
-        events.record(AutomationEvent("OBSERVATION", "${observation.state} confidence=${observation.stateConfidence}", now))
+        events.record(
+            AutomationEvent(
+                "OBSERVATION",
+                "${observation.state} confidence=${observation.stateConfidence}",
+                now,
+            ),
+        )
 
+        val expected = pendingExpectedState
+        if (expected != null) {
+            if (observation.state == expected && observation.stateConfidence >= 0.90f) {
+                pendingExpectedState = null
+                pendingSinceMillis = null
+                events.record(AutomationEvent("POSTCONDITION_CONFIRMED", expected.name, now))
+            } else {
+                val started = pendingSinceMillis ?: now
+                if (now - started >= postconditionTimeoutMillis) {
+                    val reason = "Не подтвержден переход в состояние $expected; автономность приостановлена"
+                    events.record(AutomationEvent("POSTCONDITION_TIMEOUT", reason, now))
+                    return AutomationResult(observation, BotCommand.Pause(reason))
+                }
+                return AutomationResult(
+                    observation,
+                    BotCommand.Wait("Ожидание визуального подтверждения: $expected"),
+                )
+            }
+        }
+
+        val command = policy.decide(observation)
         if (command !is BotCommand.Tap) {
             if (command is BotCommand.Pause) {
                 events.record(AutomationEvent("SAFE_PAUSE", command.reason, now))
@@ -74,10 +101,12 @@ class GameAutomationEngine(
             return AutomationResult(observation, command)
         }
 
-        if (now - lastActionAtMillis < minimumActionIntervalMillis) {
+        val previousActionAt = lastActionAtMillis
+        if (previousActionAt != null && now - previousActionAt < minimumActionIntervalMillis) {
             return AutomationResult(observation, BotCommand.Wait("Защита от слишком частых действий"))
         }
-        if (command.target == lastTarget && now - lastTargetActionAtMillis < 5_000L) {
+        val previousTargetAt = lastTargetActionAtMillis
+        if (command.target == lastTarget && previousTargetAt != null && now - previousTargetAt < 5_000L) {
             return AutomationResult(observation, BotCommand.Pause("Повтор одного и того же действия заблокирован"))
         }
 
@@ -86,6 +115,8 @@ class GameAutomationEngine(
             lastActionAtMillis = now
             lastTarget = command.target
             lastTargetActionAtMillis = now
+            pendingExpectedState = command.expectedState
+            pendingSinceMillis = now
             events.record(AutomationEvent("ACTION_DISPATCHED", command.target.name, now))
         } else {
             events.record(AutomationEvent("ACTION_FAILED", result.toString(), now))
