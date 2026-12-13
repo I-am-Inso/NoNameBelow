@@ -21,7 +21,10 @@ class InstallStatusReceiver : BroadcastReceiver() {
                     UpdateNotifications.showInstallFailure(context, "Android запросил подтверждение установки")
                 }
             }
-            PackageInstaller.STATUS_SUCCESS -> UpdateNotifications.showInstalled(context)
+            PackageInstaller.STATUS_SUCCESS -> {
+                UpdateRepository(context).pendingUpdateFile().delete()
+                UpdateNotifications.showInstalled(context)
+            }
             else -> {
                 val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
                     ?: "Android отклонил установку обновления"
