@@ -77,7 +77,7 @@ class FloatingBotOverlayService : Service() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), dp(8), dp(10), dp(8))
             background = GradientDrawable().apply {
-                setColor(Color.argb(190, 24, 27, 33))
+                setColor(Color.argb(140, 24, 27, 33))
                 cornerRadius = dp(14).toFloat()
                 setStroke(dp(1), Color.argb(90, 255, 255, 255))
             }
@@ -86,17 +86,18 @@ class FloatingBotOverlayService : Service() {
         val header = TextView(this).apply {
             text = "NO NAME BELOW  •  BOT"
             setTextColor(Color.WHITE)
-            textSize = 11f
-            setPadding(dp(3), dp(1), dp(3), dp(5))
+            textSize = 10f
+            minHeight = dp(32)
+            setPadding(dp(5), dp(4), dp(5), dp(5))
             setOnTouchListener(DragTouchListener())
         }
         root.addView(header)
         statusText = TextView(this).apply {
             text = "ЗАПУСК…"
             setTextColor(Color.WHITE)
-            textSize = 12f
-            maxLines = 3
-            setPadding(dp(3), 0, dp(3), dp(6))
+            textSize = 10f
+            maxLines = 2
+            setPadding(dp(5), 0, dp(5), dp(5))
         }
         root.addView(statusText)
         val controls = LinearLayout(this).apply {
@@ -223,14 +224,14 @@ class FloatingBotOverlayService : Service() {
         Button(this).apply {
             text = label
             textSize = 10f
-            minHeight = dp(38)
-            minimumHeight = dp(38)
+            minHeight = dp(48)
+            minimumHeight = dp(48)
             minWidth = 0
             setPadding(dp(5), 0, dp(5), 0)
             setOnClickListener { action() }
         }
 
-    private fun buttonParams() = LinearLayout.LayoutParams(0, dp(40), 1f).apply {
+    private fun buttonParams() = LinearLayout.LayoutParams(0, dp(48), 1f).apply {
         marginEnd = dp(3)
     }
 
