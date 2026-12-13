@@ -37,6 +37,10 @@ class NavigationProgressTracker(
     val visitedCells: Set<GridPoint>
         get() = visited.toSet()
 
+    /** Immutable snapshot used by the live recognizer and route planner. */
+    val failedDirectedEdges: Set<NavigationEdge>
+        get() = failedEdges.toSet()
+
     val consecutiveNoProgressActions: Int
         get() = noProgressActions
 
