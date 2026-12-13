@@ -23,7 +23,11 @@ class MinimapFrameAnalyzer(
         require(minimumWalkableRatio.isFinite() && minimumWalkableRatio in 0f..1f)
     }
 
-    fun analyze(frame: ScreenFrame, visitedCells: Set<GridPoint> = emptySet()): MinimapFrameAnalysis {
+    fun analyze(
+        frame: ScreenFrame,
+        visitedCells: Set<GridPoint> = emptySet(),
+        blockedEdges: Set<NavigationEdge> = emptySet(),
+    ): MinimapFrameAnalysis {
         val region = PixelRegion.fromNormalized(
             frameWidth = frame.width,
             frameHeight = frame.height,
@@ -86,6 +90,7 @@ class MinimapFrameAnalyzer(
                 grid = grid,
                 start = it,
                 visited = visitedCells,
+                blockedEdges = blockedEdges,
                 minimumConfidence = MINIMUM_GRID_CONFIDENCE,
             )
         }
