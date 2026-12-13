@@ -192,8 +192,8 @@ class FloatingBotOverlayService : Service() {
                             automationEngine.start()
                             engineStarted = true
                         } else if (lastObservedRunState == BotRunState.PAUSED) {
-                            // A manual or safety pause starts a fresh observation cycle on resume.
-                            automationEngine.start()
+                            // Resume the same floor session; do not erase visits/frontiers/failed edges.
+                            automationEngine.resume()
                         }
                     }
                     BotRunState.STOPPED -> if (engineStarted) {
