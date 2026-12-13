@@ -40,6 +40,12 @@ Update the milestone status only when its acceptance criteria are met. Record im
 - Do not merge or close pull requests without explicit user approval.
 - Do not claim a feature works in the game solely because code compiles or unit tests pass.
 
+## Android device compatibility
+
+- Product target: a universal Android application, not an app tied to one phone model.
+- Redmi Note 10 Pro (1220×2712) is only the first test device and baseline configuration.
+- Do not hard-code phone model, physical resolution, or density into game logic. Use captured-frame dimensions, normalized coordinates, and detected game viewport geometry. Validate aspect ratios, orientation, system insets/cutouts, and UI scaling across additional Android devices before claiming broad compatibility.
+
 ## User workflow
 
 - User works on Windows/PowerShell and prefers complete, ready-to-run deliverables and a small number of meaningful integrated tests.
