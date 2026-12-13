@@ -57,3 +57,13 @@ The implementation environment used to prepare this source archive did not conta
 - `docs/superpowers/specs/` — approved product specification.
 - `docs/superpowers/plans/` — implementation plan.
 - `docs/testing/` — device validation procedure and report template.
+
+## Automated build with GitHub Actions
+
+The workflow at `.github/workflows/android-ci.yml` runs on pushes to `main` and `work/**`, pull requests, and manual dispatch. It installs JDK 17 and Android SDK 35, runs the pure Kotlin checks and Android unit tests, builds the debug APK, and uploads the APK plus test reports as workflow artifacts (7-day retention).
+
+The workflow intentionally uses a standard Ubuntu runner and does not require repository secrets. On a private GitHub Free repository, Actions usage is subject to the account's included monthly compute and artifact-storage allowance. It is not unlimited. The first workflow run must be checked in GitHub Actions; a successful YAML/configuration review is not proof that the Android project compiles.
+
+To download the APK after a successful run: open the repository's **Actions** tab, select the **Android CI** run, and download the `NoNameBelowBot-debug-apk` artifact.
+
+Current CI scope: compile, unit tests, and APK packaging. Emulator/instrumentation tests and real-device/game validation are separate later stages; this workflow does not claim to test the game itself.
