@@ -106,7 +106,9 @@ class NavigationProgressTracker(
     fun markEdgeTraversable(from: GridPoint, to: GridPoint, mapRevision: Long) {
         require(mapRevision >= 0L)
         synchronizeRevision(mapRevision)
-        failedEdges.remove(NavigationEdge(from, to))
+        val edge = NavigationEdge(from, to)
+        failedEdges.remove(edge)
+        if (pendingEdge == edge) pendingEdge = null
     }
 
     fun isEdgeBlocked(from: GridPoint, to: GridPoint, mapRevision: Long): Boolean {
