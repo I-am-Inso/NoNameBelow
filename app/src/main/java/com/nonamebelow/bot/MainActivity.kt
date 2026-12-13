@@ -173,18 +173,15 @@ class MainActivity : ComponentActivity() {
         }, matchWidth())
 
         root.addView(Button(this).apply {
-            text = "Плавающее окно поверх игры"
+            text = "Разрешить / показать плавающее окно"
             setOnClickListener {
-                if (Settings.canDrawOverlays(this@MainActivity)) {
-                    val action = if (CaptureServiceRuntime.state.value == CaptureLifecycleState.CAPTURING) {
-                        FloatingBotOverlayService.ACTION_START
-                    } else {
-                        FloatingBotOverlayService.ACTION_SHOW
-                    }
-                    startFloatingOverlay(action)
-                } else {
+                if (!Settings.canDrawOverlays(this@MainActivity)) {
                     val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
                     startActivity(intent)
+                } else if (CaptureServiceRuntime.state.value == CaptureLifecycleState.CAPTURING) {
+                    startFloatingOverlay(FloatingBotOverlayService.ACTION_START)
+                } else {
+                    lastActionStatus.text = "Сначала запусти захват экрана — затем появится плавающее окно."
                 }
             }
         }, matchWidth())
@@ -254,7 +251,7 @@ class MainActivity : ComponentActivity() {
         ).apply { topMargin = dp(12) })
 
         root.addView(TextView(this).apply {
-            text = "Анализ запускается автоматически вместе с захватом. Навигация пока заблокирована: цвета мини-карты не откалиброваны на нескольких реальных кадрах. Аварийная остановка отключает захват и ввод."
+            text = "Анализ выполняется отдельным сервисом и продолжает работать при сворачивании приложения. Для плавающего окна разреши отображение поверх других приложений. Навигация пока только наблюдает и строит диагностический маршрут; игровые движения отключены."
             textSize = 13f
             setPadding(0, dp(12), 0, 0)
         })
