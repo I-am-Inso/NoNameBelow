@@ -23,6 +23,8 @@ import com.nonamebelow.bot.automation.GameAutomationEngine
 import com.nonamebelow.bot.automation.GameAutomationPolicy
 import com.nonamebelow.bot.automation.BotCommand
 import com.nonamebelow.bot.platform.android.AccessibilityInputController
+import com.nonamebelow.bot.platform.InputController
+import com.nonamebelow.bot.platform.InputResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,7 +38,17 @@ import kotlinx.coroutines.withContext
 /** Draggable always-on-top controls and bounded observe-decide-act game loop. */
 class FloatingBotOverlayService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private val inputController = AccessibilityInputController()
+    private val rawInputController = AccessibilityInputController()
+    // Re-check the run state at the last possible moment so a pause/stop cancels queued taps.
+    private val inputController = object : InputController {
+        override suspend fun tap(normalizedX: Float, normalizedY: Float): InputResult {
+            if (BotControlRuntime.state.value != BotRunState.RUNNING) {
+                return InputResult.Failed("Управление приостановлено до отправки касания")
+            }
+            return rawInputController.tap(normalizedX, normalizedY)
+        }
+        override suspend fun stop() = rawInputController.stop()
+    }
     private val automationEngine = GameAutomationEngine(
         recognizer = DungeonScreenRecognizer(),
         policy = GameAutomationPolicy(),
@@ -47,6 +59,7 @@ class FloatingBotOverlayService : Service() {
         clockMillis = { SystemClock.elapsedRealtime() },
     )
     private var engineStarted = false
+    private var lastObservedRunState: BotRunState? = null
     private var windowManager: WindowManager? = null
     private var overlay: View? = null
     private var statusText: TextView? = null
@@ -168,9 +181,14 @@ class FloatingBotOverlayService : Service() {
                 pauseButton?.isEnabled = state == BotRunState.RUNNING
                 resumeButton?.isEnabled = state != BotRunState.RUNNING
                 when (state) {
-                    BotRunState.RUNNING -> if (!engineStarted) {
-                        automationEngine.start()
-                        engineStarted = true
+                    BotRunState.RUNNING -> {
+                        if (!engineStarted) {
+                            automationEngine.start()
+                            engineStarted = true
+                        } else if (lastObservedRunState == BotRunState.PAUSED) {
+                            // A manual or safety pause starts a fresh observation cycle on resume.
+                            automationEngine.start()
+                        }
                     }
                     BotRunState.STOPPED -> if (engineStarted) {
                         engineStarted = false
@@ -178,6 +196,7 @@ class FloatingBotOverlayService : Service() {
                     }
                     BotRunState.PAUSED -> Unit
                 }
+                lastObservedRunState = state
             }
         }
         scope.launch {
