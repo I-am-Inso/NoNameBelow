@@ -4,13 +4,14 @@ import com.nonamebelow.bot.platform.InputController
 import com.nonamebelow.bot.platform.InputResult
 import com.nonamebelow.bot.platform.NormalizedPoint
 import com.nonamebelow.bot.platform.ScreenFrame
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
 class GameAutomationEngineTest {
     @Test
-    fun reachingOneFrontierAllowsASecondDifferentFrontierTap() {
+    fun reachingOneFrontierAllowsASecondDifferentFrontierTap() = runBlocking {
         var now = 1_000L
         var current = observation(start = GridPoint(1, 1), goal = GridPoint(2, 1), point = NormalizedPoint(0.20f, 0.70f))
         val input = RecordingInput()
@@ -36,7 +37,7 @@ class GameAutomationEngineTest {
     }
 
     @Test
-    fun movementTimeoutHaltsFurtherInput() {
+    fun movementTimeoutHaltsFurtherInput() = runBlocking {
         var now = 1_000L
         val current = observation(start = GridPoint(1, 1), goal = GridPoint(2, 1), point = NormalizedPoint(0.20f, 0.70f))
         val input = RecordingInput()
