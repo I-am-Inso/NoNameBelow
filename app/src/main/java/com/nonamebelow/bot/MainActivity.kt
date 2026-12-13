@@ -1,10 +1,12 @@
 package com.nonamebelow.bot
 
+import android.Manifest
 import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
@@ -22,12 +24,17 @@ import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.nonamebelow.bot.update.ApkUpdateInstaller
+import com.nonamebelow.bot.update.InstallRequestResult
+import com.nonamebelow.bot.update.UpdateRepository
+import com.nonamebelow.bot.update.UpdateScheduler
 import com.nonamebelow.bot.platform.BotControlRuntime
 import com.nonamebelow.bot.platform.BotRunState
 import com.nonamebelow.bot.platform.FloatingBotOverlayService
@@ -60,12 +67,24 @@ class MainActivity : ComponentActivity() {
     private lateinit var emergencyStopButton: Button
     private lateinit var touchDiagnosticsStatus: TextView
     private lateinit var diagnosticStatus: TextView
+    private lateinit var updateStatus: TextView
+    private lateinit var checkUpdateButton: Button
+    private lateinit var installUpdateButton: Button
+    private val updateRepository by lazy(LazyThreadSafetyMode.NONE) { UpdateRepository(applicationContext) }
     private lateinit var coordinateTestButton: Button
     private var emergencyButtonDownSeen = false
     private var emergencyButtonUpSeen = false
     private var emergencyButtonClickSeen = false
     private var lastPreviewUpdateMillis = 0L
     private var lastBitmap: android.graphics.Bitmap? = null
+
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (!granted && ::updateStatus.isInitialized) {
+            updateStatus.text = "Обновления: уведомления отключены — новые версии будут видны при открытии приложения."
+        }
+    }
 
     private val capturePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -116,12 +135,19 @@ class MainActivity : ComponentActivity() {
         }
         setContentView(content)
         ViewCompat.requestApplyInsets(content)
+        UpdateScheduler.schedule(this)
+        if (updateRepository.isConfigured()) UpdateScheduler.checkNow(this)
         observeRuntime()
         observeViewModel()
     }
 
     override fun onResume() {
         super.onResume()
+        if (::installUpdateButton.isInitialized) {
+            val pending = updateRepository.pendingUpdateFile().isFile
+            installUpdateButton.isEnabled = pending
+            if (pending) updateStatus.text = "Обновление скачано и проверено. Можно установить."
+        }
         viewModel.setInputReady(BotAccessibilityService.isEnabled)
         if (CaptureServiceRuntime.state.value == CaptureLifecycleState.CAPTURING &&
             Settings.canDrawOverlays(this)
@@ -163,6 +189,24 @@ class MainActivity : ComponentActivity() {
         root.addView(inputResultStatus)
         root.addView(touchDiagnosticsStatus)
         root.addView(diagnosticStatus)
+
+        updateStatus = statusText("Обновления: проверка GitHub ещё не настроена")
+        root.addView(updateStatus)
+        root.addView(Button(this).apply {
+            text = "Настроить доступ к GitHub"
+            setOnClickListener { showGitHubTokenDialog() }
+        }, matchWidth())
+        checkUpdateButton = Button(this).apply {
+            text = "Проверить и скачать обновление"
+            setOnClickListener { checkAndDownloadUpdate() }
+        }
+        root.addView(checkUpdateButton, matchWidth())
+        installUpdateButton = Button(this).apply {
+            text = "Установить скачанное обновление"
+            isEnabled = false
+            setOnClickListener { installPendingUpdate() }
+        }
+        root.addView(installUpdateButton, matchWidth())
 
         root.addView(Button(this).apply {
             text = "1. Разрешить захват экрана"
@@ -360,6 +404,106 @@ class MainActivity : ComponentActivity() {
         lastBitmap = bitmap
         preview.setImageBitmap(bitmap)
         if (old != null && old !== bitmap && !old.isRecycled) old.recycle()
+    }
+
+    private fun showGitHubTokenDialog() {
+        val tokenInput = EditText(this).apply {
+            hint = "github_pat_…"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        val fields = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), 0)
+            addView(TextView(this@MainActivity).apply {
+                text = "Создай Fine-grained token только для I-am-Inso/NoNameBelowBot с правом Contents: Read-only. Токен останется на телефоне и будет зашифрован Android Keystore."
+                textSize = 14f
+            })
+            addView(tokenInput)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Доступ к приватному GitHub")
+            .setView(fields)
+            .setNegativeButton("Отмена", null)
+            .setPositiveButton("Проверить и сохранить", null)
+            .create()
+            .also { dialog ->
+                dialog.setOnShowListener {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                        val token = tokenInput.text.toString().trim()
+                        if (token.isBlank()) {
+                            updateStatus.text = "Введи GitHub token"
+                            return@setOnClickListener
+                        }
+                        dialog.dismiss()
+                        updateStatus.text = "Проверяю доступ к приватному репозиторию…"
+                        lifecycleScope.launch {
+                            try {
+                                updateRepository.validateAndSaveToken(token)
+                                UpdateScheduler.schedule(this@MainActivity)
+                                UpdateScheduler.checkNow(this@MainActivity)
+                                updateStatus.text = "GitHub подключён. Фоновая проверка обновлений включена."
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    ContextCompat.checkSelfPermission(
+                                        this@MainActivity,
+                                        Manifest.permission.POST_NOTIFICATIONS,
+                                    ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                            } catch (error: Exception) {
+                                updateStatus.text = "Не удалось подключить GitHub: ${error.message ?: "проверь token и право Contents: Read-only"}"
+                            }
+                        }
+                    }
+                }
+                dialog.show()
+            }
+    }
+
+    private fun checkAndDownloadUpdate() {
+        if (!updateRepository.isConfigured()) {
+            showGitHubTokenDialog()
+            return
+        }
+        checkUpdateButton.isEnabled = false
+        updateStatus.text = "Проверяю GitHub Releases…"
+        lifecycleScope.launch {
+            try {
+                val file = updateRepository.checkAndDownload()
+                if (file == null) {
+                    installUpdateButton.isEnabled = false
+                    updateStatus.text = "Установлена последняя доступная версия."
+                } else {
+                    installUpdateButton.isEnabled = true
+                    updateStatus.text = "Обновление скачано и проверено (${file.length() / 1024} КБ)."
+                }
+            } catch (error: Exception) {
+                installUpdateButton.isEnabled = false
+                updateStatus.text = "Проверка обновлений: ${error.message ?: "неизвестная ошибка"}"
+            } finally {
+                checkUpdateButton.isEnabled = true
+            }
+        }
+    }
+
+    private fun installPendingUpdate() {
+        val file = updateRepository.pendingUpdateFile()
+        when (val result = ApkUpdateInstaller(this).install(file)) {
+            InstallRequestResult.Started -> {
+                updateStatus.text = "APK передан установщику Android. Если система запросит подтверждение — подтверди обновление."
+            }
+            InstallRequestResult.PermissionRequired -> {
+                updateStatus.text = "Разреши этому приложению устанавливать APK, затем нажми «Установить» ещё раз."
+                startActivity(
+                    Intent(
+                        Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                        Uri.parse("package:$packageName"),
+                    ),
+                )
+            }
+            is InstallRequestResult.Failed -> updateStatus.text = "Установка не запущена: ${result.reason}"
+        }
     }
 
     private fun showTestTapDialog() {
