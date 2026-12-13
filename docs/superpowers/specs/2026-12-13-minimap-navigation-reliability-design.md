@@ -311,3 +311,10 @@ Not yet implemented: reliable classification of rooms, enemies, chests, locked d
 - A confirmed HOME boundary and an explicit new run reset all per-floor/per-run recognition memory.
 - Pause and resume are distinct from new-run start. Resume preserves current visited cells, failed directed edges, floor identity and objective ledger; pending action timeouts restart from resume time rather than counting the paused interval.
 - Regression tests cover both resume preservation and floor-transition reset ordering.
+
+
+## 18. CI verification and build artifact
+
+- Verification completed for head `72edfa95ba04f0717a944055f3de4b182e227cce`: push CI #323 and pull-request CI #324 both passed (Kotlin core checks, Android unit tests, debug APK build).
+- Published debug APK: [ci-build-323-1](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-323-1); direct asset: [app-debug.apk](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-323-1/app-debug.apk). GitHub asset SHA-256: `e954286b70826fdedb39f04fa32c055b4c5c1360e0ec808d9f70c7b2fb9e36e2`.
+- This APK is a CI debug build. No on-device gameplay verification has yet been performed; keep the installed app's data/logs before replacing an existing installation.
