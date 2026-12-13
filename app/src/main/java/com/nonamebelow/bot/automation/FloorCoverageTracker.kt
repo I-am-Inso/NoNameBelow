@@ -93,6 +93,25 @@ class FloorCoverageTracker(
     fun markUncertain(id: String, reason: String) =
         updateStatus(id, FloorObjectiveStatus.UNCERTAIN, reason)
 
+    fun applyEvidence(evidence: FloorCoverageEvidence) {
+        evidence.objectives.forEach { observed ->
+            require(observed.id.isNotBlank())
+            val previous = entries[observed.id]
+            entries[observed.id] = if (previous == null) observed else observed.copy(
+                cell = observed.cell ?: previous.cell,
+            )
+        }
+        frontierScanComplete = evidence.frontierScanComplete
+        if (evidence.objectives.any {
+                it.kind == FloorObjectiveKind.FRONTIER &&
+                    it.status != FloorObjectiveStatus.COMPLETED &&
+                    it.status != FloorObjectiveStatus.BLOCKED &&
+                    it.status != FloorObjectiveStatus.UNCERTAIN
+            }) {
+            frontierScanComplete = false
+        }
+    }
+
     /** Explicit evidence that the current map contains no remaining reachable frontier. */
     fun markFrontierScanComplete() {
         frontierScanComplete = true

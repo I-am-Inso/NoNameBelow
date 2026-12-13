@@ -98,6 +98,7 @@ class GameAutomationEngine(
             navigationTracker.failedDirectedEdges,
         )
         val observation = recognizer.recognize(frame)
+        observation.floorCoverageEvidence?.let(floorCoverageTracker::applyEvidence)
         if (observation.state == GameState.HOME) {
             navigationTracker.resetForNewFloor()
             floorIdentityTracker.reset()
@@ -216,6 +217,18 @@ class GameAutomationEngine(
             navigationTracker.observe(stableProposal.start, stableProposal.mapRevision)
         }
         val command = policy.decide(observation)
+        if (command is BotCommand.Tap && command.target == GameTarget.FLOOR_EXIT) {
+            val stairsConfirmed = observation.floorCoverageEvidence?.stairsConfirmedReachable == true
+            if (!floorCoverageTracker.canDescend(stairsConfirmed)) {
+                val reason = if (!stairsConfirmed) {
+                    "Спуск запрещён: достижимость лестницы не подтверждена распознаванием"
+                } else {
+                    "Спуск отложен: в режиме ${floorCoverageTracker.mode} остаются неисследованные цели этажа"
+                }
+                events.record(AutomationEvent("FLOOR_EXIT_BLOCKED", reason, now))
+                return AutomationResult(observation, BotCommand.Wait(reason))
+            }
+        }
         if (command !is BotCommand.Tap) {
             if (command is BotCommand.Pause) events.record(AutomationEvent("SAFE_PAUSE", command.reason, now))
             return AutomationResult(observation, command)

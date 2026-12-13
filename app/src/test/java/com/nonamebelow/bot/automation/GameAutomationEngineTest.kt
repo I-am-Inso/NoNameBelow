@@ -152,6 +152,63 @@ class GameAutomationEngineTest {
         assertTrue(NavigationEdge(start, blocked) in receivedFailedEdges)
     }
 
+    @Test
+    fun floorExitIsBlockedWithoutCoverageEvidenceOrConfirmedStairs() = runBlocking {
+        var now = 1_000L
+        val input = RecordingInput()
+        val current = GameObservation(
+            state = GameState.FLOOR_EXIT,
+            stateConfidence = 0.99f,
+            targets = listOf(DetectedTarget(GameTarget.FLOOR_EXIT, NormalizedPoint(0.5f, 0.5f), 0.99f)),
+            capturedAtMillis = now,
+            frameWidth = 100,
+            frameHeight = 100,
+        )
+        val engine = GameAutomationEngine(
+            recognizer = GameScreenRecognizer { current.copy(capturedAtMillis = now) },
+            policy = GameAutomationPolicy(),
+            input = input,
+            events = AutomationEventSink {},
+            clockMillis = { now },
+        )
+        engine.start()
+        val result = engine.process(frame(now))
+        assertIs<BotCommand.Wait>(result.command)
+        assertEquals(0, input.points.size)
+    }
+
+    @Test
+    fun fullClearAllowsExitOnlyAfterExplicitCompleteEvidence() = runBlocking {
+        var now = 1_000L
+        val input = RecordingInput()
+        val evidence = FloorCoverageEvidence(
+            objectives = listOf(FloorObjective("room-a", FloorObjectiveKind.ROOM, GridPoint(1, 1), FloorObjectiveStatus.COMPLETED)),
+            frontierScanComplete = true,
+            stairsConfirmedReachable = true,
+        )
+        val current = GameObservation(
+            state = GameState.FLOOR_EXIT,
+            stateConfidence = 0.99f,
+            targets = listOf(DetectedTarget(GameTarget.FLOOR_EXIT, NormalizedPoint(0.5f, 0.5f), 0.99f)),
+            capturedAtMillis = now,
+            frameWidth = 100,
+            frameHeight = 100,
+            floorCoverageEvidence = evidence,
+        )
+        val engine = GameAutomationEngine(
+            recognizer = GameScreenRecognizer { current.copy(capturedAtMillis = now) },
+            policy = GameAutomationPolicy(),
+            input = input,
+            events = AutomationEventSink {},
+            clockMillis = { now },
+        )
+        engine.start()
+        val result = engine.process(frame(now))
+        assertIs<BotCommand.Tap>(result.command)
+        assertEquals(GameTarget.FLOOR_EXIT, result.command.target)
+        assertEquals(1, input.points.size)
+    }
+
     private fun minimapObservation(start: GridPoint, goal: GridPoint, timestamp: Long) = GameObservation(
         state = GameState.FLOOR_MAP,
         stateConfidence = 0.95f,

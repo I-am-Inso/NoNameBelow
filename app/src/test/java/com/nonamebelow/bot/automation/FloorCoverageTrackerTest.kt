@@ -78,6 +78,21 @@ class FloorCoverageTrackerTest {
     }
 
     @Test
+    fun observedEvidenceMergesAndUnfinishedFrontierInvalidatesExhaustion() {
+        val tracker = FloorCoverageTracker()
+        val room = FloorObjective("room-a", FloorObjectiveKind.ROOM, GridPoint(1, 1), FloorObjectiveStatus.COMPLETED)
+        tracker.applyEvidence(FloorCoverageEvidence(listOf(room), frontierScanComplete = true, stairsConfirmedReachable = true))
+        assertTrue(tracker.canDescend(stairsConfirmedReachable = true))
+        assertTrue(tracker.isPerfectClear)
+
+        val frontier = FloorObjective("frontier-b", FloorObjectiveKind.FRONTIER, GridPoint(2, 1), FloorObjectiveStatus.DISCOVERED)
+        tracker.applyEvidence(FloorCoverageEvidence(listOf(frontier), frontierScanComplete = true, stairsConfirmedReachable = true))
+        assertFalse(tracker.canDescend(stairsConfirmedReachable = true))
+        assertFalse(tracker.isPerfectClear)
+        assertEquals(1, tracker.unresolvedCount)
+    }
+
+    @Test
     fun floorResetClearsOnlyTheCurrentCoverageLedger() {
         val tracker = FloorCoverageTracker()
         tracker.discover("room-a", FloorObjectiveKind.ROOM, GridPoint(1, 1))

@@ -48,6 +48,12 @@ data class NavigationProposal(
     }
 }
 
+data class FloorCoverageEvidence(
+    val objectives: List<FloorObjective>,
+    val frontierScanComplete: Boolean,
+    val stairsConfirmedReachable: Boolean,
+)
+
 data class GameObservation(
     val state: GameState,
     val stateConfidence: Float,
@@ -57,6 +63,7 @@ data class GameObservation(
     val frameHeight: Int,
     val navigationProposal: NavigationProposal? = null,
     val floorHudReading: FloorHudReading? = null,
+    val floorCoverageEvidence: FloorCoverageEvidence? = null,
 ) {
     init {
         require(stateConfidence.isFinite() && stateConfidence in 0f..1f)
