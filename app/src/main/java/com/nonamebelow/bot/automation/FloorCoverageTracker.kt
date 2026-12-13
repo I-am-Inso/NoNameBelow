@@ -1,0 +1,102 @@
+package com.nonamebelow.bot.automation
+
+/**
+ * The floor objective is independent from the navigation route:
+ * a floor can contain a reachable exit while still having unfinished rooms/loot.
+ */
+enum class FloorExplorationMode {
+    /** Explore every discovered reachable branch and required optional objective before descending. */
+    FULL_CLEAR,
+    /** Descend as soon as the stairs/exit are positively confirmed reachable. */
+}
+
+enum class FloorObjectiveKind {
+    FRONTIER,
+    ROOM,
+    CHEST,
+    STAIRS,
+}
+
+enum class FloorObjectiveStatus {
+    DISCOVERED,
+    IN_PROGRESS,
+    COMPLETED,
+    BLOCKED,
+    UNCERTAIN,
+}
+
+data class FloorObjective(
+    val id: String,
+    val kind: FloorObjectiveKind,
+    val cell: GridPoint?,
+    val status: FloorObjectiveStatus,
+    val detail: String? = null,
+) {
+    init { require(id.isNotBlank()) }
+}
+
+/**
+ * Session-local coverage ledger. It deliberately does not infer that crossing a
+ * corridor clears a room or that an inaccessible/uncertain objective is completed.
+ *
+ * Visited cells are navigation memory, not blocked cells: callers may route through
+ * them repeatedly while travelling between objectives.
+ */
+class FloorCoverageTracker(
+    val mode: FloorExplorationMode = FloorExplorationMode.FULL_CLEAR,
+) {
+    private val entries = linkedMapOf<String, FloorObjective>()
+
+    val objectives: List<FloorObjective>
+        get() = entries.values.toList()
+
+    val unresolvedCount: Int
+        get() = entries.values.count {
+            it.status == FloorObjectiveStatus.DISCOVERED ||
+                it.status == FloorObjectiveStatus.IN_PROGRESS
+        }
+
+    val isPerfectClear: Boolean
+        get() = entries.isNotEmpty() &&
+            entries.values.all { it.status == FloorObjectiveStatus.COMPLETED }
+
+    val coveragePercent: Int
+        get() = if (entries.isEmpty()) 0
+        else (entries.values.count { it.status == FloorObjectiveStatus.COMPLETED } * 100) / entries.size
+
+    /** Add a newly observed room/frontier/chest/stairs objective without erasing its progress. */
+    fun discover(id: String, kind: FloorObjectiveKind, cell: GridPoint?): FloorObjective {
+        require(id.isNotBlank())
+        val existing = entries[id]
+        val updated = if (existing == null) {
+            FloorObjective(id, kind, cell, FloorObjectiveStatus.DISCOVERED)
+        } else {
+            existing.copy(kind = kind, cell = cell ?: existing.cell)
+        }
+        entries[id] = updated
+        return updated
+    }
+
+    fun markInProgress(id: String) = updateStatus(id, FloorObjectiveStatus.IN_PROGRESS)
+    fun complete(id: String) = updateStatus(id, FloorObjectiveStatus.COMPLETED)
+    fun markBlocked(id: String, reason: String) =
+        updateStatus(id, FloorObjectiveStatus.BLOCKED, reason)
+    fun markUncertain(id: String, reason: String) =
+        updateStatus(id, FloorObjectiveStatus.UNCERTAIN, reason)
+
+    /**
+     * In FULL_CLEAR, the exit is gated by actionable discovered work.
+     * BLOCKED/UNCERTAIN entries permit a safe partial descent but prevent a 100% claim.
+     */
+    fun canDescend(stairsConfirmedReachable: Boolean): Boolean =
+        stairsConfirmedReachable && (mode == FloorExplorationMode.FAST_EXIT || unresolvedCount == 0)
+
+    fun resetForNewFloor() {
+        entries.clear()
+    }
+
+    private fun updateStatus(id: String, status: FloorObjectiveStatus, detail: String? = null) {
+        val current = entries[id] ?: error("Unknown floor objective: $id")
+        entries[id] = current.copy(status = status, detail = detail)
+    }
+}
