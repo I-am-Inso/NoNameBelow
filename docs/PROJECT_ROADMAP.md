@@ -387,3 +387,17 @@ Build 127 — тестовая версия гибридной навигаци�
 - Добавлен регрессионный тест на регрессию статусов и сохранение причины блокировки.
 - Проверка на реальном устройстве не проводилась. Текущий распознаватель всё ещё не формирует `FloorCoverageEvidence`; комнаты, сундуки, лестницы и локальный HUD OCR автоматически не распознаются. FULL_CLEAR намеренно не должен спускаться без этих доказательств.
 - Следующий шаг: получить/проверить реальные игровые кадры как тестовые данные и спроектировать локальный распознаватель объектов на подтверждённых пиксельных признаках. Не подбирать цвета/ROI на вымышленных данных.
+
+
+---
+
+## 2026-12-13 — Local HUD OCR and minimap marker hardening (latest)
+
+- Added `LocalFloorHudOcrReader` using bundled on-device ML Kit Text Recognition. It crops only the upper-left HUD badge, scales that crop for OCR, and does not upload frames or OCR text.
+- Added a pure Kotlin `FloorHudOcrInterpreter`: it separates the top descriptor, central layer numeral and bottom total-layer count by badge layout, then delegates validation to `FloorHudTextParser`. Added tests for `T2 / I /10`, variable descriptor/Arabic layer/total and malformed or incomplete readings.
+- Connected the optional `FloorHudFrameReader` injection to `DungeonScreenRecognizer`; valid readings are placed into `GameObservation.floorHudReading` and the existing two-frame identity tracker can consume them.
+- Important limitation: ML Kit's bundled default recognizer is Latin-script OCR. It can read the sample descriptor `T2` and Roman/Arabic numerals, but a Cyrillic-only dungeon descriptor may be unreadable. If OCR cannot produce all three badge fields, the reader returns null and floor memory is retained.
+- Added violet as a second candidate color for the minimap player marker, alongside the existing gold marker, and added a synthetic regression test. Two-frame stabilization remains required.
+- This is implementation in the recognition module, not device verification. The current app configuration still has game recognition/navigation/autonomous actions disabled; the recognizer/engine is not yet wired into the running overlay loop.
+- Real chest, enemy, door/key, room and stairs classification remains intentionally unimplemented until we have representative local game frames; no guessed colors or click coordinates are being promoted to actionable targets.
+- Current branch head at this entry: `2f868cf8512b92d6cb3ed6382ea0bc6c168269a6`. CI result must be checked for this exact head before publishing an APK.
