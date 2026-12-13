@@ -5,6 +5,7 @@ class GameAutomationPolicy(
     private val minimumStateConfidence: Float = 0.90f,
     private val minimumTargetConfidence: Float = 0.92f,
 ) {
+    private companion object { const val MINIMAP_TRAVEL_MIN_STEPS = 4 }
     fun decide(observation: GameObservation): BotCommand {
         if (observation.state == GameState.UNKNOWN ||
             observation.stateConfidence < minimumStateConfidence
@@ -38,13 +39,27 @@ class GameAutomationPolicy(
             proposal.playerConfidence < 0.80f ||
             proposal.targetConfidence < 0.90f
         ) return BotCommand.Pause("Недостаточная уверенность карты, игрока или цели")
-        val point = proposal.targetPoint
-            ?: return BotCommand.Pause("Не удалось вычислить безопасное направление на игровом поле")
         val nextStep = proposal.nextStep ?: return BotCommand.Pause("Не найден следующий шаг маршрута")
         if (proposal.start == nextStep) return BotCommand.Wait("Игрок уже находится у выбранной границы")
+
+        // Long routes through confirmed open terrain use the minimap. Near a frontier,
+        // use the main game field to reveal the unknown passage.
+        val minimapPoint = proposal.minimapTargetPoint
+        if (proposal.routeLength >= MINIMAP_TRAVEL_MIN_STEPS && minimapPoint != null) {
+            return BotCommand.Tap(
+                target = GameTarget.MINIMAP_DESTINATION,
+                point = minimapPoint,
+                expectedState = GameState.MOVING,
+                expectedPlayerCell = proposal.goal,
+                sourcePlayerCell = proposal.start,
+            )
+        }
+
+        val fieldPoint = proposal.targetPoint
+            ?: return BotCommand.Pause("Не удалось вычислить безопасное направление на игровом поле")
         return BotCommand.Tap(
             target = GameTarget.MAP_FRONTIER,
-            point = point,
+            point = fieldPoint,
             expectedState = GameState.MOVING,
             expectedPlayerCell = nextStep,
             sourcePlayerCell = proposal.start,
