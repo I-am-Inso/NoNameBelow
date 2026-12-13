@@ -69,6 +69,24 @@ class FloorHudIdentityTrackerTest {
         assertNull(FloorHudTextParser.parse("T?", "I", "/10", 0.99f))
     }
 
+
+    @Test
+    fun parserAcceptsChangingDungeonNamesArabicLayersAndLargerTotals() {
+        val reading = FloorHudTextParser.parse("  Abyss   Zone 7 ", "12", "/20", 0.96f)
+        assertEquals(DungeonFloorIdentity("ABYSS ZONE 7", 12, 20), reading?.identity)
+
+        val changedLabel = FloorHudTextParser.parse("D3", "XIV", "/25", 0.95f)
+        assertEquals(DungeonFloorIdentity("D3", 14, 25), changedLabel?.identity)
+    }
+
+    @Test
+    fun parserRejectsNonCanonicalRomanNumeralsAndInvalidDescriptors() {
+        assertNull(FloorHudTextParser.parse("Dungeon", "IIV", "/10", 0.99f))
+        assertNull(FloorHudTextParser.parse("?", "II", "/10", 0.99f))
+        assertNull(FloorHudTextParser.parse("Dungeon", "101", "/120", 0.99f))
+        assertNull(FloorHudTextParser.parse("Dungeon", "II", "/1", 0.99f))
+    }
+
     @Test
     fun resetForNewRunClearsIdentity() {
         val tracker = FloorHudIdentityTracker()
