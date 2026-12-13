@@ -22,7 +22,7 @@ class NavigationProgressTrackerTest {
     }
 
     @Test
-    fun failedTransitionIsBlockedUntilMapRevisionChangesOrTraversalIsConfirmed() {
+    fun failedTransitionRemainsBlockedAcrossIncrementalMapRevisions() {
         val tracker = NavigationProgressTracker()
         val start = GridPoint(1, 1)
         val blocked = GridPoint(2, 1)
@@ -33,8 +33,10 @@ class NavigationProgressTrackerTest {
         assertTrue(tracker.isEdgeBlocked(start, blocked, 7L))
         assertFalse(tracker.expectTransition(start, blocked, 7L))
 
-        assertFalse(tracker.isEdgeBlocked(start, blocked, 8L))
-        assertTrue(tracker.expectTransition(start, blocked, 8L))
+        assertTrue(tracker.isEdgeBlocked(start, blocked, 8L))
+        assertFalse(tracker.expectTransition(start, blocked, 8L))
+        // The reverse direction is independent and remains available.
+        assertTrue(tracker.expectTransition(blocked, start, 8L).not()) // current player is still at start
     }
 
     @Test
