@@ -11,7 +11,7 @@ val ciSigningConfigured = !ciKeystoreBase64.isNullOrBlank() && !ciKeystorePasswo
 val ciKeystoreFile = layout.buildDirectory.file("ci-signing/NoNameBelowBot-release.jks").get().asFile
 if (ciSigningConfigured) {
     ciKeystoreFile.parentFile.mkdirs()
-    ciKeystoreFile.writeBytes(Base64.getDecoder().decode(ciKeystoreBase64))
+    ciKeystoreFile.writeBytes(Base64.getDecoder().decode(requireNotNull(ciKeystoreBase64)))
 }
 
 val githubRunNumber = providers.environmentVariable("GITHUB_RUN_NUMBER").orNull?.toLongOrNull() ?: 1L
@@ -34,9 +34,9 @@ android {
         if (ciSigningConfigured) {
             create("ci") {
                 storeFile = ciKeystoreFile
-                storePassword = ciKeystorePassword
+                storePassword = requireNotNull(ciKeystorePassword)
                 keyAlias = "nonamebelow"
-                keyPassword = ciKeystorePassword
+                keyPassword = requireNotNull(ciKeystorePassword)
             }
         }
     }
