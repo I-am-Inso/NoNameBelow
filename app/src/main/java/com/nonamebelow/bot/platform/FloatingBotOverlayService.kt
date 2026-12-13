@@ -20,6 +20,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.nonamebelow.bot.automation.AutomationEventSink
 import com.nonamebelow.bot.automation.DungeonScreenRecognizer
+import com.nonamebelow.bot.automation.LocalFloorHudOcrReader
 import com.nonamebelow.bot.automation.GameAutomationEngine
 import com.nonamebelow.bot.automation.GameAutomationPolicy
 import com.nonamebelow.bot.automation.BotCommand
@@ -40,6 +41,7 @@ import kotlinx.coroutines.withContext
 class FloatingBotOverlayService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val rawInputController = AccessibilityInputController()
+    private val floorHudOcrReader = LocalFloorHudOcrReader()
     private val runEventLogger by lazy { RunEventLogger(File(filesDir, "diagnostics")) }
     // Re-check the run state at the last possible moment so a pause/stop cancels queued taps.
     private val inputController = object : InputController {
@@ -52,7 +54,7 @@ class FloatingBotOverlayService : Service() {
         override suspend fun stop() = rawInputController.stop()
     }
     private val automationEngine = GameAutomationEngine(
-        recognizer = DungeonScreenRecognizer(),
+        recognizer = DungeonScreenRecognizer(floorHudReader = floorHudOcrReader),
         policy = GameAutomationPolicy(),
         input = inputController,
         events = AutomationEventSink { event ->
@@ -97,6 +99,7 @@ class FloatingBotOverlayService : Service() {
 
     override fun onDestroy() {
         analysisJob?.cancel()
+        floorHudOcrReader.close()
         if (engineStarted) scope.launch { automationEngine.stop("Служба управления закрыта") }
         scope.cancel()
         removeOverlay()
