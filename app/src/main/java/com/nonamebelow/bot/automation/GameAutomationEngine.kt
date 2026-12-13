@@ -36,6 +36,7 @@ class GameAutomationEngine(
     private var pendingPlayerCell: GridPoint? = null
     private var pendingSinceMillis: Long? = null
     private var lastTarget: GameTarget? = null
+    private var lastTargetPoint: com.nonamebelow.bot.platform.NormalizedPoint? = null
     private var lastTargetActionAtMillis: Long? = null
     private var stopped: Boolean = true
     private var halted: Boolean = false
@@ -120,15 +121,18 @@ class GameAutomationEngine(
             return AutomationResult(observation, BotCommand.Wait("Защита от слишком частых действий"))
         }
         val previousTargetAt = lastTargetActionAtMillis
-        if (command.target == lastTarget && previousTargetAt != null && now - previousTargetAt < 5_000L) {
+        if (command.target == lastTarget && command.point == lastTargetPoint &&
+            previousTargetAt != null && now - previousTargetAt < 5_000L
+        ) {
             halted = true
-            return AutomationResult(observation, BotCommand.Pause("Повтор одного и того же действия заблокирован"))
+            return AutomationResult(observation, BotCommand.Pause("Повтор той же точки заблокирован"))
         }
 
         val result = input.tap(command.point.x, command.point.y)
         if (result == InputResult.Dispatched) {
             lastActionAtMillis = now
             lastTarget = command.target
+            lastTargetPoint = command.point
             lastTargetActionAtMillis = now
             pendingExpectedState = if (command.expectedPlayerCell == null) command.expectedState else null
             pendingPlayerCell = command.expectedPlayerCell
