@@ -73,8 +73,8 @@ Important limitation: it uses fixed desktop capture coordinates, keyboard input,
 4. **Player localization:** combine visual candidate detection with temporal continuity and expected-position checks. A single color match is not proof of player identity.
 5. **Route planning:** use connected components to reject disconnected targets and A* or Dijkstra over traversable cells. Avoid revisiting failed/blocked targets; maintain a short visited history and detect loops.
 6. **Target selection:** prioritize only positively recognized exits, doors, chests, or frontier points. Do not infer that decorative glows are interactable objects.
-7. **Bounded action and verification:** initially issue one movement action at a time. Re-analyze after each action, verify expected displacement/state, and stop on missing progress, stale frames, low confidence, or unexpected UI.
-8. **Diagnostics:** record compact state/confidence/target/action/progress events; no continuous video recording.
+7. **Hybrid movement and verification:** both the minimap and main game field are valid input surfaces. For long-distance travel over already revealed, connected, high-confidence terrain, tap a known open destination on the minimap. For revealing unexplored passages/frontiers, tap a conservative direction on the main game field. A mixed route may use minimap waypoints first and switch to game-field exploration at the frontier. Never tap unknown minimap cells. Initially issue one movement action at a time, re-analyze after each action, verify player displacement/progress, and stop on missing progress, stale frames, low confidence, or unexpected UI.
+8. **Diagnostics:** record compact state/confidence/target/action/progress events to a bounded local JSONL journal; no continuous video recording or cloud upload by default.
 
 ### OpenCV decision
 
@@ -110,3 +110,8 @@ The current app does not depend on OpenCV. The Granblue project bundles an OpenC
 - At least two real screenshots from different in-game moments produce a plausible minimap mask and player estimate before movement is enabled.
 - A single-step movement is verified visually before any multi-step action is considered.
 - The bot pauses safely when the map, player, target, or postcondition cannot be confirmed.
+
+
+## Decision record — hybrid movement inputs (2026-12-13)
+
+The minimap is both a map and an input surface. It supports selecting already revealed reachable destinations, which is useful for long-distance travel beyond the immediate game-field screen. The main game field is used to move toward unopened passages and reveal new areas. The planner must select the input surface per action and expose that choice in logs. This supersedes any wording that implies minimap taps are forbidden in general; only taps into unknown/unrevealed minimap cells are forbidden.

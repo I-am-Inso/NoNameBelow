@@ -11,6 +11,8 @@ class DungeonScreenRecognizer(
 ) : GameScreenRecognizer {
     private var previousPlayerCell: GridPoint? = null
     private var stablePlayerFrames = 0
+    private val visitedCells = linkedSetOf<GridPoint>()
+    private var trackedMapRevision: Long? = null
 
     override suspend fun recognize(frame: ScreenFrame): GameObservation {
         val features = extractFeatures(frame)
@@ -46,7 +48,12 @@ class DungeonScreenRecognizer(
             return observation(frame, GameState.UNKNOWN, UNKNOWN_CONFIDENCE)
         }
 
-        val minimap = try { minimapAnalyzer.analyze(frame) } catch (_: IllegalArgumentException) { null }
+        var minimap = try { minimapAnalyzer.analyze(frame, visitedCells) } catch (_: IllegalArgumentException) { null }
+        if (minimap != null && trackedMapRevision != minimap.grid.mapRevision) {
+            visitedCells.clear()
+            trackedMapRevision = minimap.grid.mapRevision
+            minimap = try { minimapAnalyzer.analyze(frame, visitedCells) } catch (_: IllegalArgumentException) { null }
+        }
         val cell = minimap?.playerCell
         if (cell == null) {
             previousPlayerCell = null
@@ -57,6 +64,8 @@ class DungeonScreenRecognizer(
             previousPlayerCell = cell
             stablePlayerFrames = 1
         }
+
+        if (stablePlayerFrames >= REQUIRED_STABLE_PLAYER_FRAMES && cell != null) visitedCells.add(cell)
 
         val proposal = if (stablePlayerFrames >= REQUIRED_STABLE_PLAYER_FRAMES &&
             minimap != null && minimap.walkableCellCount >= MINIMUM_WALKABLE_CELLS
@@ -85,7 +94,9 @@ class DungeonScreenRecognizer(
                     playerConfidence = minimap.playerConfidence,
                     targetConfidence = TARGET_CONFIDENCE,
                     mapRevision = minimap.grid.mapRevision,
-                    targetPoint = minimapCellCenter(frame, route.goal),
+                    targetPoint = gameFieldDirectionPoint(route.nextStep?.let { it.x - cell!!.x } ?: 0, route.nextStep?.let { it.y - cell!!.y } ?: 0),
+                    routeLength = (route.path.size - 1).coerceAtLeast(0),
+                    minimapTargetPoint = minimapDestinationPoint(route.goal),
                 )
             }
         } else null
@@ -110,10 +121,18 @@ class DungeonScreenRecognizer(
         frameHeight = frame.height,
     )
 
-    private fun minimapCellCenter(frame: ScreenFrame, cell: GridPoint) =
+    /** Convert a confirmed open grid cell into a normalized tap inside the minimap. */
+    private fun minimapDestinationPoint(point: GridPoint) =
         com.nonamebelow.bot.platform.NormalizedPoint(
-            x = (MINIMAP_LEFT * frame.width + (cell.x + 0.5f) * MINIMAP_BLOCK_SIZE) / frame.width,
-            y = (MINIMAP_TOP * frame.height + (cell.y + 0.5f) * MINIMAP_BLOCK_SIZE) / frame.height,
+            x = MINIMAP_LEFT + ((point.x + 0.5f) / GRID_WIDTH) * (MINIMAP_RIGHT - MINIMAP_LEFT),
+            y = MINIMAP_TOP + ((point.y + 0.5f) / GRID_HEIGHT) * (MINIMAP_BOTTOM - MINIMAP_TOP),
+        )
+
+    /** Convert a minimap path step into a safe directional point on the game field. */
+    private fun gameFieldDirectionPoint(dx: Int, dy: Int) =
+        com.nonamebelow.bot.platform.NormalizedPoint(
+            x = (0.50f + dx.coerceIn(-1, 1) * FIELD_DIRECTION_OFFSET).coerceIn(0.25f, 0.75f),
+            y = (0.43f + dy.coerceIn(-1, 1) * FIELD_DIRECTION_OFFSET).coerceIn(0.24f, 0.64f),
         )
 
     internal fun extractFeatures(frame: ScreenFrame): DungeonVisualFeatures {
@@ -186,7 +205,11 @@ class DungeonScreenRecognizer(
         const val TARGET_CONFIDENCE = 0.90f
         const val MINIMAP_LEFT = 0.049f
         const val MINIMAP_TOP = 0.734f
-        const val MINIMAP_BLOCK_SIZE = 4f
+        const val MINIMAP_RIGHT = 0.246f
+        const val MINIMAP_BOTTOM = 0.830f
+        const val GRID_WIDTH = 60
+        const val GRID_HEIGHT = 65
+        const val FIELD_DIRECTION_OFFSET = 0.18f
         val TITLE_ROI = Roi(0.20f, 0.015f, 0.80f, 0.11f)
         val MINIMAP_ROI = Roi(0.00f, 0.70f, 0.28f, 0.91f)
         val HUD_ROI = Roi(0.00f, 0.88f, 1.00f, 0.999f)

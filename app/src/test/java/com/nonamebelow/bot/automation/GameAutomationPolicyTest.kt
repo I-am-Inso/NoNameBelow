@@ -38,7 +38,7 @@ class GameAutomationPolicyTest {
         assertIs<BotCommand.Pause>(result)
     }
 
-    @Test fun confirmedMinimapFrontierProducesSingleTapToGoalCell() {
+    @Test fun confirmedFrontierUsesGameFieldDirectionAndVerifiesOneCellStep() {
         val start = GridPoint(4, 5)
         val goal = GridPoint(7, 5)
         val proposal = NavigationProposal(
@@ -50,15 +50,91 @@ class GameAutomationPolicyTest {
             playerConfidence = 0.83f,
             targetConfidence = 0.90f,
             mapRevision = 42L,
-            targetPoint = NormalizedPoint(0.12f, 0.78f),
+            targetPoint = NormalizedPoint(0.68f, 0.43f),
         )
         val tap = assertIs<BotCommand.Tap>(
             policy.decide(observation(GameState.FLOOR_MAP, 0.91f).copy(navigationProposal = proposal)),
         )
         assertEquals(GameTarget.MAP_FRONTIER, tap.target)
         assertEquals(proposal.targetPoint, tap.point)
+        assertEquals(GridPoint(5, 5), tap.expectedPlayerCell)
+        assertEquals(start, tap.sourcePlayerCell)
+    }
+
+    @Test fun longKnownRouteUsesMinimapDestinationAndVerifiesFinalCell() {
+        val start = GridPoint(2, 3)
+        val goal = GridPoint(12, 3)
+        val minimapPoint = NormalizedPoint(0.18f, 0.79f)
+        val proposal = NavigationProposal(
+            start = start,
+            nextStep = GridPoint(3, 3),
+            goal = goal,
+            reachable = true,
+            mapConfidence = 0.95f,
+            playerConfidence = 0.90f,
+            targetConfidence = 0.92f,
+            mapRevision = 7L,
+            targetPoint = NormalizedPoint(0.68f, 0.43f),
+            routeLength = 10,
+            minimapTargetPoint = minimapPoint,
+        )
+
+        val tap = assertIs<BotCommand.Tap>(
+            policy.decide(observation(GameState.FLOOR_MAP, 0.95f).copy(navigationProposal = proposal)),
+        )
+        assertEquals(GameTarget.MINIMAP_DESTINATION, tap.target)
+        assertEquals(minimapPoint, tap.point)
         assertEquals(goal, tap.expectedPlayerCell)
         assertEquals(start, tap.sourcePlayerCell)
+    }
+
+    @Test fun shortRouteKeepsGameFieldExplorationInputEvenWhenMinimapPointExists() {
+        val start = GridPoint(2, 3)
+        val fieldPoint = NormalizedPoint(0.68f, 0.43f)
+        val proposal = NavigationProposal(
+            start = start,
+            nextStep = GridPoint(3, 3),
+            goal = GridPoint(4, 3),
+            reachable = true,
+            mapConfidence = 0.95f,
+            playerConfidence = 0.90f,
+            targetConfidence = 0.92f,
+            mapRevision = 7L,
+            targetPoint = fieldPoint,
+            routeLength = 2,
+            minimapTargetPoint = NormalizedPoint(0.18f, 0.79f),
+        )
+
+        val tap = assertIs<BotCommand.Tap>(
+            policy.decide(observation(GameState.FLOOR_MAP, 0.95f).copy(navigationProposal = proposal)),
+        )
+        assertEquals(GameTarget.MAP_FRONTIER, tap.target)
+        assertEquals(fieldPoint, tap.point)
+        assertEquals(GridPoint(3, 3), tap.expectedPlayerCell)
+    }
+
+    @Test fun longRouteWithoutConfirmedMinimapPointFallsBackToGameFieldStep() {
+        val fieldPoint = NormalizedPoint(0.68f, 0.43f)
+        val proposal = NavigationProposal(
+            start = GridPoint(2, 3),
+            nextStep = GridPoint(3, 3),
+            goal = GridPoint(12, 3),
+            reachable = true,
+            mapConfidence = 0.95f,
+            playerConfidence = 0.90f,
+            targetConfidence = 0.92f,
+            mapRevision = 7L,
+            targetPoint = fieldPoint,
+            routeLength = 10,
+            minimapTargetPoint = null,
+        )
+
+        val tap = assertIs<BotCommand.Tap>(
+            policy.decide(observation(GameState.FLOOR_MAP, 0.95f).copy(navigationProposal = proposal)),
+        )
+        assertEquals(GameTarget.MAP_FRONTIER, tap.target)
+        assertEquals(fieldPoint, tap.point)
+        assertEquals(GridPoint(3, 3), tap.expectedPlayerCell)
     }
 
     @Test fun navigationWithoutStablePlayerOrTargetPointDoesNotTap() {

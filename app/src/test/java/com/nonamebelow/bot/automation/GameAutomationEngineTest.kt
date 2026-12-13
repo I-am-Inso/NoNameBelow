@@ -57,6 +57,61 @@ class GameAutomationEngineTest {
         assertEquals(1, input.points.size)
     }
 
+    @Test
+    fun minimapTravelAcceptsIntermediateProgressButStopsAfterNoProgressTimeout() = runBlocking {
+        var now = 1_000L
+        var current = minimapObservation(GridPoint(1, 1), GridPoint(5, 1), now)
+        val input = RecordingInput()
+        val events = mutableListOf<AutomationEvent>()
+        val engine = GameAutomationEngine(
+            recognizer = GameScreenRecognizer { current },
+            policy = GameAutomationPolicy(),
+            input = input,
+            events = AutomationEventSink { events += it },
+            clockMillis = { now },
+        )
+        engine.start()
+
+        val first = engine.process(frame(now))
+        val tap = assertIs<BotCommand.Tap>(first.command)
+        assertEquals(GameTarget.MINIMAP_DESTINATION, tap.target)
+        assertEquals(1, input.points.size)
+
+        now = 5_000L
+        current = minimapObservation(GridPoint(3, 1), GridPoint(5, 1), now)
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        assertEquals("MOVEMENT_PROGRESS", events.last { it.name == "MOVEMENT_PROGRESS" }.name)
+
+        now = 19_000L
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+
+        now = 21_000L
+        assertIs<BotCommand.Pause>(engine.process(frame(now)).command)
+        assertEquals(1, input.points.size)
+    }
+
+    private fun minimapObservation(start: GridPoint, goal: GridPoint, timestamp: Long) = GameObservation(
+        state = GameState.FLOOR_MAP,
+        stateConfidence = 0.95f,
+        targets = emptyList(),
+        capturedAtMillis = timestamp,
+        frameWidth = 1220,
+        frameHeight = 2712,
+        navigationProposal = NavigationProposal(
+            start = start,
+            nextStep = GridPoint(start.x + 1, start.y),
+            goal = goal,
+            reachable = true,
+            mapConfidence = 0.95f,
+            playerConfidence = 0.95f,
+            targetConfidence = 0.95f,
+            mapRevision = 1L,
+            targetPoint = NormalizedPoint(0.68f, 0.43f),
+            routeLength = 4,
+            minimapTargetPoint = NormalizedPoint(0.18f, 0.79f),
+        ),
+    )
+
     private fun observation(start: GridPoint, goal: GridPoint, point: NormalizedPoint) = GameObservation(
         state = GameState.FLOOR_MAP,
         stateConfidence = 0.95f,
