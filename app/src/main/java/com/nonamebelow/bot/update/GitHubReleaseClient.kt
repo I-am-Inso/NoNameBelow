@@ -24,8 +24,19 @@ class GitHubReleaseClient {
         try {
             val status = connection.responseCode
             if (status !in 200..299) throw IOException("GitHub API returned HTTP $status")
-            val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            if (body.length > MAX_RELEASE_JSON_CHARS) throw IOException("GitHub release response is too large")
+            val body = connection.inputStream.bufferedReader(Charsets.UTF_8).use { reader ->
+                val result = StringBuilder()
+                val buffer = CharArray(8_192)
+                while (true) {
+                    val count = reader.read(buffer)
+                    if (count < 0) break
+                    if (result.length + count > MAX_RELEASE_JSON_CHARS) {
+                        throw IOException("GitHub release response is too large")
+                    }
+                    result.append(buffer, 0, count)
+                }
+                result.toString()
+            }
             val releases = JSONArray(body)
             return buildList {
                 for (index in 0 until releases.length()) {
@@ -135,7 +146,7 @@ class GitHubReleaseClient {
                     if (!ApkDigestValidator.isAllowedSize(totalBytes)) {
                         throw IOException("Downloaded APK has an invalid size")
                     }
-                    val actualDigest = digest.digest().joinToString("") { "%02x".format(it) }
+                    val actualDigest = digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
                     if (!ApkDigestValidator.matches(asset.sha256, actualDigest)) {
                         throw IOException("APK SHA-256 verification failed")
                     }
