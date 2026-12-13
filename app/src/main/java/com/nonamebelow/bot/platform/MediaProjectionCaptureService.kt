@@ -236,6 +236,8 @@ class MediaProjectionCaptureService : Service() {
                 val now = SystemClock.elapsedRealtime()
                 if (now - lastPublishedFrameMillis < MIN_FRAME_INTERVAL_MS) return@use
                 lastPublishedFrameMillis = now
+                // While paused, release the acquired Image without copying its full RGBA buffer.
+                if (BotControlRuntime.state.value != BotRunState.RUNNING) return@use
                 try {
                     CaptureServiceRuntime.publish(captured.toScreenFrame())
                 } catch (error: Exception) {

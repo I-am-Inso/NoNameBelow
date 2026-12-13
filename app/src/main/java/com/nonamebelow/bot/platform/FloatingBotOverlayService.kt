@@ -1,0 +1,274 @@
+package com.nonamebelow.bot.platform
+
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.IBinder
+import android.provider.Settings
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.nonamebelow.bot.automation.DungeonFrameDiagnosticAnalyzer
+import com.nonamebelow.bot.automation.PlayerTracker
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/** Draggable always-on-top controls and background game observation. */
+class FloatingBotOverlayService : Service() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val analyzer = DungeonFrameDiagnosticAnalyzer()
+    private val playerTracker = PlayerTracker()
+    private var windowManager: WindowManager? = null
+    private var overlay: View? = null
+    private var statusText: TextView? = null
+    private var pauseButton: Button? = null
+    private var resumeButton: Button? = null
+    private var analysisJob: Job? = null
+    private var lastAnalysisAt = 0L
+    private var frameCount = 0L
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        if (!Settings.canDrawOverlays(this)) {
+            stopSelf()
+            return
+        }
+        createOverlay()
+        observeState()
+        observeFrames()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP -> stopBot()
+            ACTION_START -> BotControlRuntime.start()
+            ACTION_SHOW, null -> Unit
+        }
+        return START_NOT_STICKY
+    }
+
+    override fun onDestroy() {
+        analysisJob?.cancel()
+        scope.cancel()
+        removeOverlay()
+        super.onDestroy()
+    }
+
+    private fun createOverlay() {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = GradientDrawable().apply {
+                setColor(Color.argb(140, 24, 27, 33))
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(1), Color.argb(90, 255, 255, 255))
+            }
+            elevation = dp(8).toFloat()
+        }
+        val header = TextView(this).apply {
+            text = "NO NAME BELOW  •  BOT"
+            setTextColor(Color.WHITE)
+            textSize = 10f
+            minHeight = dp(32)
+            setPadding(dp(5), dp(4), dp(5), dp(5))
+            setOnTouchListener(DragTouchListener())
+        }
+        root.addView(header)
+        statusText = TextView(this).apply {
+            text = "ЗАПУСК…"
+            setTextColor(Color.WHITE)
+            textSize = 10f
+            maxLines = 2
+            setPadding(dp(5), 0, dp(5), dp(5))
+        }
+        root.addView(statusText)
+        val controls = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        pauseButton = smallButton("Пауза") { BotControlRuntime.pause() }
+        controls.addView(pauseButton, buttonParams())
+        resumeButton = smallButton("Старт") { BotControlRuntime.resume() }
+        controls.addView(resumeButton, buttonParams())
+        controls.addView(smallButton("Стоп") { stopBot() }, buttonParams())
+        root.addView(controls)
+
+        overlay = root
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            } else {
+                @Suppress("DEPRECATION")
+                WindowManager.LayoutParams.TYPE_PHONE
+            },
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+            x = dp(12)
+            y = dp(110)
+        }
+        try {
+            windowManager?.addView(root, params)
+        } catch (_: SecurityException) {
+            overlay = null
+            stopSelf()
+        } catch (_: WindowManager.BadTokenException) {
+            overlay = null
+            stopSelf()
+        }
+    }
+
+    private fun observeState() {
+        scope.launch {
+            BotControlRuntime.state.collect { state ->
+                val label = when (state) {
+                    BotRunState.RUNNING -> "● РАБОТАЕТ"
+                    BotRunState.PAUSED -> "Ⅱ ПАУЗА"
+                    BotRunState.STOPPED -> "■ ОСТАНОВЛЕН"
+                }
+                statusText?.text = "$label\n${BotControlRuntime.diagnostic.value}"
+                pauseButton?.isEnabled = state == BotRunState.RUNNING
+                resumeButton?.isEnabled = state == BotRunState.PAUSED
+            }
+        }
+        scope.launch {
+            BotControlRuntime.diagnostic.collect { detail ->
+                val state = BotControlRuntime.state.value
+                val label = when (state) {
+                    BotRunState.RUNNING -> "● РАБОТАЕТ"
+                    BotRunState.PAUSED -> "Ⅱ ПАУЗА"
+                    BotRunState.STOPPED -> "■ ОСТАНОВЛЕН"
+                }
+                statusText?.text = "$label\n$detail"
+            }
+        }
+    }
+
+    private fun observeFrames() {
+        scope.launch {
+            CaptureServiceRuntime.frames.collect { frame ->
+                if (BotControlRuntime.state.value != BotRunState.RUNNING) return@collect
+                frameCount++
+                if (frame.capturedAtMillis - lastAnalysisAt < ANALYSIS_INTERVAL_MS) return@collect
+                if (analysisJob?.isActive == true) return@collect
+                lastAnalysisAt = frame.capturedAtMillis
+                analysisJob = scope.launch {
+                    try {
+                        val diagnostic = withContext(Dispatchers.Default) { analyzer.analyze(frame) }
+                        val stablePlayer = playerTracker.update(diagnostic.playerCandidate)
+                        val player = when {
+                            stablePlayer != null -> "игрок ${"%.2f".format(stablePlayer.center.x)},${"%.2f".format(stablePlayer.center.y)}"
+                            diagnostic.playerCandidate != null -> "кандидат игрока ${(diagnostic.playerCandidate.confidence * 100).toInt()}%"
+                            else -> "игрок не найден"
+                        }
+                        val map = diagnostic.minimapAnalysis?.let {
+                            "карта ${it.grid.width}×${it.grid.height}, проходов ${it.walkableCellCount}"
+                        } ?: "карта не подтверждена"
+                        val route = diagnostic.minimapAnalysis?.routeProposal?.let {
+                            "маршрут ${it.nextStep}"
+                        } ?: "маршрут ожидается"
+                        BotControlRuntime.publishDiagnostic(
+                            "кадров $frameCount · ${diagnostic.gameState.name}\n$player · $map · $route",
+                        )
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        BotControlRuntime.publishDiagnostic("ошибка анализа: ${error.message ?: error.javaClass.simpleName}")
+                    }
+                }
+            }
+        }
+    }
+
+    private fun stopBot() {
+        BotControlRuntime.stop()
+        playerTracker.reset()
+        analysisJob?.cancel()
+        BotControlRuntime.publishDiagnostic("захват и анализ остановлены")
+        startService(
+            Intent(this, MediaProjectionCaptureService::class.java)
+                .setAction(MediaProjectionCaptureService.ACTION_STOP),
+        )
+        stopSelf()
+    }
+
+    private fun removeOverlay() {
+        val view = overlay ?: return
+        try { windowManager?.removeView(view) } catch (_: Exception) { }
+        overlay = null
+    }
+
+    private fun smallButton(label: String, action: () -> Unit): Button =
+        Button(this).apply {
+            text = label
+            textSize = 10f
+            minHeight = dp(48)
+            minimumHeight = dp(48)
+            minWidth = 0
+            setPadding(dp(5), 0, dp(5), 0)
+            setOnClickListener { action() }
+        }
+
+    private fun buttonParams() = LinearLayout.LayoutParams(0, dp(48), 1f).apply {
+        marginEnd = dp(3)
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
+
+    private inner class DragTouchListener : View.OnTouchListener {
+        private var startX = 0
+        private var startY = 0
+        private var touchX = 0f
+        private var touchY = 0f
+
+        override fun onTouch(view: View, event: MotionEvent): Boolean {
+            val params = overlay?.layoutParams as? WindowManager.LayoutParams ?: return false
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    startX = params.x
+                    startY = params.y
+                    touchX = event.rawX
+                    touchY = event.rawY
+                    return true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    params.x = startX + (event.rawX - touchX).toInt()
+                    params.y = startY + (event.rawY - touchY).toInt()
+                    try { windowManager?.updateViewLayout(overlay, params) } catch (_: Exception) { }
+                    return true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> return true
+            }
+            return false
+        }
+    }
+
+    companion object {
+        const val ACTION_SHOW = "com.nonamebelow.bot.action.SHOW_FLOATING_CONTROLS"
+        const val ACTION_START = "com.nonamebelow.bot.action.START_BOT"
+        const val ACTION_STOP = "com.nonamebelow.bot.action.STOP_BOT"
+        private const val ANALYSIS_INTERVAL_MS = 1_000L
+    }
+}
