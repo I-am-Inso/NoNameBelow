@@ -106,6 +106,12 @@ class NavigationProgressTracker(
         }
     }
 
+    /** Cancel an expected transition when input dispatch itself fails; this is not evidence of a blocked edge. */
+    fun cancelExpectedTransition(from: GridPoint, to: GridPoint) {
+        val edge = NavigationEdge(from, to)
+        if (pendingEdge == edge) pendingEdge = null
+    }
+
     /** A later, fresh observation may prove that a previously failed edge works. */
     fun markEdgeTraversable(from: GridPoint, to: GridPoint, mapRevision: Long) {
         require(mapRevision >= 0L)
