@@ -73,8 +73,8 @@ Important limitation: it uses fixed desktop capture coordinates, keyboard input,
 4. **Player localization:** combine visual candidate detection with temporal continuity and expected-position checks. A single color match is not proof of player identity.
 5. **Route planning:** use connected components to reject disconnected targets and A* or Dijkstra over traversable cells. Avoid revisiting failed/blocked targets; maintain a short visited history and detect loops.
 6. **Target selection:** prioritize only positively recognized exits, doors, chests, or frontier points. Do not infer that decorative glows are interactable objects.
-7. **Bounded action and verification:** initially issue one movement action at a time. Re-analyze after each action, verify expected displacement/state, and stop on missing progress, stale frames, low confidence, or unexpected UI.
-8. **Diagnostics:** record compact state/confidence/target/action/progress events; no continuous video recording.
+7. **Bounded action and verification:** initially issue one movement action at a time. The minimap is a planning/direction source, not a tap surface for unexplored cells. Convert the first path step into a conservative directional tap on the main game field, re-analyze after each action, verify the next player cell, and stop on missing progress, stale frames, low confidence, or unexpected UI.
+8. **Diagnostics:** record compact state/confidence/target/action/progress events to a bounded local JSONL journal; no continuous video recording or cloud upload by default.
 
 ### OpenCV decision
 

@@ -2,44 +2,56 @@
 
 Date: 2026-12-13
 
-## Available real frames
+## Device feedback
 
-1. `Screenshot_2026-12-13-12-59-48-813_com.elsegate.nonamebelow.jpg`
-   - Dungeon floor screen, 691×1536.
-   - Shows the dungeon header, playable room, player sprite, minimap at bottom-left, and HUD.
-2. `1000054099.mp4` (82.9 seconds, 1220×2712, H.265 screen recording).
-   - Extracted dungeon/minimap frames at 00:38, 00:46, and 00:54.
-   - The same minimap layout is visible while the bright player marker changes position.
-   - Preliminary offline player-color detector measurements on these frames:
-     - 00:38: normalized center ≈ (0.449, 0.388), confidence ≈ 0.976.
-     - 00:46: normalized center ≈ (0.437, 0.320), confidence ≈ 0.906.
-     - 00:54: normalized center ≈ (0.447, 0.378), confidence ≈ 0.855.
-   - These are preliminary measurements from an equivalent offline detector, not yet an on-device Kotlin acceptance test.
-3. `Screenshot_2026-12-13-12-49-16-124_com.elsegate.nonamebelow.jpg`
-   - Home / Great Hall screen, 691×1536.
-   - Useful for validating the home-screen entry button, but it is not a dungeon/minimap frame.
+- Device: Redmi Note 10 Pro, native display 1220×2712.
+- The floating control panel is confirmed working.
+- The bot has dispatched a tap and the character moved once.
+- Movement is not reliable yet: sometimes the character appears to move in the wrong direction or does not move.
+- This is a partial device validation only. Autonomous exploration is not accepted.
 
-## What is validated
+## Root cause found in the previous implementation
 
-- Region conversion is resolution-independent and covered by synthetic tests at 691×1536 and 1220×2712.
-- RGBA region access uses the full-frame stride and does not copy the source pixels.
-- The segmenter correctly classifies explicitly configured synthetic colors, keeps ambiguous/unmatched pixels UNKNOWN, and can exclude overlay regions.
-- Grid search, unknown-cell blocking, shortest paths, frontier selection, directed blocked-edge memory, and no-progress pausing are covered by unit tests.
-- Navigation proposals are diagnostic-only. The policy returns WAIT or PAUSE; it does not convert a route proposal into a movement tap.
+The previous policy converted the selected frontier cell into a coordinate on the minimap and tapped that coordinate. The game uses the minimap to select already revealed points; unexplored territory must be opened by tapping the main game field. Therefore a minimap frontier is a planning target, not a valid input coordinate.
 
-## What is not validated yet
+The previous analyzer also used a fixed 4-pixel cell size. That changed the logical map geometry between 691×1536 preview frames and 1220×2712 device frames.
 
-- Multiple real dungeon frames are now available from the video, and the player-color candidate detector has been preliminarily checked across three different moments.
-- A Kotlin minimap mask/grid calibration has not yet been accepted against these frames. The offline RGB threshold prototype still needs to be ported and verified in the app.
-- No route proposal has yet been accepted visually on-device.
-- No navigation tap or automatic movement is enabled.
+## New navigation design in feature/navigation-rework-diagnostics
 
-## Required before movement can be enabled
+1. Analyze the minimap and build a fixed 60×65 normalized grid.
+2. Locate the player and choose a reachable frontier adjacent to unknown space.
+3. Convert only the first path step into a direction vector.
+4. Tap a conservative point in the main game field in that direction; never tap an unexplored minimap cell.
+5. Verify the next player cell on the minimap before issuing another action.
+6. Remember visited cells for the current map fingerprint to reduce repeated frontier choices.
+7. If the expected next cell is not observed within the bounded timeout, pause instead of guessing.
 
-1. Port the offline minimap calibration prototype to Kotlin using the 00:38, 00:46, and 00:54 frames; leave uncertain pixels UNKNOWN.
-2. Compare the generated occupancy grid and player marker with all three source frames.
-3. Review the proposed frontier route against the minimap geometry.
-4. Verify the actual game-field click mapping for one movement step.
-5. Only then enable one-step movement with immediate visual postcondition verification.
+The game-field tap point currently uses the screen centre as a player-centred reference and a conservative 0.18 normalized offset. This mapping is a testable calibration hypothesis, not yet proven on the real device. It must not be described as validated until a new APK is tested.
 
-Until these checks are complete, the safe result is to keep navigation in diagnostic-only mode.
+## Diagnostics
+
+Automation events are appended to private app storage:
+- files/diagnostics/run-events.jsonl
+- files/diagnostics/run-events.previous.jsonl (one rotated backup)
+
+The journal is bounded to approximately 512 KiB per active file, written asynchronously on the IO dispatcher, and contains timestamps, event names and compact details. It does not store screenshots or video and does not upload anything to GitHub.
+
+## Available source observations
+
+1. Screenshot_2026-12-13-12-59-48-813_com.elsegate.nonamebelow.jpg — dungeon frame, 691×1536.
+2. 1000054099.mp4 — 82.9 seconds, 1220×2712; minimap/player observations around 00:38, 00:46 and 00:54.
+3. Screenshot_2026-12-13-12-49-16-124_com.elsegate.nonamebelow.jpg — Great Hall / home screen, 691×1536.
+
+The original media files were not available for fresh pixel-level inspection in this development session. Historical player-marker measurements are preliminary and are not an acceptance test.
+
+## Automated checks planned for this revision
+
+- Fixed grid dimensions at 691×1536 and 1220×2712.
+- Player localization remains within one logical cell across those resolutions.
+- Frontier policy emits a game-field directional point and expects only the adjacent next step.
+- Repeated same-direction movement is allowed only after the player source cell changes; same-cell duplicate actions remain blocked.
+- Unknown states and unconfirmed movement continue to fail safe.
+
+## Acceptance gate
+
+Do not mark M2/M3 complete until the new APK produces at least one clearly verified movement in the intended direction on the real device, followed by a second successful step without repeating the same frontier.

@@ -50,7 +50,7 @@ class GameAutomationPolicyTest {
             playerConfidence = 0.83f,
             targetConfidence = 0.90f,
             mapRevision = 42L,
-            targetPoint = NormalizedPoint(0.12f, 0.78f),
+            targetPoint = NormalizedPoint(0.68f, 0.43f),
         )
         val tap = assertIs<BotCommand.Tap>(
             policy.decide(observation(GameState.FLOOR_MAP, 0.91f).copy(navigationProposal = proposal)),
