@@ -35,8 +35,8 @@ class NavigationProgressTrackerTest {
 
         assertTrue(tracker.isEdgeBlocked(start, blocked, 8L))
         assertFalse(tracker.expectTransition(start, blocked, 8L))
-        // The reverse direction is independent and remains available.
-        assertTrue(tracker.expectTransition(blocked, start, 8L).not()) // current player is still at start
+        // A failed A→B edge does not block the reverse B→A edge.
+        assertFalse(tracker.isEdgeBlocked(blocked, start, 8L))
     }
 
     @Test
