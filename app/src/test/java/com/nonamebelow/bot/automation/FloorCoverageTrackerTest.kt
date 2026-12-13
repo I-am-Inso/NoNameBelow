@@ -93,6 +93,15 @@ class FloorCoverageTrackerTest {
     }
 
     @Test
+    fun emptyLedgerCannotDescendEvenWhenFrontierScanSaysComplete() {
+        val tracker = FloorCoverageTracker()
+        tracker.markFrontierScanComplete()
+
+        assertFalse(tracker.isPerfectClear)
+        assertFalse(tracker.canDescend(stairsConfirmedReachable = true))
+    }
+
+    @Test
     fun floorResetClearsOnlyTheCurrentCoverageLedger() {
         val tracker = FloorCoverageTracker()
         tracker.discover("room-a", FloorObjectiveKind.ROOM, GridPoint(1, 1))
