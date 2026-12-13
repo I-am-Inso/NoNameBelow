@@ -227,3 +227,27 @@ The navigation planner must support an explicit floor objective; reaching the do
 - FULL_CLEAR is a floor-level policy; FAST_EXIT and FULL_CLEAR share the same safe hybrid movement primitives and progress verification.
 
 This is a required planning capability, not a claim that room/objective recognition or chest handling is already implemented.
+
+
+## 13. Floor identity from the dungeon HUD
+
+A supplied in-dungeon screenshot (Screenshot_2026-12-13-12-59-48-813_com.elsegate.nonamebelow.jpg, 691×1536; same aspect ratio as the 1220×2712 capture device) shows a persistent vertical badge in the upper-left corner:
+- top label: T2;
+- large Roman numeral: I;
+- text: СЛОЙ;
+- denominator: /10.
+
+The HUD is an additional, independent source of floor identity and should be preferred over inferring a floor transition from minimap changes. The Roman numeral is the current layer; /10 is the displayed total. The exact semantics of T2 are not yet established, so preserve it as a dungeon/run descriptor rather than assigning an assumed meaning.
+
+Implementation requirements:
+1. Add a local-only HUD recognizer for the upper-left badge. Restrict processing to a small normalized ROI around the badge; do not send frames or OCR data outside the device.
+2. Extract the descriptor (T2), current layer (Roman numeral I–X), and displayed total (10) separately. A red badge alone is not sufficient evidence of a layer number.
+3. Require stable repeated recognition (at least two consecutive valid frames) before accepting a layer identity or transition. Low-confidence/unknown OCR must not reset navigation or coverage memory.
+4. Initialize the floor session from the first stable identity. Reset NavigationProgressTracker and FloorCoverageTracker only after a stable, positively recognized layer change (or a positively recognized new run/home boundary).
+5. Treat minimap mapRevision changes as map updates only. They must never be interpreted as a floor transition.
+6. If the HUD layer changes while an action is pending, first resolve/stop the pending action safely, then begin the new floor session. Record a compact local diagnostic event containing old/new descriptor and confidence, but no screenshot.
+7. Keep the HUD recognizer independent from route planning. The layer badge identifies the floor; minimap/game-field perception still determines walkability, frontier coverage, and stairs reachability.
+
+Acceptance tests must cover: stable I→II transition resets per-floor ledgers; a single noisy OCR frame does not reset; a map reveal with unchanged HUD does not reset; unknown layer text pauses/retains memory; and a descriptor change is handled without mixing objectives between floors.
+
+Status: requirement and visual ROI evidence confirmed from the supplied screenshot; OCR/recognizer implementation and device verification are not yet complete.
