@@ -10,7 +10,7 @@ enum class GameState {
 }
 
 enum class GameTarget {
-    ENTER_DUNGEON, MINIMAP_TOGGLE, MAP_FRONTIER, CHEST_INTERACT, REWARD_CONTINUE,
+    ENTER_DUNGEON, MINIMAP_TOGGLE, MINIMAP_DESTINATION, MAP_FRONTIER, CHEST_INTERACT, REWARD_CONTINUE,
     FLOOR_EXIT, CROSSED_SWORDS_ROUTE, RUN_AGAIN, RETURN_TO_SHELTER,
 }
 
@@ -22,7 +22,9 @@ data class DetectedTarget(
     init { require(confidence.isFinite() && confidence in 0f..1f) }
 }
 
-/** Navigation target is a point on the explored minimap, not an arbitrary screen coordinate. */
+enum class NavigationInputMode { MINIMAP_DESTINATION, GAME_FIELD_DIRECTION }
+
+/** A reachable frontier can be approached by a long minimap run or a local game-field direction. */
 data class NavigationProposal(
     val start: GridPoint,
     val nextStep: GridPoint?,
@@ -33,12 +35,15 @@ data class NavigationProposal(
     val targetConfidence: Float,
     val mapRevision: Long,
     val targetPoint: NormalizedPoint? = null,
+    val routeLength: Int = 0,
+    val minimapTargetPoint: NormalizedPoint? = null,
 ) {
     init {
         require(mapConfidence.isFinite() && mapConfidence in 0f..1f)
         require(playerConfidence.isFinite() && playerConfidence in 0f..1f)
         require(targetConfidence.isFinite() && targetConfidence in 0f..1f)
         require(mapRevision >= 0L)
+        require(routeLength >= 0)
         require(!reachable || nextStep != null || start == goal)
     }
 }
