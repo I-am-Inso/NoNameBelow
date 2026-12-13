@@ -106,6 +106,16 @@ class GameAutomationEngine(
             when (floorIdentityTracker.observe(observation.floorHudReading)) {
                 FloorIdentityUpdate.INITIALIZED -> events.record(AutomationEvent("FLOOR_IDENTITY_INITIALIZED", floorIdentityTracker.currentIdentity.toString(), now))
                 FloorIdentityUpdate.TRANSITION_CONFIRMED -> {
+                    if (pendingPlayerCell != null || pendingExpectedState != null) {
+                        input.stop()
+                        pendingPlayerCell = null
+                        pendingSourcePlayerCell = null
+                        pendingVerifyIntermediateProgress = false
+                        pendingActionStartedAtMillis = null
+                        pendingSinceMillis = null
+                        pendingExpectedState = null
+                        events.record(AutomationEvent("FLOOR_CHANGE_INTERRUPTED_ACTION", "Остановлено ожидающее действие перед началом нового этажа", now))
+                    }
                     navigationTracker.resetForNewFloor()
                     floorCoverageTracker.resetForNewFloor()
                     events.record(AutomationEvent("FLOOR_CHANGED", floorIdentityTracker.currentIdentity.toString(), now))
