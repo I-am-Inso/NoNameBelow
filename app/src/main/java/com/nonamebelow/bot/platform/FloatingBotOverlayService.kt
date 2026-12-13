@@ -37,6 +37,7 @@ class FloatingBotOverlayService : Service() {
     private var overlay: View? = null
     private var statusText: TextView? = null
     private var pauseButton: Button? = null
+    private var resumeButton: Button? = null
     private var analysisJob: Job? = null
     private var lastAnalysisAt = 0L
     private var frameCount = 0L
@@ -76,7 +77,7 @@ class FloatingBotOverlayService : Service() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), dp(8), dp(10), dp(8))
             background = GradientDrawable().apply {
-                setColor(Color.argb(218, 24, 27, 33))
+                setColor(Color.argb(190, 24, 27, 33))
                 cornerRadius = dp(14).toFloat()
                 setStroke(dp(1), Color.argb(90, 255, 255, 255))
             }
@@ -104,7 +105,8 @@ class FloatingBotOverlayService : Service() {
         }
         pauseButton = smallButton("Пауза") { BotControlRuntime.pause() }
         controls.addView(pauseButton, buttonParams())
-        controls.addView(smallButton("Продолжить") { BotControlRuntime.resume() }, buttonParams())
+        resumeButton = smallButton("Старт") { BotControlRuntime.resume() }
+        controls.addView(resumeButton, buttonParams())
         controls.addView(smallButton("Стоп") { stopBot() }, buttonParams())
         root.addView(controls)
 
@@ -147,6 +149,7 @@ class FloatingBotOverlayService : Service() {
                 }
                 statusText?.text = "$label\n${BotControlRuntime.diagnostic.value}"
                 pauseButton?.isEnabled = state == BotRunState.RUNNING
+                resumeButton?.isEnabled = state == BotRunState.PAUSED
             }
         }
         scope.launch {
