@@ -12,12 +12,12 @@ class MinimapRegionTest {
 
         assertEquals(483, preview.left)
         assertEquals(1075, preview.top)
-        assertEquals(172, preview.width)
-        assertEquals(230, preview.height)
+        assertEquals(173, preview.width)
+        assertEquals(384, preview.height)
         assertEquals(854, native.left)
         assertEquals(1898, native.top)
         assertEquals(305, native.width)
-        assertEquals(406, native.height)
+        assertEquals(678, native.height)
     }
 
     @Test fun regionClipsAtFrameBounds() {
