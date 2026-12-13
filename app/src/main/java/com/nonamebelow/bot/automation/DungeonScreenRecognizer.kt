@@ -61,8 +61,21 @@ class DungeonScreenRecognizer(
         val proposal = if (stablePlayerFrames >= REQUIRED_STABLE_PLAYER_FRAMES &&
             minimap != null && minimap.walkableCellCount >= MINIMUM_WALKABLE_CELLS
         ) {
-            minimap.routeProposal?.let { route ->
-                val point = minimapCellCenter(frame, route.goal)
+            val route = minimap.routeProposal
+            if (route == null) {
+                // Still publish the stable player cell so an in-flight movement can be verified.
+                NavigationProposal(
+                    start = cell!!,
+                    nextStep = null,
+                    goal = cell,
+                    reachable = false,
+                    mapConfidence = MAP_CONFIDENCE,
+                    playerConfidence = minimap.playerConfidence,
+                    targetConfidence = 0f,
+                    mapRevision = minimap.grid.mapRevision,
+                    targetPoint = null,
+                )
+            } else {
                 NavigationProposal(
                     start = cell!!,
                     nextStep = route.nextStep,
@@ -72,7 +85,7 @@ class DungeonScreenRecognizer(
                     playerConfidence = minimap.playerConfidence,
                     targetConfidence = TARGET_CONFIDENCE,
                     mapRevision = minimap.grid.mapRevision,
-                    targetPoint = point,
+                    targetPoint = minimapCellCenter(frame, route.goal),
                 )
             }
         } else null
