@@ -97,9 +97,18 @@ class FloorCoverageTracker(
         evidence.objectives.forEach { observed ->
             require(observed.id.isNotBlank())
             val previous = entries[observed.id]
-            entries[observed.id] = if (previous == null) observed else observed.copy(
-                cell = observed.cell ?: previous.cell,
-            )
+            entries[observed.id] = if (previous == null) observed else {
+                val mergedStatus = mergeObservedStatus(previous.status, observed.status)
+                observed.copy(
+                    cell = observed.cell ?: previous.cell,
+                    status = mergedStatus,
+                    detail = if (mergedStatus == FloorObjectiveStatus.COMPLETED) {
+                        null
+                    } else {
+                        observed.detail ?: previous.detail
+                    },
+                )
+            }
         }
         frontierScanComplete = evidence.frontierScanComplete
         if (evidence.objectives.any {
@@ -110,6 +119,24 @@ class FloorCoverageTracker(
             }) {
             frontierScanComplete = false
         }
+    }
+
+    /**
+     * Per-frame recognizer snapshots may be incomplete or briefly regress. Do not let
+     * weaker observations reopen completed work or erase a recorded blocked/uncertain
+     * outcome. An explicit COMPLETED observation may resolve a prior blocked/uncertain
+     * objective after new evidence becomes available.
+     */
+    private fun mergeObservedStatus(
+        previous: FloorObjectiveStatus,
+        observed: FloorObjectiveStatus,
+    ): FloorObjectiveStatus = when (previous) {
+        FloorObjectiveStatus.COMPLETED -> FloorObjectiveStatus.COMPLETED
+        FloorObjectiveStatus.BLOCKED, FloorObjectiveStatus.UNCERTAIN ->
+            if (observed == FloorObjectiveStatus.COMPLETED) observed else previous
+        FloorObjectiveStatus.IN_PROGRESS ->
+            if (observed == FloorObjectiveStatus.DISCOVERED) previous else observed
+        FloorObjectiveStatus.DISCOVERED -> observed
     }
 
     /** Explicit evidence that the current map contains no remaining reachable frontier. */

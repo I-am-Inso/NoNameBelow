@@ -93,6 +93,51 @@ class FloorCoverageTrackerTest {
     }
 
     @Test
+    fun repeatedEvidenceCannotRegressCompletedOrTerminalObjectiveStates() {
+        val tracker = FloorCoverageTracker()
+        tracker.applyEvidence(
+            FloorCoverageEvidence(
+                objectives = listOf(
+                    FloorObjective("room-a", FloorObjectiveKind.ROOM, GridPoint(1, 1), FloorObjectiveStatus.COMPLETED),
+                    FloorObjective("door-b", FloorObjectiveKind.FRONTIER, GridPoint(2, 1), FloorObjectiveStatus.BLOCKED, "Key required"),
+                    FloorObjective("room-c", FloorObjectiveKind.ROOM, GridPoint(3, 1), FloorObjectiveStatus.IN_PROGRESS),
+                ),
+                frontierScanComplete = false,
+                stairsConfirmedReachable = false,
+            ),
+        )
+
+        tracker.applyEvidence(
+            FloorCoverageEvidence(
+                objectives = listOf(
+                    FloorObjective("room-a", FloorObjectiveKind.ROOM, GridPoint(1, 1), FloorObjectiveStatus.DISCOVERED),
+                    FloorObjective("door-b", FloorObjectiveKind.FRONTIER, GridPoint(2, 1), FloorObjectiveStatus.DISCOVERED),
+                    FloorObjective("room-c", FloorObjectiveKind.ROOM, GridPoint(3, 1), FloorObjectiveStatus.DISCOVERED),
+                ),
+                frontierScanComplete = false,
+                stairsConfirmedReachable = false,
+            ),
+        )
+
+        assertEquals(FloorObjectiveStatus.COMPLETED, tracker.objectives.first { it.id == "room-a" }.status)
+        assertEquals(FloorObjectiveStatus.BLOCKED, tracker.objectives.first { it.id == "door-b" }.status)
+        assertEquals("Key required", tracker.objectives.first { it.id == "door-b" }.detail)
+        assertEquals(FloorObjectiveStatus.IN_PROGRESS, tracker.objectives.first { it.id == "room-c" }.status)
+
+        tracker.applyEvidence(
+            FloorCoverageEvidence(
+                objectives = listOf(
+                    FloorObjective("door-b", FloorObjectiveKind.FRONTIER, GridPoint(2, 1), FloorObjectiveStatus.COMPLETED),
+                ),
+                frontierScanComplete = true,
+                stairsConfirmedReachable = false,
+            ),
+        )
+        assertEquals(FloorObjectiveStatus.COMPLETED, tracker.objectives.first { it.id == "door-b" }.status)
+        assertEquals(null, tracker.objectives.first { it.id == "door-b" }.detail)
+    }
+
+    @Test
     fun emptyLedgerCannotDescendEvenWhenFrontierScanSaysComplete() {
         val tracker = FloorCoverageTracker()
         tracker.markFrontierScanComplete()
