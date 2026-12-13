@@ -267,3 +267,12 @@ The first live integration pass now connects the tracker to the observe-decide-a
 Regression coverage includes a live-engine scenario where a failed game-field edge is passed back to the recognizer and the next frame selects an alternate frontier.
 
 Known boundary: this does not yet integrate FloorCoverageTracker with actual room/chest/stairs recognition. It also does not yet implement the HUD OCR recognizer; the floor identity source and acceptance rules are documented in section 13. The navigation engine integration remains subject to CI and real-device verification.
+
+
+## 15. HUD identity debounce model and engine boundary
+
+A pure FloorHudIdentityTracker now accepts a parsed local HUD reading (descriptor, numeric layer, total layers, confidence). It initializes after two consecutive high-confidence readings and confirms a floor transition only after two consecutive readings of a different identity. Missing, low-confidence, or interrupted readings reset the candidate streak but never replace the current identity.
+
+GameObservation has an optional floorHudReading field. GameAutomationEngine consumes it and resets NavigationProgressTracker and FloorCoverageTracker only after TRANSITION_CONFIRMED. A positively recognized HOME boundary also clears the identity and per-run ledgers. If a stable layer change is detected while an input action is pending, the engine stops that input and clears its pending postcondition before starting the new floor session.
+
+The OCR/template adapter that populates floorHudReading is not implemented yet. Until then, the engine safely retains its current memory because absent readings are UNKNOWN. The pure debounce behavior is covered by unit tests.
