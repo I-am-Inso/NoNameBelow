@@ -52,6 +52,7 @@ class GameAutomationPolicy(
                 expectedState = GameState.MOVING,
                 expectedPlayerCell = proposal.goal,
                 sourcePlayerCell = proposal.start,
+                verifyIntermediateProgress = true,
             )
         }
 
