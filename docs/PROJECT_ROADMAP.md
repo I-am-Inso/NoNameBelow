@@ -1,6 +1,6 @@
 # No Name Below Bot — Project Roadmap & Development Log
 
-**Последнее обновление:** 2026-12-13  
+**Последнее обновление:** 2026-12-14  
 **Текущая ветка реализации:** `feature/minimap-navigation-reliability` (план надёжности навигации; базовая реализация — `feature/navigation-rework-diagnostics`)  
 **Текущий интеграционный PR:** [#9 — Hybrid navigation reliability and floor coverage gate](https://github.com/I-am-Inso/NoNameBelowBot/pull/9)  
 **Зависимый PR:** [#5 — Add floating controls for the running game bot](https://github.com/I-am-Inso/NoNameBelowBot/pull/5)  
@@ -43,7 +43,7 @@
 ## 2. Исходная точка и ограничения
 
 - Android-приложение на Kotlin; package/application ID: `com.nonamebelow.bot`.
-- Первое тестовое устройство: Redmi Note 10 Pro, экран 1220×2712.
+- Целевая платформа: универсальное Android-приложение для разных производителей, разрешений, плотностей и соотношений сторон. Первое тестовое устройство: Redmi Note 10 Pro, экран 1220×2712; это контрольная конфигурация, а не аппаратное ограничение.
 - Захват: Android MediaProjection с явным согласием пользователя.
 - Ввод: AccessibilityService `dispatchGesture()`; root не требуется и не планируется.
 - Обработка кадров и принятие решений выполняются локально на телефоне.
@@ -427,3 +427,14 @@ Build 127 — тестовая версия гибридной навигаци�
 - These are documentation-only changes on `feature/minimap-navigation-reliability`; latest documentation commit: `345c0cb4c2ae3c4c28af4d7685198684b3cace7a` (the preceding workflow-file commit is `3510e34fab769e57fe5b71c72757b842210cb315`).
 - No application code, APK or runtime behavior changed. No build or device test was run for these documentation-only changes.
 - PR #9 remains a draft; no merge was performed.
+
+
+## 2026-12-14 — Универсальная Android-цель и исправление распознавания подземелья
+
+- Уточнена продуктовая цель: Redmi Note 10 Pro (1220×2712) — только первое тестовое устройство. Приложение должно оставаться универсальным для Android: запрещено связывать игровую логику с моделью телефона, физическим разрешением или плотностью; геометрию следует вычислять по фактическому кадру и игровому viewport.
+- Проверка GitHub: PR #9 OPEN/DRAFT, head перед исправлением `3db73deddae17c4894193f33c805bb4eef147f01`, base `feature/navigation-rework-diagnostics`. Push CI #49166876588 и PR CI #49166881224 завершились FAILURE: Kotlin core checks PASS, Android unit tests FAILED (103 теста, 1 ошибка); сборка APK была пропущена.
+- Первопричина: `DungeonScreenRecognizer` включал `titleTextLikeRatio >= TITLE_MIN` в обязательные признаки подземелья. Заголовок комнаты является временным и может исчезать, поэтому экран ошибочно становился UNKNOWN. Новый тест `dungeonScreenRemainsRecognizedWhenTransientRoomTitleIsAbsent` воспроизвёл это поведение (RED подтверждён CI).
+- Исправление в `DungeonScreenRecognizer.kt`: удалена зависимость распознавания от заголовка; сохранены устойчивые признаки HUD этажа, мини-карты, нижнего HUD и игрового поля. Тест без заголовка оставлен как регрессия.
+- Коммит исправления: `b93f89e760ed0a3eea454a9620adc55cd41cd88c`. CI для этого коммита ещё не получен. APK не собран/не опубликован; проверка на телефоне и в игре не проводилась.
+- Ограничения: ROI/цветовые пороги всё ещё требуют проверки на реальных кадрах и разных Android viewport/aspect ratio. Удаление заголовка устраняет одну лишнюю зависимость, но само по себе не доказывает универсальное распознавание.
+- Следующий шаг: дождаться CI для исправления; при PASS перейти к одному короткому supervised-тесту навигации на Redmi Note 10 Pro, затем добавить тесты адаптации геометрии для нескольких размеров/aspect ratio до заявления о широкой совместимости.
