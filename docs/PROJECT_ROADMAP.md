@@ -224,7 +224,8 @@ Build 127 — тестовая версия гибридной навигаци�
 - [Спецификация зрения и навигации](superpowers/specs/2026-12-13-reuse-game-bot-vision-navigation-design.md) — анализ существующих проектов и выбранная архитектура.
 - [План Android capture/input spike](superpowers/plans/2026-12-13-android-capture-input-spike.md) — ранний этап платформенной основы.
 - [План vision/navigation](superpowers/plans/2026-12-13-reuse-game-bot-vision-navigation.md) — подробный план реализации подсистемы карты.
-- [ADR-001 — гибридная навигация](adr/ADR-001-hybrid-minimap-game-field-navigation.md) — обязательная логика выбора способа движения.\n- [Настройка автообновления](SELF_UPDATE_SETUP.md) — постоянный ключ подписи, GitHub token и установка без Google Play.
+- [ADR-001 — гибридная навигация](adr/ADR-001-hybrid-minimap-game-field-navigation.md) — обязательная логика выбора способа движения.
+- [Настройка автообновления](SELF_UPDATE_SETUP.md) — постоянный ключ подписи, GitHub token и установка без Google Play.
 - [Проверка навигации](navigation-validation.md) — исходные кадры, схема движения и результаты тестирования.
 - [PR #5](https://github.com/I-am-Inso/NoNameBelowBot/pull/5), [PR #6](https://github.com/I-am-Inso/NoNameBelowBot/pull/6) и [PR #7](https://github.com/I-am-Inso/NoNameBelowBot/pull/7) — открытые изменения.
 - [Build 127 / CI](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49114137572) и [Release](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-127-1).
