@@ -74,6 +74,7 @@ sealed interface BotCommand {
         val expectedState: GameState,
         val expectedPlayerCell: GridPoint? = null,
         val sourcePlayerCell: GridPoint? = null,
+        val verifyIntermediateProgress: Boolean = false,
     ) : BotCommand
 
     data class Wait(val reason: String) : BotCommand
