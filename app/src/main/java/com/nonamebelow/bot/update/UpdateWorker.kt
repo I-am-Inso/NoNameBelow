@@ -23,7 +23,7 @@ class UpdateWorker(
                 val appIsForeground = ProcessLifecycleOwner.get().lifecycle.currentState
                     .isAtLeast(Lifecycle.State.STARTED)
                 val botIsIdle = BotControlRuntime.state.value == BotRunState.STOPPED &&
-                    CaptureServiceRuntime.state.value != CaptureLifecycleState.CAPTURING
+                    CaptureServiceRuntime.state.value == CaptureLifecycleState.STOPPED
 
                 if (!appIsForeground && botIsIdle) {
                     when (val install = ApkUpdateInstaller(applicationContext).install(downloaded)) {
