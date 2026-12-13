@@ -16,6 +16,8 @@ class FloorCoverageTrackerTest {
         tracker.complete("north-room")
         assertFalse(tracker.canDescend(stairsConfirmedReachable = true))
         tracker.complete("chest-1")
+        assertFalse(tracker.canDescend(stairsConfirmedReachable = true))
+        tracker.markFrontierScanComplete()
         assertTrue(tracker.canDescend(stairsConfirmedReachable = true))
         assertTrue(tracker.isPerfectClear)
         assertEquals(100, tracker.coveragePercent)
@@ -26,6 +28,7 @@ class FloorCoverageTrackerTest {
         val tracker = FloorCoverageTracker()
         tracker.discover("locked-door", FloorObjectiveKind.FRONTIER, GridPoint(8, 1))
         tracker.markBlocked("locked-door", "Key required")
+        tracker.markFrontierScanComplete()
 
         assertTrue(tracker.canDescend(stairsConfirmedReachable = true))
         assertFalse(tracker.isPerfectClear)
@@ -51,6 +54,26 @@ class FloorCoverageTrackerTest {
 
         assertEquals(FloorObjectiveStatus.COMPLETED, tracker.objectives.first { it.id == "room-a" }.status)
         assertEquals(1, tracker.unresolvedCount)
+        assertFalse(tracker.canDescend(stairsConfirmedReachable = true))
+    }
+
+
+    @Test
+    fun emptyLedgerIsNotEvidenceOfFullClearOrPermissionToDescend() {
+        val tracker = FloorCoverageTracker()
+        assertFalse(tracker.isPerfectClear)
+        assertEquals(0, tracker.coveragePercent)
+        assertFalse(tracker.canDescend(stairsConfirmedReachable = true))
+    }
+
+    @Test
+    fun discoveringNewFrontierInvalidatesPreviousExhaustionEvidence() {
+        val tracker = FloorCoverageTracker()
+        tracker.markFrontierScanComplete()
+        assertTrue(tracker.isFrontierScanComplete)
+
+        tracker.discover("new-frontier", FloorObjectiveKind.FRONTIER, GridPoint(7, 2))
+        assertFalse(tracker.isFrontierScanComplete)
         assertFalse(tracker.canDescend(stairsConfirmedReachable = true))
     }
 
