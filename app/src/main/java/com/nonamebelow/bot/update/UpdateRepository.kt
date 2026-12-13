@@ -41,7 +41,7 @@ class UpdateRepository(context: Context) {
         releaseClient.downloadAsset(release, token, destination)
 
         try {
-            val archiveInfo = appContext.packageManager.getPackageArchiveInfo(destination.absolutePath, PackageManager.GET_SIGNING_CERTIFICATES)
+            val archiveInfo = appContext.packageManager.getPackageArchiveInfo(destination.absolutePath, signingFlags())
                 ?: throw IOException("Не удалось прочитать манифест скачанного APK")
             if (archiveInfo.packageName != appContext.packageName) {
                 throw IOException("APK принадлежит другому приложению; установка отменена")
@@ -68,9 +68,16 @@ class UpdateRepository(context: Context) {
     }
 
     private fun installedPackageInfo(): PackageInfo = try {
-        appContext.packageManager.getPackageInfo(appContext.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+        appContext.packageManager.getPackageInfo(appContext.packageName, signingFlags())
     } catch (error: PackageManager.NameNotFoundException) {
         throw IOException("Не удалось определить установленную версию приложения", error)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun signingFlags(): Int = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        PackageManager.GET_SIGNING_CERTIFICATES
+    } else {
+        PackageManager.GET_SIGNATURES
     }
 
     @Suppress("DEPRECATION")
