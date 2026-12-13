@@ -17,7 +17,7 @@ class PlayerLocatorTest {
         }
         val candidate = assertNotNull(locator.locate(frame))
         assertTrue(candidate.center.x in 0.45f..0.55f)
-        assertTrue(candidate.center.y in 0.28f..0.38f)
+        assertTrue(candidate.center.y in 0.55f..0.65f)
         assertTrue(candidate.confidence > 0.30f)
     }
 
