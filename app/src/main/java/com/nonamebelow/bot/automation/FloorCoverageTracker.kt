@@ -94,6 +94,11 @@ class FloorCoverageTracker(
         updateStatus(id, FloorObjectiveStatus.UNCERTAIN, reason)
 
     fun applyEvidence(evidence: FloorCoverageEvidence) {
+        // Keep the pre-merge IDs so a newly discovered frontier can invalidate a
+        // previous exhaustion result even when its first observation is terminal.
+        val newFrontierObserved = evidence.objectives.any {
+            it.kind == FloorObjectiveKind.FRONTIER && it.id !in entries
+        }
         evidence.objectives.forEach { observed ->
             require(observed.id.isNotBlank())
             val previous = entries[observed.id]
@@ -110,14 +115,18 @@ class FloorCoverageTracker(
                 )
             }
         }
-        frontierScanComplete = evidence.frontierScanComplete
-        if (evidence.objectives.any {
-                it.kind == FloorObjectiveKind.FRONTIER &&
-                    it.status != FloorObjectiveStatus.COMPLETED &&
-                    it.status != FloorObjectiveStatus.BLOCKED &&
-                    it.status != FloorObjectiveStatus.UNCERTAIN
-            }) {
-            frontierScanComplete = false
+
+        val unresolvedFrontierObserved = evidence.objectives.any {
+            it.kind == FloorObjectiveKind.FRONTIER &&
+                (entries[it.id]?.status == FloorObjectiveStatus.DISCOVERED ||
+                    entries[it.id]?.status == FloorObjectiveStatus.IN_PROGRESS)
+        }
+        when {
+            unresolvedFrontierObserved || newFrontierObserved -> frontierScanComplete = false
+            evidence.frontierScanComplete -> frontierScanComplete = true
+            // A false value in a later per-frame snapshot may simply mean that the
+            // recognizer omitted/temporarily lost evidence. Do not erase a confirmed
+            // exhaustion result unless a new unresolved frontier is actually observed.
         }
     }
 
