@@ -12,7 +12,6 @@ class DungeonScreenRecognizer(
     private var previousPlayerCell: GridPoint? = null
     private var stablePlayerFrames = 0
     private val visitedCells = linkedSetOf<GridPoint>()
-    private var trackedMapRevision: Long? = null
 
     override suspend fun recognize(frame: ScreenFrame): GameObservation {
         val features = extractFeatures(frame)
@@ -21,6 +20,7 @@ class DungeonScreenRecognizer(
         if (homeRecognized) {
             previousPlayerCell = null
             stablePlayerFrames = 0
+            visitedCells.clear()
             return GameObservation(
                 state = GameState.HOME,
                 stateConfidence = HOME_CONFIDENCE,
@@ -48,12 +48,9 @@ class DungeonScreenRecognizer(
             return observation(frame, GameState.UNKNOWN, UNKNOWN_CONFIDENCE)
         }
 
-        var minimap = try { minimapAnalyzer.analyze(frame, visitedCells) } catch (_: IllegalArgumentException) { null }
-        if (minimap != null && trackedMapRevision != minimap.grid.mapRevision) {
-            visitedCells.clear()
-            trackedMapRevision = minimap.grid.mapRevision
-            minimap = try { minimapAnalyzer.analyze(frame, visitedCells) } catch (_: IllegalArgumentException) { null }
-        }
+        // mapRevision changes as new territory is revealed. It is not a floor identity:
+        // preserve visited cells throughout incremental exploration of the same floor.
+        val minimap = try { minimapAnalyzer.analyze(frame, visitedCells) } catch (_: IllegalArgumentException) { null }
         val cell = minimap?.playerCell
         if (cell == null) {
             previousPlayerCell = null
