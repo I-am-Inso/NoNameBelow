@@ -12,6 +12,78 @@ import kotlin.test.assertTrue
 
 class GameAutomationEngineTest {
     @Test
+    fun resumePreservesVisitedCellsAndFailedDirectedEdges() = runBlocking {
+        val tracker = NavigationProgressTracker()
+        val engine = GameAutomationEngine(
+            recognizer = GameScreenRecognizer { observation(GridPoint(1, 1), GridPoint(2, 1), NormalizedPoint(0.2f, 0.7f)) },
+            policy = GameAutomationPolicy(),
+            input = RecordingInput(),
+            events = AutomationEventSink {},
+            clockMillis = { 1_000L },
+            navigationTracker = tracker,
+        )
+        engine.start()
+        val start = GridPoint(1, 1)
+        val blocked = GridPoint(2, 1)
+        tracker.observe(start, 1L)
+        assertTrue(tracker.expectTransition(start, blocked, 1L))
+        assertEquals(NavigationProgressDecision.NO_PROGRESS, tracker.observe(start, 1L))
+
+        engine.resume()
+
+        assertTrue(start in tracker.visitedCells)
+        assertTrue(NavigationEdge(start, blocked) in tracker.failedDirectedEdges)
+    }
+
+    @Test
+    fun confirmedFloorChangeClearsAllFloorMemoryAndWaitsForFreshMap() = runBlocking {
+        var now = 1_000L
+        var reading = requireNotNull(FloorHudTextParser.parse("T2", "I", "/10", 0.95f))
+        var recognizerResets = 0
+        val tracker = NavigationProgressTracker()
+        val recognizer = object : GameScreenRecognizer, NavigationMemoryAwareRecognizer {
+            override fun updateNavigationMemory(visitedCells: Set<GridPoint>, failedEdges: Set<NavigationEdge>) = Unit
+            override fun resetNavigationMemoryForNewFloor() { recognizerResets++ }
+            override suspend fun recognize(frame: ScreenFrame) = GameObservation(
+                state = GameState.FLOOR_MAP,
+                stateConfidence = 0.95f,
+                targets = emptyList(),
+                capturedAtMillis = frame.capturedAtMillis,
+                frameWidth = 100,
+                frameHeight = 100,
+                floorHudReading = reading,
+            )
+        }
+        val input = RecordingInput()
+        val engine = GameAutomationEngine(
+            recognizer = recognizer,
+            policy = GameAutomationPolicy(),
+            input = input,
+            events = AutomationEventSink {},
+            clockMillis = { now },
+            navigationTracker = tracker,
+        )
+        engine.start()
+        tracker.observe(GridPoint(8, 8), 1L)
+        assertEquals(1, recognizerResets)
+
+        engine.process(frame(now))
+        now += 1_000L
+        engine.process(frame(now)) // initializes T2 / I / 10 after two stable readings
+        reading = requireNotNull(FloorHudTextParser.parse("T2", "II", "/10", 0.95f))
+        now += 1_000L
+        engine.process(frame(now)) // first candidate for the next floor
+        now += 1_000L
+        val transition = engine.process(frame(now))
+
+        assertIs<BotCommand.Wait>(transition.command)
+        assertTrue((transition.command as BotCommand.Wait).reason.contains("свежую мини-карту"))
+        assertEquals(2, recognizerResets)
+        assertTrue(tracker.visitedCells.isEmpty())
+        assertTrue(input.points.isEmpty())
+    }
+
+    @Test
     fun reachingOneFrontierAllowsASecondDifferentFrontierTap() = runBlocking {
         var now = 1_000L
         var current = observation(start = GridPoint(1, 1), goal = GridPoint(2, 1), point = NormalizedPoint(0.20f, 0.70f))
