@@ -8,29 +8,27 @@ import kotlin.test.assertIs
 class GameAutomationPolicyTest {
     private val policy = GameAutomationPolicy()
 
-    @Test
-    fun unknownStateAlwaysPauses() {
+    @Test fun unknownStateAlwaysPauses() {
         assertIs<BotCommand.Pause>(policy.decide(observation(GameState.UNKNOWN, 1f)))
     }
 
-    @Test
-    fun homeWithoutDetectedEnterButtonDoesNotTap() {
+    @Test fun homeWithoutDetectedEnterButtonDoesNotTap() {
         assertIs<BotCommand.Pause>(policy.decide(observation(GameState.HOME, 0.99f)))
     }
 
-    @Test
-    fun homeWithHighConfidenceTargetProducesOneBoundedCommand() {
+    @Test fun homeWithHighConfidenceTargetEntersDungeon() {
         val result = policy.decide(
             observation(
                 GameState.HOME, 0.99f,
                 DetectedTarget(GameTarget.ENTER_DUNGEON, NormalizedPoint(0.847f, 0.319f), 0.99f),
             ),
         )
-        assertEquals(GameState.DUNGEON_ENTRY, (result as BotCommand.Tap).expectedState)
+        val tap = assertIs<BotCommand.Tap>(result)
+        assertEquals(GameTarget.ENTER_DUNGEON, tap.target)
+        assertEquals(GameState.FLOOR_MAP, tap.expectedState)
     }
 
-    @Test
-    fun lowConfidenceTargetNeverProducesTap() {
+    @Test fun lowConfidenceTargetNeverProducesTap() {
         val result = policy.decide(
             observation(
                 GameState.HOME, 0.99f,
@@ -40,8 +38,7 @@ class GameAutomationPolicyTest {
         assertIs<BotCommand.Pause>(result)
     }
 
-    @Test
-    fun confirmedMinimapFrontierProducesSingleTapToGoalCell() {
+    @Test fun confirmedMinimapFrontierProducesSingleTapToGoalCell() {
         val start = GridPoint(4, 5)
         val goal = GridPoint(7, 5)
         val proposal = NavigationProposal(
@@ -55,16 +52,16 @@ class GameAutomationPolicyTest {
             mapRevision = 42L,
             targetPoint = NormalizedPoint(0.12f, 0.78f),
         )
-        val result = policy.decide(observation(GameState.FLOOR_MAP, 0.91f).copy(navigationProposal = proposal))
-        val tap = assertIs<BotCommand.Tap>(result)
+        val tap = assertIs<BotCommand.Tap>(
+            policy.decide(observation(GameState.FLOOR_MAP, 0.91f).copy(navigationProposal = proposal)),
+        )
         assertEquals(GameTarget.MAP_FRONTIER, tap.target)
         assertEquals(proposal.targetPoint, tap.point)
         assertEquals(goal, tap.expectedPlayerCell)
         assertEquals(start, tap.sourcePlayerCell)
     }
 
-    @Test
-    fun navigationWithoutStablePlayerOrTargetPointDoesNotTap() {
+    @Test fun navigationWithoutStablePlayerOrTargetPointDoesNotTap() {
         val proposal = NavigationProposal(
             start = GridPoint(4, 5),
             nextStep = GridPoint(5, 5),
