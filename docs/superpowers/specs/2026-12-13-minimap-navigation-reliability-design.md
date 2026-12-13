@@ -200,3 +200,30 @@ Device:
 - Stop/pause remains immediately authoritative.
 
 No milestone is marked device-verified until these observations are recorded on the target phone.
+
+
+## 12. Floor coverage objectives: fast exit versus full clear
+
+The navigation planner must support an explicit floor objective; reaching the down-stairs is not always the completion condition.
+
+### FAST_EXIT
+- Optimize for reaching the known stairs/exit with low travel cost.
+- Explore only what is required to establish a safe reachable route to the exit.
+- Do not claim that the floor is fully cleared.
+
+### FULL_CLEAR
+- The goal is to clear the floor before descending: visit every discovered/reachable room and corridor branch, investigate all reachable exploration frontiers, and process recognized optional loot objectives (such as chests) according to the game-action policy.
+- The planner must allow and deliberately plan return trips through already visited rooms/corridors. Visited cells are valid transit nodes and must never be treated as blocked or globally excluded from routes.
+- Separate three concepts: (1) visited/transit cells, (2) unresolved exploration targets/frontiers, and (3) optional room objectives such as unopened chests. Completing one does not automatically complete the others.
+- Maintain a floor coverage ledger with discovered regions/frontiers and objective states (unvisited, pending, completed, blocked/uncertain). A room is not considered cleared merely because its corridor/cell was crossed; its recognized local objectives must be resolved or explicitly marked blocked/uncertain.
+- The stairs may be recorded as a destination, but FULL_CLEAR must not descend while any reachable frontier or required floor objective remains unresolved.
+- If a frontier/objective is inaccessible, key-locked, repeatedly fails, or cannot be classified confidently, record the reason and do not loop forever. Report the floor as partially cleared/uncertain rather than falsely reporting 100%.
+- Only declare 100% when all discovered reachable frontiers have been exhausted and all recognized required floor objectives are completed; if the vision system cannot prove that no unseen branch remains, label completion as “explored as far as currently detectable”, not absolute 100%.
+
+### Routing implications
+- Use the known walkable graph to route between objectives, even when the route crosses many previously visited cells.
+- Choose the next unresolved objective/frontier using reachability first, then travel cost and exploration value. After finishing a branch, route back through known corridors to the next unresolved branch or stairs.
+- A map revision may add new objectives and reopen coverage work, but it must not erase the floor ledger.
+- FULL_CLEAR is a floor-level policy; FAST_EXIT and FULL_CLEAR share the same safe hybrid movement primitives and progress verification.
+
+This is a required planning capability, not a claim that room/objective recognition or chest handling is already implemented.
