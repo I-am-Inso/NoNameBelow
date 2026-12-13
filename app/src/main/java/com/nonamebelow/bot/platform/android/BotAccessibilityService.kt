@@ -1,0 +1,126 @@
+package com.nonamebelow.bot.platform.android
+
+import android.accessibilityservice.AccessibilityService
+import android.accessibilityservice.GestureDescription
+import android.graphics.Path
+import android.graphics.Point
+import android.view.ViewConfiguration
+import android.view.WindowManager
+import android.view.accessibility.AccessibilityEvent
+import com.nonamebelow.bot.platform.DisplayCoordinateMapper
+import com.nonamebelow.bot.platform.InputController
+import com.nonamebelow.bot.platform.InputResult
+import com.nonamebelow.bot.platform.NormalizedPoint
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.resume
+
+/** User-enabled adapter for one explicitly requested tap. No macros or retries. */
+class BotAccessibilityService : AccessibilityService() {
+    override fun onServiceConnected() {
+        super.onServiceConnected()
+        activeService = this
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+
+    override fun onInterrupt() = Unit
+
+    override fun onUnbind(intent: android.content.Intent?): Boolean {
+        if (activeService === this) activeService = null
+        return super.onUnbind(intent)
+    }
+
+    override fun onDestroy() {
+        if (activeService === this) activeService = null
+        super.onDestroy()
+    }
+
+    private fun displaySize(): Point {
+        val size = Point()
+        @Suppress("DEPRECATION")
+        (getSystemService(WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealSize(size)
+        return size
+    }
+
+    internal suspend fun dispatchTapForController(point: NormalizedPoint): InputResult = withContext(Dispatchers.Main.immediate) {
+        val size = try {
+            displaySize()
+        } catch (error: Exception) {
+            return@withContext InputResult.Failed("Unable to read display dimensions: ${error.message}")
+        }
+        val pixel = try {
+            DisplayCoordinateMapper.toPixels(point, size.x, size.y)
+        } catch (error: IllegalArgumentException) {
+            return@withContext InputResult.Failed(error.message ?: "Invalid display dimensions")
+        }
+
+        val path = Path().apply { moveTo(pixel.x.toFloat(), pixel.y.toFloat()) }
+        val duration = ViewConfiguration.getTapTimeout().toLong().coerceAtLeast(1L)
+        val gesture = GestureDescription.Builder()
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, duration))
+            .build()
+
+        val result = withTimeoutOrNull(GESTURE_TIMEOUT_MS) {
+            suspendCancellableCoroutine { continuation ->
+                val accepted = dispatchGesture(
+                    gesture,
+                    object : GestureResultCallback() {
+                        override fun onCompleted(gestureDescription: GestureDescription?) {
+                            if (continuation.isActive) continuation.resume(InputResult.Dispatched)
+                        }
+
+                        override fun onCancelled(gestureDescription: GestureDescription?) {
+                            if (continuation.isActive) {
+                                continuation.resume(InputResult.Failed("Android cancelled the test gesture"))
+                            }
+                        }
+                    },
+                    null,
+                )
+                if (!accepted && continuation.isActive) {
+                    continuation.resume(InputResult.Failed("Android rejected the test gesture"))
+                }
+            }
+        }
+        result ?: InputResult.Failed("Timed out waiting for Android gesture result")
+    }
+
+    companion object {
+        private const val GESTURE_TIMEOUT_MS = 2_000L
+
+        @Volatile
+        private var activeService: BotAccessibilityService? = null
+
+        val isEnabled: Boolean
+            get() = activeService != null
+
+        internal fun current(): BotAccessibilityService? = activeService
+    }
+}
+
+class AccessibilityInputController : InputController {
+    private val emergencyStopped = AtomicBoolean(false)
+
+    override suspend fun tap(normalizedX: Float, normalizedY: Float): InputResult {
+        if (emergencyStopped.get()) return InputResult.Failed("Emergency stop is active")
+        val point = try {
+            NormalizedPoint(normalizedX, normalizedY)
+        } catch (error: IllegalArgumentException) {
+            return InputResult.Failed(error.message ?: "Invalid normalized coordinates")
+        }
+        val service = BotAccessibilityService.current() ?: return InputResult.NotEnabled
+        return service.dispatchTapForController(point)
+    }
+
+    override suspend fun stop() {
+        emergencyStopped.set(true)
+    }
+
+    fun resetEmergencyStop() {
+        emergencyStopped.set(false)
+    }
+}

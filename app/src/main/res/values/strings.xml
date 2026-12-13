@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">No Name Below Bot</string>
+    <string name="accessibility_service_description">Разрешает приложению выполнять только тестовое касание по явной команде пользователя.</string>
 </resources>

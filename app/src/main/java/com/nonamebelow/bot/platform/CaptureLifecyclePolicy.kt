@@ -17,13 +17,16 @@ enum class CaptureLifecycleState {
 
 /** Pure lifecycle guard shared by the Android adapter and JVM tests. */
 class CaptureLifecyclePolicy {
+    @Volatile
     var state: CaptureLifecycleState = CaptureLifecycleState.STOPPED
         private set
 
+    @Volatile
     var failureReason: String? = null
         private set
 
     /** Returns null when the caller may begin the platform start sequence. */
+    @Synchronized
     fun requestStart(permissionGranted: Boolean): CaptureStartResult? {
         if (state == CaptureLifecycleState.STARTING ||
             state == CaptureLifecycleState.CAPTURING ||
@@ -42,6 +45,7 @@ class CaptureLifecyclePolicy {
         return null
     }
 
+    @Synchronized
     fun onCaptureStarted() {
         check(state == CaptureLifecycleState.STARTING) {
             "Capture can only become active from STARTING"
@@ -49,22 +53,26 @@ class CaptureLifecyclePolicy {
         state = CaptureLifecycleState.CAPTURING
     }
 
+    @Synchronized
     fun requestStop() {
         if (state != CaptureLifecycleState.STOPPED) {
             state = CaptureLifecycleState.STOPPING
         }
     }
 
+    @Synchronized
     fun onCaptureStopped() {
         state = CaptureLifecycleState.STOPPED
         failureReason = null
     }
 
-    fun onPermissionRevoked() {
+    @Synchronized
+    fun onUnexpectedProjectionStop() {
         state = CaptureLifecycleState.FAILED
-        failureReason = "Screen-capture permission was revoked"
+        failureReason = "MediaProjection session was stopped by Android or the user"
     }
 
+    @Synchronized
     fun onFailure(reason: String) {
         state = CaptureLifecycleState.FAILED
         failureReason = reason.ifBlank { "Unknown capture failure" }

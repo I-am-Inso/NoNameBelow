@@ -12,6 +12,8 @@ class PlatformContractJUnitTest {
         assertThrows(IllegalArgumentException::class.java) {
             ScreenFrame(2, 1, 10L, ByteArray(7))
         }
+        assertThrows(IllegalArgumentException::class.java) { ScreenFrame(1, 0, 10L, ByteArray(0)) }
+        assertThrows(IllegalArgumentException::class.java) { ScreenFrame(50_000, 50_000, 10L, ByteArray(0)) }
     }
 
     @Test

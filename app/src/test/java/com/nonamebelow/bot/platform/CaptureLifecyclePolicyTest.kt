@@ -21,9 +21,9 @@ object CaptureLifecyclePolicyTest {
         check(policy.state == CaptureLifecycleState.STOPPED)
 
         policy.requestStart(permissionGranted = true)
-        policy.onPermissionRevoked()
+        policy.onUnexpectedProjectionStop()
         check(policy.state == CaptureLifecycleState.FAILED)
-        check(policy.failureReason == "Screen-capture permission was revoked")
+        check(policy.failureReason == "MediaProjection session was stopped by Android or the user")
 
         println("CaptureLifecyclePolicyTest: 12 checks passed")
     }

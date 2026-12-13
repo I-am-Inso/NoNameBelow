@@ -14,6 +14,12 @@ object PlatformContractTest {
             ScreenFrame(width = 2, height = 1, capturedAtMillis = 10L, pixels = ByteArray(7))
         }
         expectFailure<IllegalArgumentException> {
+            ScreenFrame(width = 1, height = 0, capturedAtMillis = 10L, pixels = ByteArray(0))
+        }
+        expectFailure<IllegalArgumentException> {
+            ScreenFrame(width = 50_000, height = 50_000, capturedAtMillis = 10L, pixels = ByteArray(0))
+        }
+        expectFailure<IllegalArgumentException> {
             ScreenFrame(width = 1, height = 1, capturedAtMillis = -1L, pixels = ByteArray(4))
         }
 
@@ -25,7 +31,7 @@ object PlatformContractTest {
         expectFailure<IllegalArgumentException> { NormalizedPoint(Float.NaN, 0.5f) }
         expectFailure<IllegalArgumentException> { NormalizedPoint(Float.POSITIVE_INFINITY, 0.5f) }
 
-        println("PlatformContractTest: 11 checks passed")
+        println("PlatformContractTest: 13 checks passed")
     }
 
     private inline fun <reified T : Throwable> expectFailure(block: () -> Unit) {

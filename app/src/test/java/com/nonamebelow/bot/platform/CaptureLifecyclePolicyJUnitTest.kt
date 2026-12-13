@@ -28,8 +28,8 @@ class CaptureLifecyclePolicyJUnitTest {
         policy.onCaptureStopped()
         assertEquals(CaptureLifecycleState.STOPPED, policy.state)
         policy.requestStart(true)
-        policy.onPermissionRevoked()
+        policy.onUnexpectedProjectionStop()
         assertEquals(CaptureLifecycleState.FAILED, policy.state)
-        assertEquals("Screen-capture permission was revoked", policy.failureReason)
+        assertEquals("MediaProjection session was stopped by Android or the user", policy.failureReason)
     }
 }

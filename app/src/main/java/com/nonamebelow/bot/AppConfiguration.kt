@@ -7,9 +7,10 @@ object AppConfiguration {
     const val targetSdk: Int = 35
 
     val featureFlags: Map<String, Boolean> = mapOf(
-        "screenCapture" to false,
-        "accessibilityInput" to false,
         "gameRecognition" to false,
+        "navigation" to false,
+        "combatObservation" to false,
+        "chestHandling" to false,
         "autonomousActions" to false,
         "inventoryAutomation" to false,
     )
