@@ -55,7 +55,6 @@ class DungeonScreenRecognizer(
         }
 
         val recognized = features.floorBadgeTextLikeRatio >= FLOOR_BADGE_TEXT_MIN &&
-            features.titleTextLikeRatio >= TITLE_MIN &&
             features.minimapGoldRatio >= MINIMAP_GOLD_MIN &&
             features.hudGoldRatio >= HUD_GOLD_MIN &&
             features.fieldVariationRatio >= FIELD_VARIATION_MIN
@@ -166,7 +165,6 @@ class DungeonScreenRecognizer(
     internal fun extractFeatures(frame: ScreenFrame): DungeonVisualFeatures {
         return DungeonVisualFeatures(
             floorBadgeTextLikeRatio = measure(frame, FLOOR_BADGE_ROI, ::isLightNeutral),
-            titleTextLikeRatio = measure(frame, TITLE_ROI, ::isLightNeutral),
             minimapGoldRatio = measure(frame, MINIMAP_ROI, ::isWarmGold),
             hudGoldRatio = measure(frame, HUD_ROI, ::isWarmGold),
             fieldVariationRatio = measure(frame, FIELD_ROI, ::isVisiblyLit),
@@ -217,7 +215,6 @@ class DungeonScreenRecognizer(
     private companion object {
         const val SAMPLE_STEP = 4
         const val FLOOR_BADGE_TEXT_MIN = 0.004f
-        const val TITLE_MIN = 0.020f
         const val MINIMAP_GOLD_MIN = 0.025f
         const val HUD_GOLD_MIN = 0.015f
         const val FIELD_VARIATION_MIN = 0.12f
@@ -243,7 +240,6 @@ class DungeonScreenRecognizer(
         // The floor badge is a separate anchor from the room title; this only confirms
         // that the HUD badge is visually present and does not pretend to OCR its text.
         val FLOOR_BADGE_ROI = Roi(0.015f, 0.015f, 0.19f, 0.13f)
-        val TITLE_ROI = Roi(0.20f, 0.015f, 0.80f, 0.11f)
         val MINIMAP_ROI = Roi(0.00f, 0.70f, 0.28f, 0.91f)
         val HUD_ROI = Roi(0.00f, 0.88f, 1.00f, 0.999f)
         val FIELD_ROI = Roi(0.15f, 0.15f, 0.85f, 0.75f)
@@ -255,7 +251,6 @@ class DungeonScreenRecognizer(
 
 internal data class DungeonVisualFeatures(
     val floorBadgeTextLikeRatio: Float,
-    val titleTextLikeRatio: Float,
     val minimapGoldRatio: Float,
     val hudGoldRatio: Float,
     val fieldVariationRatio: Float,
