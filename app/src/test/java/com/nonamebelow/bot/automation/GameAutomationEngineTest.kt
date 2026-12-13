@@ -40,7 +40,7 @@ class GameAutomationEngineTest {
     @Test
     fun movementTimeoutHaltsFurtherInput() = runBlocking {
         var now = 1_000L
-        val current = observation(start = GridPoint(1, 1), goal = GridPoint(2, 1), point = NormalizedPoint(0.20f, 0.70f))
+        var current = observation(start = GridPoint(1, 1), goal = GridPoint(2, 1), point = NormalizedPoint(0.20f, 0.70f))
         val input = RecordingInput()
         val engine = GameAutomationEngine(
             recognizer = GameScreenRecognizer { current },
@@ -53,7 +53,11 @@ class GameAutomationEngineTest {
         assertIs<BotCommand.Tap>(engine.process(frame(now)).command)
 
         now = 16_000L
-        assertIs<BotCommand.Pause>(engine.process(frame(now)).command)
+        current = current.copy(capturedAtMillis = now)
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+
+        now = 18_000L
+        current = current.copy(capturedAtMillis = now)
         assertIs<BotCommand.Pause>(engine.process(frame(now)).command)
         assertEquals(1, input.points.size)
     }
