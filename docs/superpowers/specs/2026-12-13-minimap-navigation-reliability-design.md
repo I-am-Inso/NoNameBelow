@@ -303,3 +303,11 @@ A local OCR adapter has now been added as a separate, injectable implementation:
 - The minimap player-marker detector now accepts both the existing bright-gold marker and a violet marker variant. This is a candidate detector only; synthetic tests do not establish which marker is used in every live game frame.
 
 Not yet implemented: reliable classification of rooms, enemies, chests, locked doors/keys, and stairs. These require representative frames and temporal transitions. Until those are implemented and verified, `FloorCoverageEvidence` must not claim room/objective completion or stair reachability.
+
+
+## 17. Floor-session lifecycle hardening
+
+- A confirmed `FloorHudIdentityTracker.TRANSITION_CONFIRMED` now clears engine navigation/coverage state and recognizer-local visited/frontier state. The same frame is not used for a new movement decision; the engine returns WAIT until a fresh minimap observation arrives.
+- A confirmed HOME boundary and an explicit new run reset all per-floor/per-run recognition memory.
+- Pause and resume are distinct from new-run start. Resume preserves current visited cells, failed directed edges, floor identity and objective ledger; pending action timeouts restart from resume time rather than counting the paused interval.
+- Regression tests cover both resume preservation and floor-transition reset ordering.
