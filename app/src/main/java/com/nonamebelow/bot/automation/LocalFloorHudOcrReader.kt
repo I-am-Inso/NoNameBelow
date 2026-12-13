@@ -32,8 +32,7 @@ object FloorHudOcrInterpreter {
         val descriptorLine = normalized.firstOrNull { line ->
             val center = (line.top + line.bottom) / 2f
             center <= height * DESCRIPTOR_MAX_CENTER_RATIO &&
-                line.text.any(Char::isLetter) &&
-                line.text.any(Char::isDigit).not().or(line.text.length >= 2)
+                line.text.any { it.isLetter() }
         } ?: return null
 
         val totalLine = normalized.lastOrNull { line ->
