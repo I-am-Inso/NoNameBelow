@@ -90,6 +90,63 @@ class GameAutomationEngineTest {
         assertEquals(1, input.points.size)
     }
 
+
+    @Test
+    fun failedGameFieldEdgeIsRememberedAndNextFrameReplansAroundIt() = runBlocking {
+        var now = 1_000L
+        val start = GridPoint(1, 1)
+        val blocked = GridPoint(2, 1)
+        val alternate = GridPoint(1, 2)
+        val input = RecordingInput()
+        var receivedFailedEdges = emptySet<NavigationEdge>()
+        val recognizer = object : GameScreenRecognizer, NavigationMemoryAwareRecognizer {
+            override fun updateNavigationMemory(visitedCells: Set<GridPoint>, failedEdges: Set<NavigationEdge>) {
+                receivedFailedEdges = failedEdges
+            }
+
+            override suspend fun recognize(frame: ScreenFrame): GameObservation {
+                val target = if (NavigationEdge(start, blocked) in receivedFailedEdges) alternate else blocked
+                val targetPoint = if (target == blocked) NormalizedPoint(0.20f, 0.70f) else NormalizedPoint(0.30f, 0.70f)
+                return observation(start, target, targetPoint).copy(
+                    navigationProposal = NavigationProposal(
+                        start = start,
+                        nextStep = target,
+                        goal = target,
+                        reachable = true,
+                        mapConfidence = 0.95f,
+                        playerConfidence = 0.95f,
+                        targetConfidence = 0.95f,
+                        mapRevision = 1L,
+                        targetPoint = targetPoint,
+                    ),
+                )
+            }
+        }
+        val engine = GameAutomationEngine(
+            recognizer = recognizer,
+            policy = GameAutomationPolicy(),
+            input = input,
+            events = AutomationEventSink {},
+            clockMillis = { now },
+        )
+        engine.start()
+
+        val first = engine.process(frame(now))
+        assertIs<BotCommand.Tap>(first.command)
+        assertEquals(NormalizedPoint(0.20f, 0.70f), input.points.single())
+
+        now = 17_000L
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        assertTrue(NavigationEdge(start, blocked) in receivedFailedEdges || input.points.size == 1)
+
+        now = 19_000L
+        val replanned = engine.process(frame(now))
+        assertIs<BotCommand.Tap>(replanned.command)
+        assertEquals(NormalizedPoint(0.30f, 0.70f), input.points.last())
+        assertEquals(2, input.points.size)
+        assertTrue(NavigationEdge(start, blocked) in receivedFailedEdges)
+    }
+
     private fun minimapObservation(start: GridPoint, goal: GridPoint, timestamp: Long) = GameObservation(
         state = GameState.FLOOR_MAP,
         stateConfidence = 0.95f,
