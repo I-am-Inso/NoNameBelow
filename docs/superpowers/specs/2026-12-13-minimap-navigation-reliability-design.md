@@ -289,3 +289,17 @@ The upper-left badge is a source of floor identity, but its displayed dungeon de
 - Floor identity is the complete tuple (normalized descriptor, current layer, total layers). A change to any part is only a candidate until the configured consecutive high-confidence readings confirm it.
 - A changed descriptor or total count can represent a different dungeon/run context even when the layer number is unchanged; do not compare only the layer field.
 - The parser is a pure text-validation layer. It does not itself recognize pixels or perform OCR. The on-device HUD text/pixel adapter remains a separate implementation task; until connected, automatic floor identification is not available.
+
+
+## 16. Local HUD OCR adapter and minimap marker variants
+
+A local OCR adapter has now been added as a separate, injectable implementation:
+
+- `LocalFloorHudOcrReader` uses the bundled ML Kit Latin text recognizer on-device. It copies only the small upper-left badge ROI into a temporary bitmap, enlarges it, recognizes text locally, and releases the bitmap. No frame, crop, or OCR result is transmitted.
+- `FloorHudOcrInterpreter` uses vertical layout to distinguish the top descriptor, central layer token, and bottom total token. It then calls the existing strict parser; malformed, incomplete, or impossible readings return null.
+- `DungeonScreenRecognizer` accepts an optional `FloorHudFrameReader` and places its reading into `GameObservation.floorHudReading`. The two-consecutive-reading debounce remains the only route to a confirmed floor identity transition.
+- OCR is deliberately optional in the recognizer constructor so JVM unit tests and non-Android recognition tests do not initialize Android/ML Kit. The app's active overlay/runtime has not yet been wired to instantiate this reader; the app feature flags for game recognition and autonomous actions remain disabled.
+- The bundled ML Kit recognizer is Latin-script. The sample badge descriptor `T2` and Roman/Arabic layer tokens are within scope. Cyrillic-only descriptor text may not be recognized; in that case no floor identity is emitted. Do not relax validation or infer a floor change from the minimap.
+- The minimap player-marker detector now accepts both the existing bright-gold marker and a violet marker variant. This is a candidate detector only; synthetic tests do not establish which marker is used in every live game frame.
+
+Not yet implemented: reliable classification of rooms, enemies, chests, locked doors/keys, and stairs. These require representative frames and temporal transitions. Until those are implemented and verified, `FloorCoverageEvidence` must not claim room/objective completion or stair reachability.
