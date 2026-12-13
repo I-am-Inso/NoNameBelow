@@ -88,12 +88,11 @@ class FloorHudIdentityTracker(
 }
 
 
-/** Validates OCR text before it is allowed to influence floor-session state. */
+/** Parses variable HUD text; no dungeon name, prefix, or numeral style is hard-coded. */
 object FloorHudTextParser {
-    private val romanLayers = mapOf(
-        "I" to 1, "II" to 2, "III" to 3, "IV" to 4, "V" to 5,
-        "VI" to 6, "VII" to 7, "VIII" to 8, "IX" to 9, "X" to 10,
-    )
+    private val descriptorPattern = Regex("[\\p{L}\\p{N}][\\p{L}\\p{N} _.-]{0,31}")
+    private val totalPattern = Regex("/?\\s*(\\d{1,3})")
+    private val arabicPattern = Regex("\\d{1,3}")
 
     fun parse(
         descriptorText: String?,
@@ -102,14 +101,60 @@ object FloorHudTextParser {
         confidence: Float,
     ): FloorHudReading? {
         if (!confidence.isFinite() || confidence !in 0f..1f) return null
-        val descriptor = descriptorText?.trim()?.uppercase() ?: return null
-        if (!Regex("T[0-9]+").matches(descriptor)) return null
-        val layer = romanLayers[layerText?.trim()?.uppercase()] ?: return null
-        val total = totalText?.trim()?.removePrefix("/")?.toIntOrNull() ?: return null
-        if (total !in 1..10 || layer !in 1..total) return null
+
+        val descriptor = descriptorText
+            ?.trim()
+            ?.replace(Regex("\\s+"), " ")
+            ?.uppercase()
+            ?.takeIf { it.isNotEmpty() && descriptorPattern.matches(it) }
+            ?: return null
+
+        val layer = parseNumber(layerText) ?: return null
+        val totalMatch = totalPattern.matchEntire(totalText?.trim() ?: "") ?: return null
+        val total = totalMatch.groupValues[1].toIntOrNull() ?: return null
+        if (total !in 1..100 || layer !in 1..total) return null
+
         return FloorHudReading(
             identity = DungeonFloorIdentity(descriptor, layer, total),
             confidence = confidence,
         )
+    }
+
+    private fun parseNumber(raw: String?): Int? {
+        val value = raw?.trim()?.uppercase() ?: return null
+        if (arabicPattern.matches(value)) {
+            return value.toIntOrNull()?.takeIf { it in 1..100 }
+        }
+        return parseRoman(value)
+    }
+
+    /** Strict canonical Roman numerals from I through C; rejects OCR garbage such as IIV. */
+    private fun parseRoman(value: String): Int? {
+        if (value.isEmpty() || value.length > 7 || !value.all { it in "IVXLCDM" }) return null
+        val values = mapOf('I' to 1, 'V' to 5, 'X' to 10, 'L' to 50, 'C' to 100, 'D' to 500, 'M' to 1000)
+        var result = 0
+        for (index in value.indices) {
+            val current = values.getValue(value[index])
+            val next = value.getOrNull(index + 1)?.let(values::getValue) ?: 0
+            result += if (current < next) -current else current
+        }
+        if (result !in 1..100 || toRoman(result) != value) return null
+        return result
+    }
+
+    private fun toRoman(number: Int): String {
+        var remaining = number
+        val symbols = listOf(
+            100 to "C", 90 to "XC", 50 to "L", 40 to "XL",
+            10 to "X", 9 to "IX", 5 to "V", 4 to "IV", 1 to "I",
+        )
+        return buildString {
+            for ((value, symbol) in symbols) {
+                while (remaining >= value) {
+                    append(symbol)
+                    remaining -= value
+                }
+            }
+        }
     }
 }
