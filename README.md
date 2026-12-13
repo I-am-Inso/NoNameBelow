@@ -67,3 +67,9 @@ The workflow intentionally uses a standard Ubuntu runner and does not require re
 To download the APK after a successful run: open the repository's **Actions** tab, select the **Android CI** run, and download the `NoNameBelowBot-debug-apk` artifact.
 
 Current CI scope: compile, unit tests, and APK packaging. Emulator/instrumentation tests and real-device/game validation are separate later stages; this workflow does not claim to test the game itself.
+
+
+## Project roadmap and AI-agent instructions
+
+- **[Project roadmap & development log](docs/PROJECT_ROADMAP.md)** — canonical project goal, milestones, implementation status, next step, known limitations, and documentation index. Read this before continuing development.
+- **[AGENTS.md](AGENTS.md)** — mandatory instructions for AI agents: read the roadmap first, inspect existing code/PRs/CI, avoid duplicate work, and update the roadmap after material changes.
