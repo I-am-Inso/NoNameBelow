@@ -137,6 +137,38 @@ class FloorCoverageTrackerTest {
         assertEquals(null, tracker.objectives.first { it.id == "door-b" }.detail)
     }
 
+
+    @Test
+    fun weakLaterFrameCannotRegressConfirmedFrontierExhaustion() {
+        val tracker = FloorCoverageTracker()
+        tracker.applyEvidence(
+            FloorCoverageEvidence(
+                objectives = listOf(
+                    FloorObjective("room-a", FloorObjectiveKind.ROOM, GridPoint(1, 1), FloorObjectiveStatus.COMPLETED),
+                ),
+                frontierScanComplete = true,
+                stairsConfirmedReachable = true,
+            ),
+        )
+        assertTrue(tracker.isFrontierScanComplete)
+
+        // A transient frame can lose the positive scan cue without discovering
+        // any new frontier. It must not reopen the already exhausted floor.
+        tracker.applyEvidence(
+            FloorCoverageEvidence(
+                objectives = listOf(
+                    FloorObjective("room-a", FloorObjectiveKind.ROOM, GridPoint(1, 1), FloorObjectiveStatus.DISCOVERED),
+                ),
+                frontierScanComplete = false,
+                stairsConfirmedReachable = false,
+            ),
+        )
+
+        assertTrue(tracker.isFrontierScanComplete)
+        assertTrue(tracker.canDescend(stairsConfirmedReachable = true))
+        assertEquals(FloorObjectiveStatus.COMPLETED, tracker.objectives.single().status)
+    }
+
     @Test
     fun emptyLedgerCannotDescendEvenWhenFrontierScanSaysComplete() {
         val tracker = FloorCoverageTracker()
