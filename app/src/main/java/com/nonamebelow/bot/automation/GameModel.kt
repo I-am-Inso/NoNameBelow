@@ -56,6 +56,7 @@ data class GameObservation(
     val frameWidth: Int,
     val frameHeight: Int,
     val navigationProposal: NavigationProposal? = null,
+    val floorHudReading: FloorHudReading? = null,
 ) {
     init {
         require(stateConfidence.isFinite() && stateConfidence in 0f..1f)
