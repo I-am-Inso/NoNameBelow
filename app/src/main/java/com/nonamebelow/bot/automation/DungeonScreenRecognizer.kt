@@ -8,6 +8,7 @@ import com.nonamebelow.bot.platform.ScreenFrame
  */
 class DungeonScreenRecognizer(
     private val minimapAnalyzer: MinimapFrameAnalyzer = MinimapFrameAnalyzer(),
+    private val floorHudReader: FloorHudFrameReader? = null,
 ) : GameScreenRecognizer, NavigationMemoryAwareRecognizer {
     private var externalVisitedCells: Set<GridPoint> = emptySet()
     private var externalFailedEdges: Set<NavigationEdge> = emptySet()
@@ -118,6 +119,8 @@ class DungeonScreenRecognizer(
         ) minimap.routeProposal?.goal else null
         val floorEvidence = frontierObjectiveTracker.observe(stableCell, selectedFrontier)
 
+        val floorHudReading = floorHudReader?.read(frame)
+
         return GameObservation(
             state = GameState.FLOOR_MAP,
             stateConfidence = RECOGNIZED_CONFIDENCE,
@@ -126,6 +129,7 @@ class DungeonScreenRecognizer(
             frameWidth = frame.width,
             frameHeight = frame.height,
             navigationProposal = proposal,
+            floorHudReading = floorHudReading,
             floorCoverageEvidence = floorEvidence,
         )
     }
