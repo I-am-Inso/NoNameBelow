@@ -14,6 +14,27 @@ class DungeonScreenRecognizer(
 
     override suspend fun recognize(frame: ScreenFrame): GameObservation {
         val features = extractFeatures(frame)
+        val homeRecognized = features.homeEnterTextGoldRatio >= HOME_ENTER_TEXT_MIN &&
+            features.homeEnterIconGoldRatio >= HOME_ENTER_ICON_MIN
+        if (homeRecognized) {
+            previousPlayerCell = null
+            stablePlayerFrames = 0
+            return GameObservation(
+                state = GameState.HOME,
+                stateConfidence = HOME_CONFIDENCE,
+                targets = listOf(
+                    DetectedTarget(
+                        kind = GameTarget.ENTER_DUNGEON,
+                        point = com.nonamebelow.bot.platform.NormalizedPoint(HOME_ENTER_X, HOME_ENTER_Y),
+                        confidence = HOME_TARGET_CONFIDENCE,
+                    ),
+                ),
+                capturedAtMillis = frame.capturedAtMillis,
+                frameWidth = frame.width,
+                frameHeight = frame.height,
+            )
+        }
+
         val recognized = features.titleTextLikeRatio >= TITLE_MIN &&
             features.minimapGoldRatio >= MINIMAP_GOLD_MIN &&
             features.hudGoldRatio >= HUD_GOLD_MIN &&
@@ -88,6 +109,8 @@ class DungeonScreenRecognizer(
             minimapGoldRatio = measure(frame, MINIMAP_ROI, ::isWarmGold),
             hudGoldRatio = measure(frame, HUD_ROI, ::isWarmGold),
             fieldVariationRatio = measure(frame, FIELD_ROI, ::isVisiblyLit),
+            homeEnterTextGoldRatio = measure(frame, HOME_ENTER_TEXT_ROI, ::isWarmGold),
+            homeEnterIconGoldRatio = measure(frame, HOME_ENTER_ICON_ROI, ::isWarmGold),
         )
     }
 
@@ -137,6 +160,12 @@ class DungeonScreenRecognizer(
         const val HUD_GOLD_MIN = 0.015f
         const val FIELD_VARIATION_MIN = 0.12f
         const val RECOGNIZED_CONFIDENCE = 0.91f
+        const val HOME_CONFIDENCE = 0.96f
+        const val HOME_TARGET_CONFIDENCE = 0.96f
+        const val HOME_ENTER_TEXT_MIN = 0.020f
+        const val HOME_ENTER_ICON_MIN = 0.015f
+        const val HOME_ENTER_X = 0.847f
+        const val HOME_ENTER_Y = 0.319f
         const val UNKNOWN_CONFIDENCE = 0.0f
         const val REQUIRED_STABLE_PLAYER_FRAMES = 2
         const val MINIMUM_WALKABLE_CELLS = 12
@@ -149,6 +178,9 @@ class DungeonScreenRecognizer(
         val MINIMAP_ROI = Roi(0.00f, 0.70f, 0.28f, 0.91f)
         val HUD_ROI = Roi(0.00f, 0.88f, 1.00f, 0.999f)
         val FIELD_ROI = Roi(0.15f, 0.15f, 0.85f, 0.75f)
+        // The text and circular door icon were measured on the supplied 691x1536 home screen.
+        val HOME_ENTER_TEXT_ROI = Roi(0.22f, 0.24f, 0.75f, 0.30f)
+        val HOME_ENTER_ICON_ROI = Roi(0.76f, 0.27f, 0.95f, 0.37f)
     }
 }
 
@@ -157,4 +189,6 @@ internal data class DungeonVisualFeatures(
     val minimapGoldRatio: Float,
     val hudGoldRatio: Float,
     val fieldVariationRatio: Float,
+    val homeEnterTextGoldRatio: Float,
+    val homeEnterIconGoldRatio: Float,
 )
