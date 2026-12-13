@@ -7,6 +7,7 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import com.nonamebelow.bot.platform.ScreenFrame
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 
@@ -120,6 +121,8 @@ class LocalFloorHudOcrReader(
                 }
             }
             FloorHudOcrInterpreter.interpret(lines).also { cachedReading = it }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
             if (!bitmap.isRecycled) bitmap.recycle()
             cachedReading = null
