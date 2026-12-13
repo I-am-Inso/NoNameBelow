@@ -95,6 +95,8 @@ class DungeonScreenRecognizer(
                     targetConfidence = TARGET_CONFIDENCE,
                     mapRevision = minimap.grid.mapRevision,
                     targetPoint = gameFieldDirectionPoint(route.nextStep?.let { it.x - cell!!.x } ?: 0, route.nextStep?.let { it.y - cell!!.y } ?: 0),
+                    routeLength = (route.path.size - 1).coerceAtLeast(0),
+                    minimapTargetPoint = minimapDestinationPoint(route.goal),
                 )
             }
         } else null
@@ -118,6 +120,13 @@ class DungeonScreenRecognizer(
         frameWidth = frame.width,
         frameHeight = frame.height,
     )
+
+    /** Convert a confirmed open grid cell into a normalized tap inside the minimap. */
+    private fun minimapDestinationPoint(point: GridPoint) =
+        com.nonamebelow.bot.platform.NormalizedPoint(
+            x = MINIMAP_LEFT + ((point.x + 0.5f) / GRID_WIDTH) * (MINIMAP_RIGHT - MINIMAP_LEFT),
+            y = MINIMAP_TOP + ((point.y + 0.5f) / GRID_HEIGHT) * (MINIMAP_BOTTOM - MINIMAP_TOP),
+        )
 
     /** Convert a minimap path step into a safe directional point on the game field. */
     private fun gameFieldDirectionPoint(dx: Int, dy: Int) =
@@ -196,6 +205,10 @@ class DungeonScreenRecognizer(
         const val TARGET_CONFIDENCE = 0.90f
         const val MINIMAP_LEFT = 0.049f
         const val MINIMAP_TOP = 0.734f
+        const val MINIMAP_RIGHT = 0.246f
+        const val MINIMAP_BOTTOM = 0.830f
+        const val GRID_WIDTH = 60
+        const val GRID_HEIGHT = 65
         const val FIELD_DIRECTION_OFFSET = 0.18f
         val TITLE_ROI = Roi(0.20f, 0.015f, 0.80f, 0.11f)
         val MINIMAP_ROI = Roi(0.00f, 0.70f, 0.28f, 0.91f)
