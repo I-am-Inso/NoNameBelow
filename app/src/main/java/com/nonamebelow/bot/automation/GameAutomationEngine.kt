@@ -10,6 +10,8 @@ fun interface GameScreenRecognizer {
 
 interface NavigationMemoryAwareRecognizer {
     fun updateNavigationMemory(visitedCells: Set<GridPoint>, failedEdges: Set<NavigationEdge>)
+    /** Clear recognizer-local cell/frontier state only after a confirmed new floor or run. */
+    fun resetNavigationMemoryForNewFloor() = Unit
 }
 
 fun interface AutomationEventSink {
@@ -61,10 +63,32 @@ class GameAutomationEngine(
         pendingVerifyIntermediateProgress = false
         pendingActionStartedAtMillis = null
         pendingSinceMillis = null
-        navigationTracker.resetForNewFloor()
-        floorIdentityTracker.reset()
-        floorCoverageTracker.resetForNewFloor()
+        resetFloorSession(resetHudIdentity = true)
         events.record(AutomationEvent("BOT_STARTED", "Автономный цикл запущен", clockMillis()))
+    }
+
+    /** Resume after a user pause without discarding the current floor's exploration memory. */
+    fun resume() {
+        stopped = false
+        halted = false
+        val now = clockMillis()
+        if (pendingPlayerCell != null || pendingExpectedState != null) {
+            // Time spent paused must not count against the movement/postcondition timeout.
+            pendingSinceMillis = now
+            pendingActionStartedAtMillis = now
+        }
+        events.record(AutomationEvent("BOT_RESUMED", "Продолжение текущего этажа", now))
+    }
+
+    private fun resetFloorSession(resetHudIdentity: Boolean) {
+        navigationTracker.resetForNewFloor()
+        floorCoverageTracker.resetForNewFloor()
+        (recognizer as? NavigationMemoryAwareRecognizer)?.resetNavigationMemoryForNewFloor()
+        if (resetHudIdentity) floorIdentityTracker.reset()
+        lastTarget = null
+        lastTargetPoint = null
+        lastTargetActionAtMillis = null
+        lastSourcePlayerCell = null
     }
 
     suspend fun stop(reason: String = "Остановлен пользователем") {
@@ -100,9 +124,7 @@ class GameAutomationEngine(
         val observation = recognizer.recognize(frame)
         observation.floorCoverageEvidence?.let(floorCoverageTracker::applyEvidence)
         if (observation.state == GameState.HOME) {
-            navigationTracker.resetForNewFloor()
-            floorIdentityTracker.reset()
-            floorCoverageTracker.resetForNewFloor()
+            resetFloorSession(resetHudIdentity = true)
         } else {
             when (floorIdentityTracker.observe(observation.floorHudReading)) {
                 FloorIdentityUpdate.INITIALIZED -> events.record(AutomationEvent("FLOOR_IDENTITY_INITIALIZED", floorIdentityTracker.currentIdentity.toString(), now))
@@ -117,9 +139,12 @@ class GameAutomationEngine(
                         pendingExpectedState = null
                         events.record(AutomationEvent("FLOOR_CHANGE_INTERRUPTED_ACTION", "Остановлено ожидающее действие перед началом нового этажа", now))
                     }
-                    navigationTracker.resetForNewFloor()
-                    floorCoverageTracker.resetForNewFloor()
+                    resetFloorSession(resetHudIdentity = false)
                     events.record(AutomationEvent("FLOOR_CHANGED", floorIdentityTracker.currentIdentity.toString(), now))
+                    return AutomationResult(
+                        observation,
+                        BotCommand.Wait("Новый этаж подтверждён; ожидаю свежую мини-карту"),
+                    )
                 }
                 FloorIdentityUpdate.UNKNOWN, FloorIdentityUpdate.UNCHANGED -> Unit
             }
