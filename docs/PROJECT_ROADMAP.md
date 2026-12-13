@@ -403,3 +403,12 @@ Build 127 — тестовая версия гибридной навигаци�
 - Current branch head at this entry: `2f868cf8512b92d6cb3ed6382ea0bc6c168269a6`. CI result must be checked for this exact head before publishing an APK.
 
 - Follow-up wiring fix: FloatingBotOverlayService now constructs LocalFloorHudOcrReader, injects it into DungeonScreenRecognizer and closes it with the service. The current build's HUD reading is therefore connected to the active observe-decide-act engine, while navigation/objective evidence remains conservative.
+
+
+## 2026-12-13 — Floor-session reset and pause/resume correctness
+
+- Fixed a floor-memory lifecycle bug: a confirmed HUD floor change now clears both engine-level and recognizer-local visited/frontier state. The transition frame is deliberately returned as WAIT; the bot does not act on a minimap proposal produced before the floor reset.
+- Starting a new run resets the full floor session. Resuming after a pause now uses a separate resume path and preserves visited cells, failed directed edges, floor identity and coverage ledger.
+- Pending movement/postcondition timeouts are rebased on resume so time spent paused cannot cause an immediate false timeout.
+- Added regression tests for preserved navigation memory on resume and a confirmed HUD layer transition clearing memory and waiting for a fresh map.
+- CI for the exact branch head is pending; no APK is claimed until unit tests and assembleDebug finish.
