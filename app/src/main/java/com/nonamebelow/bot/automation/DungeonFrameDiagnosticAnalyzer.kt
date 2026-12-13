@@ -16,6 +16,7 @@ data class DungeonFrameDiagnostic(
     val gameState: GameState,
     val gameStateConfidence: Float,
     val playerCandidate: PlayerCandidate?,
+    val minimapAnalysis: MinimapFrameAnalysis?,
     val playerConfirmed: Boolean,
     val minimapCalibrationRequired: Boolean,
     val movementAllowed: Boolean,
@@ -25,6 +26,7 @@ data class DungeonFrameDiagnostic(
 class DungeonFrameDiagnosticAnalyzer(
     private val screenRecognizer: GameScreenRecognizer = DungeonScreenRecognizer(),
     private val playerLocator: PlayerLocator = PlayerLocator(),
+    private val minimapAnalyzer: MinimapFrameAnalyzer = MinimapFrameAnalyzer(),
     private val minimumPlayerConfidence: Float = 0.70f,
 ) {
     init {
@@ -35,6 +37,7 @@ class DungeonFrameDiagnosticAnalyzer(
         val observation = screenRecognizer.recognize(frame)
         val isDungeon = observation.state == GameState.FLOOR_MAP
         val candidate = if (isDungeon) playerLocator.locate(frame) else null
+        val minimap = if (isDungeon) minimapAnalyzer.analyze(frame) else null
         val candidateAccepted = candidate != null &&
             candidate.confidence >= minimumPlayerConfidence
 
@@ -47,8 +50,15 @@ class DungeonFrameDiagnosticAnalyzer(
             if (candidateAccepted) {
                 add("Найден кандидат персонажа; требуется подтверждение на следующих кадрах")
             }
-            add("Мини-карта требует калибровки цветов по реальным пикселям игры")
-            add("Автоматическое движение отключено: диагностический режим")
+            if (minimap?.playerCell != null) {
+                add("Мини-карта: игрок в ячейке ${minimap.playerCell}, уверенность ${minimap.playerConfidence}")
+            } else if (isDungeon) {
+                add("Мини-карта: маркер игрока не подтверждён")
+            }
+            if (minimap?.routeProposal != null) {
+                add("Маршрут: следующий шаг ${minimap.routeProposal.nextStep}, цель ${minimap.routeProposal.goal}")
+            }
+            add("Движение отключено до проверки одного шага в реальной игре")
         }
 
         return DungeonFrameDiagnostic(
@@ -58,6 +68,7 @@ class DungeonFrameDiagnosticAnalyzer(
             gameState = observation.state,
             gameStateConfidence = observation.stateConfidence,
             playerCandidate = candidate,
+            minimapAnalysis = minimap,
             // A single frame can never confirm identity or stable position.
             playerConfirmed = false,
             minimapCalibrationRequired = true,
