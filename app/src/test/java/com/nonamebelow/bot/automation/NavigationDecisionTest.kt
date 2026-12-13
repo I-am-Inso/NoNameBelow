@@ -16,12 +16,12 @@ class NavigationDecisionTest {
     }
 
     @Test fun validRouteProducesTapToConfirmedFrontierCell() {
-        val point = NormalizedPoint(0.10f, 0.80f)
+        val point = NormalizedPoint(0.68f, 0.43f)
         val proposal = proposal(point = point)
         val tap = GameAutomationPolicy().decide(observation(proposal)) as BotCommand.Tap
         assertEquals(GameTarget.MAP_FRONTIER, tap.target)
         assertEquals(point, tap.point)
-        assertEquals(proposal.goal, tap.expectedPlayerCell)
+        assertEquals(proposal.nextStep, tap.expectedPlayerCell)
         assertEquals(proposal.start, tap.sourcePlayerCell)
     }
 
@@ -39,7 +39,7 @@ class NavigationDecisionTest {
         mapConfidence: Float = 0.95f,
         reachable: Boolean = true,
         nextStep: GridPoint? = GridPoint(3, 2),
-        point: NormalizedPoint? = NormalizedPoint(0.10f, 0.80f),
+        point: NormalizedPoint? = NormalizedPoint(0.68f, 0.43f),
     ) = NavigationProposal(
         start = GridPoint(2, 2),
         nextStep = nextStep,
