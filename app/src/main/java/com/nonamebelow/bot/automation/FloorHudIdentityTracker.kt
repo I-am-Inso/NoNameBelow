@@ -86,3 +86,30 @@ class FloorHudIdentityTracker(
         candidateFrames = 0
     }
 }
+
+
+/** Validates OCR text before it is allowed to influence floor-session state. */
+object FloorHudTextParser {
+    private val romanLayers = mapOf(
+        "I" to 1, "II" to 2, "III" to 3, "IV" to 4, "V" to 5,
+        "VI" to 6, "VII" to 7, "VIII" to 8, "IX" to 9, "X" to 10,
+    )
+
+    fun parse(
+        descriptorText: String?,
+        layerText: String?,
+        totalText: String?,
+        confidence: Float,
+    ): FloorHudReading? {
+        if (!confidence.isFinite() || confidence !in 0f..1f) return null
+        val descriptor = descriptorText?.trim()?.uppercase() ?: return null
+        if (!Regex("T[0-9]+").matches(descriptor)) return null
+        val layer = romanLayers[layerText?.trim()?.uppercase()] ?: return null
+        val total = totalText?.trim()?.removePrefix("/")?.toIntOrNull() ?: return null
+        if (total !in 1..10 || layer !in 1..total) return null
+        return FloorHudReading(
+            identity = DungeonFloorIdentity(descriptor, layer, total),
+            confidence = confidence,
+        )
+    }
+}
