@@ -177,4 +177,21 @@ class GameAutomationPolicyTest {
 
     private fun observation(state: GameState, confidence: Float, vararg targets: DetectedTarget) =
         GameObservation(state, confidence, targets.toList(), 100L, 1220, 2712)
+
+    @Test
+    fun dungeonEntryMenuTapsOnlyTheDetectedDescendButton() {
+        val point = NormalizedPoint(0.5f, 0.915f)
+        val result = policy.decide(
+            observation(
+                GameState.DUNGEON_ENTRY_MENU,
+                0.99f,
+                DetectedTarget(GameTarget.DESCEND_DUNGEON, point, 0.97f),
+            ),
+        )
+        val tap = assertIs<BotCommand.Tap>(result)
+        assertEquals(GameTarget.DESCEND_DUNGEON, tap.target)
+        assertEquals(point, tap.point)
+        assertEquals(GameState.FLOOR_MAP, tap.expectedState)
+    }
+
 }
