@@ -151,11 +151,12 @@ class CombatScreenAnalyzerTest {
         val top: Float,
         val right: Float,
         val bottom: Float,
+        val lightNeutral: Boolean,
     )
 
     /**
-     * Rebuilds the exact RGB sample points consumed by the four menu ROIs from the supplied
-     * 691x1536 gameplay screenshot. The fixture stores only sampled pixels, not the full frame.
+     * Reconstructs the detector's exact per-sample match mask from the supplied 691x1536
+     * screenshot. The fixture stores only predicate results for the four menu ROIs.
      */
     private fun screenshotMenuFixtureFrame(): ScreenFrame {
         val encoded = requireNotNull(
@@ -167,12 +168,14 @@ class CombatScreenAnalyzerTest {
         val height = input.readUnsignedShort()
         val expectedSampleCount = input.readInt()
         val rois = listOf(
-            FixtureRoi(0.15f, 0.05f, 0.85f, 0.13f),
-            FixtureRoi(0.05f, 0.895f, 0.95f, 0.935f),
-            FixtureRoi(0.05f, 0.94f, 0.95f, 0.98f),
-            FixtureRoi(0.049f, 0.734f, 0.246f, 0.830f),
+            FixtureRoi(0.15f, 0.05f, 0.85f, 0.13f, lightNeutral = true),
+            FixtureRoi(0.05f, 0.895f, 0.95f, 0.935f, lightNeutral = false),
+            FixtureRoi(0.05f, 0.94f, 0.95f, 0.98f, lightNeutral = false),
+            FixtureRoi(0.049f, 0.734f, 0.246f, 0.830f, lightNeutral = false),
         )
-        val coordinates = sortedSetOf(compareBy<Pair<Int, Int>>({ it.second }, { it.first }))
+        val sampleKinds = sortedMapOf<Pair<Int, Int>, Boolean>(
+            compareBy({ it.second }, { it.first }),
+        )
         rois.forEach { roi ->
             val left = (width * roi.left).toInt().coerceIn(0, width - 1)
             val top = (height * roi.top).toInt().coerceIn(0, height - 1)
@@ -182,24 +185,35 @@ class CombatScreenAnalyzerTest {
             while (y < bottom) {
                 var x = left
                 while (x < right) {
-                    coordinates.add(x to y)
+                    check(sampleKinds.put(x to y, roi.lightNeutral) == null) {
+                        "Menu fixture ROIs must not overlap"
+                    }
                     x += 4
                 }
                 y += 4
             }
         }
-        assertEquals(expectedSampleCount, coordinates.size)
+        assertEquals(expectedSampleCount, sampleKinds.size)
+        val mask = ByteArray((expectedSampleCount + 7) / 8)
+        input.readFully(mask)
+        assertEquals(-1, input.read())
+
         val pixels = ByteArray(width * height * ScreenFrame.BYTES_PER_PIXEL)
-        coordinates.forEach { (x, y) ->
+        sampleKinds.entries.forEachIndexed { index, entry ->
+            val matches = (mask[index / 8].toInt() and (1 shl (7 - index % 8))) != 0
+            val (red, green, blue) = when {
+                !matches -> Triple(0, 0, 0)
+                entry.value -> Triple(200, 200, 200)
+                else -> Triple(210, 150, 55)
+            }
+            val (x, y) = entry.key
             val offset = (y * width + x) * ScreenFrame.BYTES_PER_PIXEL
-            pixels[offset] = input.readUnsignedByte().toByte()
-            pixels[offset + 1] = input.readUnsignedByte().toByte()
-            pixels[offset + 2] = input.readUnsignedByte().toByte()
+            pixels[offset] = red.toByte()
+            pixels[offset + 1] = green.toByte()
+            pixels[offset + 2] = blue.toByte()
             pixels[offset + 3] = 0xFF.toByte()
         }
-        assertEquals(-1, input.read())
         input.close()
         return ScreenFrame(width, height, 1_000L, pixels)
     }
-
 }

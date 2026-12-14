@@ -41,7 +41,7 @@
 - Preserve `DungeonScreenRecognizer.recognize(ScreenFrame): GameObservation`.
 - Preserve the existing DESCEND_DUNGEON normalized point (0.50, 0.928).
 
-- [ ] Add a JVM test that reconstructs a real ScreenFrame from the exact sampled RGB pixels of the supplied screenshot and asserts DUNGEON_ENTRY_MENU, not HOME.
+- [ ] Add a JVM test that reconstructs a real ScreenFrame from the exact per-sample predicate mask derived from the supplied screenshot and asserts DUNGEON_ENTRY_MENU, not HOME.
 - [ ] Assert the resulting GameObservation exposes DESCEND_DUNGEON at (0.50, 0.928) and no other actionable target.
 - [ ] Run the focused test and verify RED: the current 4.5% descend threshold rejects the real 3.926% frame.
 - [ ] Change only the necessary threshold/precedence so the real screenshot passes while the other structural anchors remain required.
