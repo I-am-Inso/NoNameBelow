@@ -225,6 +225,63 @@ class GameAutomationEngineTest {
     }
 
     @Test
+    fun combatInterruptsPendingMovementAndWaitsWithoutMovementTimeout() = runBlocking {
+        var now = 1_000L
+        var current = observation(
+            start = GridPoint(1, 1),
+            goal = GridPoint(2, 1),
+            point = NormalizedPoint(0.20f, 0.70f),
+        )
+        val input = RecordingInput()
+        val engine = GameAutomationEngine(
+            recognizer = GameScreenRecognizer { current },
+            policy = GameAutomationPolicy(),
+            input = input,
+            events = AutomationEventSink {},
+            clockMillis = { now },
+            postconditionTimeoutMillis = 2_000L,
+        )
+        engine.start()
+
+        assertIs<BotCommand.Tap>(engine.process(frame(now)).command)
+        assertEquals(1, input.points.size)
+
+        now = 2_000L
+        current = GameObservation(
+            state = GameState.COMBAT,
+            stateConfidence = 0.96f,
+            targets = emptyList(),
+            capturedAtMillis = now,
+            frameWidth = 100,
+            frameHeight = 100,
+        )
+        val combat = engine.process(frame(now))
+        assertIs<BotCommand.Wait>(combat.command)
+        assertTrue((combat.command as BotCommand.Wait).reason.contains("бой", ignoreCase = true))
+
+        now = 20_000L
+        current = current.copy(
+            state = GameState.COMBAT_RESULT,
+            capturedAtMillis = now,
+        )
+        val combatResult = engine.process(frame(now))
+        assertIs<BotCommand.Wait>(combatResult.command)
+        assertTrue((combatResult.command as BotCommand.Wait).reason.contains("бой", ignoreCase = true))
+        assertEquals("Combat must never dispatch movement taps", 1, input.points.size)
+    }
+
+    @Test
+    fun combatStatesNeverProduceNavigationTapsFromPolicy() {
+        val start = GridPoint(1, 1)
+        val goal = GridPoint(2, 1)
+        val base = observation(start, goal, NormalizedPoint(0.2f, 0.7f))
+        for (state in listOf(GameState.COMBAT, GameState.COMBAT_RESULT)) {
+            val command = GameAutomationPolicy().decide(base.copy(state = state))
+            assertIs<BotCommand.Wait>(command, "$state must wait for automatic combat")
+        }
+    }
+
+    @Test
     fun floorExitIsBlockedWithoutCoverageEvidenceOrConfirmedStairs() = runBlocking {
         var now = 1_000L
         val input = RecordingInput()
