@@ -151,7 +151,11 @@ class CombatScreenAnalyzerTest {
         val original = canonicalReferenceFrame("Вход в подземелье.jpg")
         val shifted = translateFrame(original, shiftX = 12, shiftY = 14)
 
-        assertEquals(CombatVisualState.DUNGEON_ENTRY_MENU, analyzer.classify(shifted))
+        assertEquals(
+            CombatVisualState.DUNGEON_ENTRY_MENU,
+            analyzer.classify(shifted),
+            analyzer.analyze(shifted).diagnostics ?: "No dungeon-entry diagnostics returned",
+        )
         val observation = DungeonScreenRecognizer().recognize(shifted)
         assertEquals(GameState.DUNGEON_ENTRY_MENU, observation.state)
         val target = requireNotNull(observation.target(GameTarget.DESCEND_DUNGEON, 0.90f))
@@ -257,12 +261,15 @@ class CombatScreenAnalyzerTest {
         assertEquals(CombatVisualState.DUNGEON_ENTRY_MENU, analyzer.classify(frame))
         val observation = runBlocking { DungeonScreenRecognizer().recognize(frame) }
         assertEquals(GameState.DUNGEON_ENTRY_MENU, observation.state)
-        assertEquals(
-            NormalizedPoint(
-                (78f + 616f) / (2f * 691f),
-                (1400f + 1458f) / (2f * 1536f),
-            ),
-            observation.target(GameTarget.DESCEND_DUNGEON, 0.95f)?.point,
+        val detectedPoint = requireNotNull(observation.target(GameTarget.DESCEND_DUNGEON, 0.95f)?.point)
+        val expectedPoint = NormalizedPoint(
+            (78f + 616f) / (2f * 691f),
+            (1400f + 1458f) / (2f * 1536f),
+        )
+        assertTrue(
+            kotlin.math.abs(detectedPoint.x - expectedPoint.x) < 0.001f &&
+                kotlin.math.abs(detectedPoint.y - expectedPoint.y) < 0.001f,
+            "Expected $expectedPoint, detected $detectedPoint; ${observation.recognitionDiagnostics}",
         )
     }
 

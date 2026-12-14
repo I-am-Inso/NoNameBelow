@@ -33,11 +33,13 @@ class DungeonEntryTemplateMatcher {
         fun openDescendTarget(): NormalizedPoint =
             openDescend.mapPoint(DESCEND.centerX, DESCEND.centerY)
 
+        private fun describe(match: TemplateMatch): String =
+            "${match.score}@${match.scale},${match.offsetX},${match.offsetY}"
+
         fun diagnostic(): String =
-            "entry panel=${openPanel.score}/${lockedPanel.score}" +
-                " action=${openDescend.score}/${lockedDescend.score}" +
-                " back=${backButton.score}" +
-                " transform=${openDescend.scale},${openDescend.offsetX},${openDescend.offsetY}"
+            "entry panel=${describe(openPanel)}/${describe(lockedPanel)}" +
+                " action=${describe(openDescend)}/${describe(lockedDescend)}" +
+                " back=${describe(backButton)}"
     }
 
     fun scores(frame: ScreenFrame): Scores = Scores(
@@ -64,7 +66,16 @@ class DungeonEntryTemplateMatcher {
                     val offsetY = dyStep * SEARCH_STEP
                     val candidate = sample(frame, roi.transformed(scale, offsetX, offsetY))
                     val score = templates.maxOf { correlation(candidate, it) }
-                    if (score > best.score) best = TemplateMatch(score, scale, offsetX, offsetY)
+                    val candidatePenalty = kotlin.math.abs(scale - 1f) * 2f +
+                        kotlin.math.abs(offsetX) + kotlin.math.abs(offsetY)
+                    val bestPenalty = kotlin.math.abs(best.scale - 1f) * 2f +
+                        kotlin.math.abs(best.offsetX) + kotlin.math.abs(best.offsetY)
+                    if (score > best.score + SCORE_TIE_EPSILON ||
+                        (kotlin.math.abs(score - best.score) <= SCORE_TIE_EPSILON &&
+                            candidatePenalty < bestPenalty)
+                    ) {
+                        best = TemplateMatch(score, scale, offsetX, offsetY)
+                    }
                 }
             }
         }
@@ -135,6 +146,7 @@ class DungeonEntryTemplateMatcher {
         const val MAX_Y_STEPS = 2
         const val MAX_SCALE_DISAGREEMENT = 0.04f
         const val MAX_OFFSET_DISAGREEMENT = 0.01f
+        const val SCORE_TIE_EPSILON = 0.000001f
         val SCALE_STEPS = floatArrayOf(0.97f, 1.0f, 1.03f)
 
         val PANEL = Roi(15f / 691f, 250f / 1536f, 676f / 691f, 315f / 1536f)
