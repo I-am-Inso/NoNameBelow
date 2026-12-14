@@ -62,10 +62,7 @@ class CombatScreenAnalyzer(
         val lockedTransformAgrees = dungeonEntryTemplateMatcher.transformsAgree(
             match.lockedPanel, match.lockedDescend, match.backButton,
         )
-        val titleConfirmed = title >= MIN_ENTRY_MENU_TITLE_RATIO
-
-        val openConfirmed = titleConfirmed &&
-            match.openPanel.score >= MIN_ENTRY_PANEL_OPEN_TEMPLATE_SCORE &&
+        val openConfirmed = match.openPanel.score >= MIN_ENTRY_PANEL_OPEN_TEMPLATE_SCORE &&
             match.openDescend.score >= MIN_ENTRY_BUTTON_TEMPLATE_SCORE &&
             match.backButton.score >= MIN_ENTRY_BACK_TEMPLATE_SCORE &&
             openTransformAgrees
@@ -77,8 +74,7 @@ class CombatScreenAnalyzer(
             )
         }
 
-        val lockedConfirmed = titleConfirmed &&
-            match.lockedPanel.score >= MIN_ENTRY_PANEL_LOCKED_TEMPLATE_SCORE &&
+        val lockedConfirmed = match.lockedPanel.score >= MIN_ENTRY_PANEL_LOCKED_TEMPLATE_SCORE &&
             match.lockedDescend.score >= MIN_ENTRY_BUTTON_TEMPLATE_SCORE &&
             match.backButton.score >= MIN_ENTRY_BACK_TEMPLATE_SCORE &&
             lockedTransformAgrees
@@ -251,7 +247,6 @@ class CombatScreenAnalyzer(
         const val MIN_FLOOR_BADGE_TEXT_RATIO = 0.004f
         const val MIN_RESULT_BANNER_RATIO = 0.045f
         const val MAX_RESULT_PANEL_DARK_RATIO = 0.08f
-        const val MIN_ENTRY_MENU_TITLE_RATIO = 0.060f
         const val MIN_ENTRY_PANEL_OPEN_TEMPLATE_SCORE = 0.82f
         const val MIN_ENTRY_PANEL_LOCKED_TEMPLATE_SCORE = 0.90f
         const val MIN_ENTRY_BUTTON_TEMPLATE_SCORE = 0.90f
