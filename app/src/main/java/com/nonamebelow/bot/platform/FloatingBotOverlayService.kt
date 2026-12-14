@@ -349,7 +349,7 @@ class FloatingBotOverlayService : Service() {
         scope.launch {
             automationEngine.stop("Остановлен пользователем")
             BotControlRuntime.publishDiagnostic("захват и управление остановлены")
-            startService(Intent(this, MediaProjectionCaptureService::class.java).setAction(MediaProjectionCaptureService.ACTION_STOP))
+            startService(Intent(this@FloatingBotOverlayService, MediaProjectionCaptureService::class.java).setAction(MediaProjectionCaptureService.ACTION_STOP))
             stopSelf()
         }
     }
