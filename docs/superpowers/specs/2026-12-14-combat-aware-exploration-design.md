@@ -20,7 +20,7 @@ The user's intended first playable loop is deliberately simple: enter the dungeo
 
 ## Approaches
 
-1. **On-device structural pixel features (selected).** Detect the battle layout from enemy red/green health-bar pixels and the dark battle-log panel; detect the victory/result overlay from a centered bright banner plus the battle panel's changed brightness; detect the entry transition from its centered title/layer-label layout. This uses existing RGBA frames, has no new dependency, is local, and is cheap enough for the existing one-second analysis loop.
+1. **On-device structural pixel features (selected).** Detect the battle layout from the dark battle-log panel, two separate upper-right battle controls, and the floor badge, corroborated by red/green enemy health bars. During a short health-bar transition, allow the stronger dark-panel signature only when the other battle anchors agree. Detect victory from a centered bright banner, a lightened battle panel, the two battle controls and floor badge. Detect entry from the centered title/layer label and absence of the floor badge; do not require the lower-left minimap region to be dark because the environment can create gold-colored pixels there. This uses existing RGBA frames, has no new dependency, is local, and is cheap enough for the existing one-second analysis loop.
 2. **OCR for every battle frame.** Rejected for this iteration: current bundled ML Kit setup uses Latin text recognition, while key battle labels are Cyrillic; running OCR over large regions each frame adds cost without dependable Russian text evidence.
 3. **Cloud vision or external model.** Rejected: conflicts with the project's local-only processing rule and is unnecessary for the observed screen structure.
 
@@ -29,7 +29,7 @@ The user's intended first playable loop is deliberately simple: enter the dungeo
 - Add a pure Kotlin CombatScreenAnalyzer that returns NONE, DUNGEON_ENTRY, COMBAT, or COMBAT_RESULT with confidence.
 - Use normalized ROIs tied to the captured frame dimensions; do not use phone model, physical resolution, or density constants.
 - Check HOME first, then combat/entry state, then the existing dungeon HUD/minimap recognizer.
-- Active combat requires multiple independent visual cues, not one red pixel or one title. Unknown/ambiguous frames remain UNKNOWN and never authorize movement.
+- Active combat requires multiple independent visual cues, not one red pixel or one title. A temporary missing health bar is accepted only with a stronger dark battle-panel signature plus the two battle controls and floor badge. Unknown/ambiguous frames remain UNKNOWN and never authorize movement.
 - The policy returns WAIT for DUNGEON_ENTRY, COMBAT, and COMBAT_RESULT. It never taps or moves during combat.
 - The engine cancels any pending movement/expected state when COMBAT or COMBAT_RESULT is confirmed, clears the pending edge expectation, calls input.stop(), emits a compact event, and returns WAIT. It resumes ordinary frontier navigation only after a later frame is again recognized as FLOOR_MAP.
 - No auto-skill, potion, attack, or other battle input is sent. The game remains responsible for automatic combat.
@@ -69,4 +69,4 @@ Device:
 
 - Minimap palette/marker and directional tap mapping remain provisional until verified on live device frames.
 - The planner reveals minimap frontiers, but room/chest/locked-door/stairs recognition is not yet implemented. It cannot prove 100% floor completion or safely descend in FULL_CLEAR mode.
-- Real gameplay and cross-device aspect-ratio validation remain outstanding.
+- Thresholds were calibrated from one locally inspected gameplay video and screenshots; real gameplay and cross-device aspect-ratio/viewport validation remain outstanding.

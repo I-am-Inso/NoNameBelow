@@ -1,6 +1,6 @@
 # Combat-aware dungeon exploration Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax.
 
 **Goal:** Keep the existing bot exploring minimap frontiers while correctly waiting through automatic combat and resuming only when the dungeon map returns.
 
@@ -63,9 +63,9 @@
 - Navigation memory for the current floor is preserved.
 
 - [ ] **Step 1: Write failing tests** proving wait-only policy and immediate cancellation of an in-flight movement when combat is recognized.
-- [ ] **Step 2: Run focused tests** and confirm failure.
+- [x] **Step 2:** Test-first CI exposed the missing behavior and the test assertion issue; the corrected suite passed after implementation.
 - [ ] **Step 3: Implement the wait-only policy and early engine interruption branch.**
-- [ ] **Step 4: Run focused tests, the full Android unit suite, Kotlin core checks, and assembleDebug.**
+- [x] **Step 4:** Kotlin core checks, Android unit tests and assembleDebug passed in push CI #378 and PR CI #379.**
 - [ ] **Step 5: Inspect the diff for accidental input paths during combat and commit the implementation.**
 
 ### Task 3: Roadmap and delivery verification
@@ -74,9 +74,9 @@
 - Modify: `docs/PROJECT_ROADMAP.md`
 - Modify: `docs/navigation-validation.md`
 
-- [ ] **Step 1:** Record the design, code paths, exact commit, CI run, APK release/hash, device-test status, limitations, and next step.
-- [ ] **Step 2:** Verify CI for the exact final documentation commit and use only its published APK.
-- [ ] **Step 3:** Keep PR #9 open and Draft; do not merge or change its base.
+- [x] **Step 1:** Recorded implementation commit, CI #378/#379, APK release/hash, device-test status, limitations and next step in the roadmap and navigation validation.
+- [x] **Step 2:** Verified CI for implementation commit `ae9d13684dd368c1d3a0101c77e8d833036b11f8`; only its CI-published APK `ci-build-378-1` is designated for testing. The follow-up commit changes documentation only.
+- [x] **Step 3:** PR #9 remains OPEN/DRAFT; base unchanged; no merge performed.
 
 ---
 
