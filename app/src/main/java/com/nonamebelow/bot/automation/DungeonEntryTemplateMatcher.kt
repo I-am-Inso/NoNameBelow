@@ -41,7 +41,7 @@ internal class DungeonEntryTemplateMatcher {
     }
     private fun correlation(a:ByteArray,b:ByteArray):Float {
         var ma=0.0; var mb=0.0
-        for(i in a.indices){ma+=a[i].toInt() and 255;mb+=b[i].toInt() and 255}
+        for(i in a.indices){ma += (a[i].toInt() and 255); mb += (b[i].toInt() and 255)}
         ma/=a.size;mb/=b.size
         var n=0.0;var va=0.0;var vb=0.0
         for(i in a.indices){val x=(a[i].toInt() and 255)-ma;val y=(b[i].toInt() and 255)-mb;n+=x*y;va+=x*x;vb+=y*y}
