@@ -486,6 +486,9 @@ class GameAutomationEngineTest {
             frameWidth = 1220,
             frameHeight = 2712,
         )
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        assertEquals(1, input.points.size)
+        now = 4_500L
         val descend = assertIs<BotCommand.Tap>(engine.process(frame(now)).command)
         assertEquals(GameTarget.DESCEND_DUNGEON, descend.target)
         assertEquals(2, input.points.size)
