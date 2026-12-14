@@ -11,9 +11,11 @@ Canonical source files (unchanged originals, all JPEG 1220×2712):
 - [x] Add a Gradle build task that derives compact 64×8 grayscale templates directly from the high-resolution originals.
 - [x] Keep full-resolution screenshots out of Android app assets/APK; compile only generated compact features.
 - [x] Remove the stale manually embedded template bank and add a regression test for generated template counts and sizes.
-- [x] Run Kotlin core checks for current head 0132cada (PASS in push #589 and PR #590).
-- [ ] Diagnose and fix Android unit-test failure (push #589 / PR #590 for app-code commit 0132cada and docs-only push #599 / PR #600 all FAIL at this step).
-- [ ] After both CI runs PASS, build the debug APK from that exact verified commit.
+- [x] Run Kotlin core checks for app-code commit 084e017c (PASS in push #603 and PR #604).
+- [x] Fix Android unit-test compile failure in CombatScreenAnalyzerTest by indexing lockedPanel[0] and lockedDescend[0]; production matcher logic unchanged.
+- [x] Run Android unit tests for 084e017c (PASS in push #603 and PR #604).
+- [ ] Trigger a normal push CI build from the verified source (the 084e017c commit intentionally used [no-apk], so assembleDebug was skipped).
+- [ ] After build CI PASS, install the APK and verify both open menus and the locked menu on a real phone/game screen.
 - [ ] Install the APK and verify both open menus and the locked menu on a real phone/game screen.
 
 Acceptance: both open examples expose only the descend target; the locked example exposes no descend target and waits. Background, title, description and monster portraits may vary without changing the state. Unknown or low-confidence frames remain fail-safe.

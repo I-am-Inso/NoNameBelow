@@ -1,7 +1,7 @@
 # Dungeon-entry recognition and high-resolution reference assets
 
 Date: 2026-12-14
-Status: Three 1220×2712 references verified and build-time template generation implemented in source; app-code commit 0132cada has Kotlin core checks PASS but Android unit tests FAIL in push CI #589 and PR CI #590; APK and device/game verification pending
+Status: Three 1220×2712 references verified; build-time generator implemented; app-code commit 084e017c passed Kotlin core checks and Android unit tests in push CI #603 and PR CI #604. APK build was intentionally skipped due to [no-apk]; physical-device/game verification pending.
 
 ## Canonical source images
 

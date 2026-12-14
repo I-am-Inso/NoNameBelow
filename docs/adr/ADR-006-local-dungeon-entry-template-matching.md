@@ -42,4 +42,6 @@ Automated regression tests and CI must pass for the exact commit. The open and l
 
 ## Current validation status (2026-12-14)
 
-The three original JPEG references are committed and documented. The Gradle build-time template generator is implemented in app-code commit `0132cada8f7bcf3a748ae4f4d83a18dbb33db896`, but push CI #589 and PR CI #590 for app-code commit 0132cada fail at Android unit tests (Kotlin core checks pass); the documentation-only follow-up also fails that step in push #599 and PR #600. No APK was built from this commit, and the open/locked behavior has not been verified on a physical device or in-game. This ADR records the design decision; it does not imply runtime validation.
+The three original JPEG references are committed and documented. The Gradle build-time template generator is implemented in app-code commit `0132cada`; its test fixture compile error was corrected in `084e017c`. Push CI #603 and PR CI #604 both PASS for Kotlin core checks and Android unit tests. APK build/release were intentionally skipped due to `[no-apk]`; no APK from this implementation exists yet. Open/locked behavior has not been verified on a physical device or in-game. The design and test status must not be mistaken for runtime validation.
+
+Next: create a normal CI build commit (without `[no-apk]`), wait for build PASS, then test two open menus and the locked menu on the real device.
