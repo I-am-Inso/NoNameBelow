@@ -1,6 +1,8 @@
 # Plan: dungeon-entry screenshot templates
 
-- [x] Find and inspect all three Library screenshots.
+- [x] Find and inspect all three original Library screenshots.
+- [x] Upload and visually inspect all three 1220×2712 repository references (two open, one locked).
+- [ ] Compare stable normalized regions in the high-resolution references against the existing compact template bank; retain existing templates until regression coverage is updated.
 - [x] Identify stable panel/button regions and variable title/background/portrait regions.
 - [x] Confirm the old back-button color threshold rejects a valid open screenshot.
 - [x] Add compact grayscale templates from both open examples and the locked example.

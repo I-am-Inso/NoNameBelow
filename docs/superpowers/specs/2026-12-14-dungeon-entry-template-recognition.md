@@ -1,7 +1,7 @@
-# Dungeon-entry recognition from three screenshots
+# Dungeon-entry recognition and reference assets
 
 Date: 2026-12-14
-Status: Implemented in code; CI pending; device verification pending
+Status: Existing matcher implemented; three high-resolution references inspected; matcher comparison and device verification pending
 
 ## Samples and stable/variable regions
 
@@ -12,6 +12,15 @@ The private Library folder `Бот для игры No Name Below` contains:
 
 All are 691×1536. Dungeon title, description, background and monster/boss portraits vary. The encounter-panel header/layout and bottom buttons remain in stable normalized positions. The locked sample dims the encounter panel and replaces the descend label with “ЗАКРЫТО”.
 
+## High-resolution repository references uploaded on 2026-12-14
+
+The directory docs/assets/reference/ now contains three original JPEGs, all 1220×2712 and visually readable:
+- Вход в подземелье.jpg — primary open-menu reference (1,944,753 bytes).
+- Вход в подземелье 2.jpg — second open-menu example with different title, background and portraits (2,183,918 bytes).
+- Вход в подземелье 3 (закрыто).jpg — locked-menu example with dimmed enemy panel and ЗАКРЫТО control (1,679,184 bytes).
+
+The first image is the canonical high-resolution reference for the open dungeon-entry screen. The second and third are supporting examples. These assets are documentation/reference inputs only: the compact runtime template bank still comes from the earlier three 691×1536 samples. The new images have not yet been tested by the matcher; do not replace templates or claim runtime recognition coverage until a normalized-region comparison and regression tests are complete.
+
 ## Design
 
 - A Kotlin-only matcher compares 64×8 grayscale templates using normalized cross-correlation.
@@ -20,7 +29,7 @@ All are 691×1536. Dungeon title, description, background and monster/boss portr
 - Gold-pixel ratios are no longer the sole evidence for the descend/back controls.
 - Open menu maps to `DUNGEON_ENTRY_MENU` and alone exposes `DESCEND_DUNGEON`.
 - Locked menu maps to `DUNGEON_ENTRY_LOCKED`, exposes no targets and policy waits.
-- Similarity scores are not probabilities. Only compact feature samples are stored; full screenshots are not copied to the repository.
+- Similarity scores are not probabilities. The runtime template bank stores only compact feature samples. Full-resolution reference images may be kept under docs/assets/reference/ for inspection and future regression fixtures, but must not be packaged as Android app assets.
 
 No OpenCV, OCR, ML model, cloud service or new dependency is added. All processing remains local.
 

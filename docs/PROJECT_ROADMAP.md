@@ -1,3 +1,13 @@
+## 2026-12-14 — High-resolution dungeon-entry reference set verified
+
+- Verified three uploaded files in docs/assets/reference/ on the active branch fix/dungeon-entry-loading-and-overlay-safety. All decode successfully as JPEGs and are 1220×2712 pixels.
+- Вход в подземелье.jpg — 1,944,753 bytes; open menu, ВХОД В СКЛЕП — СТУПЕНЬ 2. Designated the canonical primary open-menu reference.
+- Вход в подземелье 2.jpg — 2,183,918 bytes; open menu, КРЫСИНЫЕ ТУННЕЛИ — СТУПЕНЬ 1. Supporting open-menu example with different background and enemy/boss portraits.
+- Вход в подземелье 3 (закрыто).jpg — 1,679,184 bytes; locked menu, ЗАТОПЛЕННЫЕ КАТАКОМБЫ. Supporting locked-state example; encounter panel is dimmed and primary control reads ЗАКРЫТО.
+- The README, ADR-006, recognition spec and plan now distinguish these full-resolution documentation references from the compact 64×8 runtime template bank. No app code, matcher thresholds or runtime templates were changed; images are not Android app assets and must not ship in the APK.
+- User-upload commits: c6de70287ab85e1344a9af8fc004bcea3b32abc2 and a0d8662ff36acabfa9e74c79838b7db16b4d477c. PR #10 remains OPEN/DRAFT. Push CI #585 and PR CI #586 were in progress at the time of this documentation update. No physical-device/game verification was performed.
+- Next: compare stable normalized panel/button regions across the three high-resolution images and the existing runtime templates; add focused regression coverage before changing the matcher.
+
 ## 2026-12-14 — Reference screenshot upload location
 
 - Created `docs/assets/reference/` with an upload guide for the dungeon-entry reference images. Expected names: `dungeon-entry-reference.png` (primary open-menu reference), `dungeon-entry-open-2.png` (second open example), and `dungeon-entry-locked.png` (locked example).
