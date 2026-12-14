@@ -289,8 +289,8 @@ class CombatScreenAnalyzerTest {
         assertEquals(CombatVisualState.DUNGEON_ENTRY_MENU, analyzer.classify(frame))
         val observation = DungeonScreenRecognizer().recognize(frame)
         assertEquals(GameState.DUNGEON_ENTRY_MENU, observation.state)
-        assertEquals(0.93f, observation.stateConfidence)
-        assertEquals(0.93f, observation.targets.single().confidence)
+        assertEquals(0.96f, observation.stateConfidence)
+        assertEquals(0.96f, observation.targets.single().confidence)
         assertEquals(listOf(GameTarget.DESCEND_DUNGEON), observation.targets.map { it.kind })
     }
 
@@ -357,14 +357,14 @@ class CombatScreenAnalyzerTest {
             entryMenuTextReader = DungeonEntryTextFrameReader { evidence },
         ).recognize(frame)
         assertEquals(GameState.DUNGEON_ENTRY_MENU, observation.state)
+        assertEquals(0.93f, observation.stateConfidence)
+        assertEquals(0.93f, observation.targets.single().confidence)
         assertEquals(listOf(GameTarget.DESCEND_DUNGEON), observation.targets.map { it.kind })
     }
 
     @Test
     fun russianOcrCannotCreateEntryTargetWithoutGeometricAnchors() {
-        val frame = syntheticFrame(
-            Paint(0.15f, 0.05f, 0.85f, 0.13f, 230, 230, 205),
-        )
+        val frame = syntheticFrame()
         val evidence = requireNotNull(
             DungeonEntryOcrInterpreter.interpret("СПУСТИТЬСЯ", 0.96f, "НАЗАД", 0.96f),
         )
