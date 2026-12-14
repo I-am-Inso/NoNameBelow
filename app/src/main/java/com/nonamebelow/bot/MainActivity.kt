@@ -34,13 +34,17 @@ import com.nonamebelow.bot.platform.FloatingBotOverlayService
 import com.nonamebelow.bot.platform.CaptureLifecycleState
 import com.nonamebelow.bot.platform.CaptureServiceRuntime
 import com.nonamebelow.bot.platform.MediaProjectionScreenCapture
+import com.nonamebelow.bot.platform.RunEventLogExporter
 import com.nonamebelow.bot.platform.android.AccessibilityInputController
 import com.nonamebelow.bot.platform.android.BotAccessibilityService
 import com.nonamebelow.bot.validation.PlatformValidationViewModel
 import com.nonamebelow.bot.validation.ValidationUiState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
 /** Live game diagnostics over the existing user-authorized capture/input layer. */
 class MainActivity : ComponentActivity() {
@@ -70,6 +74,32 @@ class MainActivity : ComponentActivity() {
     private var pendingSettingsStep: StartSettingsStep? = null
 
     private enum class StartSettingsStep { ACCESSIBILITY, OVERLAY }
+
+    private val logExportLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain"),
+    ) { uri ->
+        if (uri == null) {
+            lastActionStatus.text = "Экспорт журнала отменён"
+            return@registerForActivityResult
+        }
+        lifecycleScope.launch {
+            val failure = withContext(Dispatchers.IO) {
+                runCatching {
+                    val exporter = RunEventLogExporter(File(filesDir, "diagnostics"))
+                    val output = contentResolver.openOutputStream(uri)
+                        ?: throw IllegalStateException("Не удалось открыть выбранный файл")
+                    output.use {
+                        check(exporter.exportTo(it)) { "Журнал пуст" }
+                    }
+                }.exceptionOrNull()
+            }
+            lastActionStatus.text = if (failure == null) {
+                "Журнал событий сохранён"
+            } else {
+                "Не удалось экспортировать журнал: ${failure.message ?: failure.javaClass.simpleName}"
+            }
+        }
+    }
 
     private val capturePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -169,6 +199,10 @@ class MainActivity : ComponentActivity() {
         root.addView(inputResultStatus)
         root.addView(touchDiagnosticsStatus)
         root.addView(diagnosticStatus)
+        root.addView(Button(this).apply {
+            text = "ЭКСПОРТИРОВАТЬ ЖУРНАЛ СОБЫТИЙ"
+            setOnClickListener { exportRunLogs() }
+        }, matchWidth())
 
         root.addView(Button(this).apply {
             text = "ПОДГОТОВИТЬ ЗАХВАТ"
@@ -584,6 +618,15 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun exportRunLogs() {
+        val exporter = RunEventLogExporter(File(filesDir, "diagnostics"))
+        if (!exporter.hasLogs()) {
+            lastActionStatus.text = "Журнал пока пуст — сначала запусти бота"
+            return
+        }
+        logExportLauncher.launch("no-name-below-run-events.txt")
     }
 
     private fun emergencyStop() {
