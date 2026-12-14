@@ -59,7 +59,7 @@
 
 - **One source repository:** `I-am-Inso/NoNameBelowBot`; do not create parallel repos.
 - **Only active work branch:** `fix/dungeon-entry-loading-and-overlay-safety`.
-- **Current branch head:** `05f6aa349dfc94e5cf487af0185cad2d75fcb20a` (documentation reconciliation only). **Latest app-code commit:** `0132cada8f7bcf3a748ae4f4d83a18dbb33db896` (`feat: generate dungeon templates from high-res references`).
+- **Current branch head:** read the live PR #10 head / branch ref in GitHub; documentation-only commits may advance it. **Latest app-code commit:** `0132cada8f7bcf3a748ae4f4d83a18dbb33db896` (`feat: generate dungeon templates from high-res references`).
 - **PR #10:** OPEN/DRAFT, base `feature/minimap-navigation-reliability`. PR #9 is the predecessor navigation layer and the base of PR #10; these are intentionally stacked PRs, not competing projects. Never merge/close/retarget PRs or delete branches without explicit user approval.
 - **Default branch warning:** repository default remains `work/android-capture-input-spike`, an older spike. It is not the current work line. Always specify `fix/dungeon-entry-loading-and-overlay-safety` explicitly in GitHub reads/writes. Do not change repository settings without explicit approval.
 - **CI at current head:** push #589 and PR #590 failed at Android unit tests; Kotlin core checks passed; APK build/release were skipped. No APK was produced for `0132cada`. Detailed failing-test logs were not available in the inspected job summary; establish the root cause before changing code.
