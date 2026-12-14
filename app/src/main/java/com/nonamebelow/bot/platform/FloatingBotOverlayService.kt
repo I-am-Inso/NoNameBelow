@@ -166,6 +166,7 @@ class FloatingBotOverlayService : Service() {
         }
         val header = TextView(this).apply {
             text = "NO NAME BELOW  •  БОТ"
+            maxLines = 1
             setTextColor(Color.WHITE)
             textSize = 9f
             minHeight = dp(24)
@@ -179,6 +180,7 @@ class FloatingBotOverlayService : Service() {
             textSize = 8.5f
             maxLines = 8
             minWidth = dp(210)
+            maxWidth = dp(220)
             setPadding(dp(3), 0, dp(3), dp(4))
         }
         root.addView(statusText)
@@ -378,7 +380,7 @@ class FloatingBotOverlayService : Service() {
                             "игрок ${it.start} · шаг ${it.nextStep ?: "—"} · цель ${it.goal}"
                         } ?: "карта: игрок/маршрут пока не подтверждены"
                         val routeLine = proposal?.let {
-                            "путь ${it.routeLength} кл. · карта ${(it.mapConfidence * 100).toInt()}% · игрок ${(it.playerConfidence * 100).toInt()}% · rev ${it.mapRevision}"
+                            "путь ${it.routeLength} · карта ${(it.mapConfidence * 100).toInt()}% · игрок ${(it.playerConfidence * 100).toInt()}%"
                         }
                         val actionLine = when (val command = result.command) {
                             is BotCommand.Tap -> "решение: ${command.target} · ${command.point}"
