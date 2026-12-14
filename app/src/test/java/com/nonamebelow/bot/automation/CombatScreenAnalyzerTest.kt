@@ -7,10 +7,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
-import java.io.ByteArrayInputStream
-import java.io.DataInputStream
-import java.util.Base64
-import java.util.zip.InflaterInputStream
+import java.io.File
+import javax.imageio.ImageIO
 
 class CombatScreenAnalyzerTest {
     private val analyzer = CombatScreenAnalyzer()
@@ -96,6 +94,61 @@ class CombatScreenAnalyzerTest {
         assertEquals(CombatVisualState.NONE, analyzer.classify(frame))
     }
 
+    @Test
+    fun canonicalHighResolutionReferencesAreRecognizedFromTheirActualPixels() = runBlocking {
+        val cases = listOf(
+            Triple("Вход в подземелье.jpg", CombatVisualState.DUNGEON_ENTRY_MENU, true),
+            Triple("Вход в подземелье 2.jpg", CombatVisualState.DUNGEON_ENTRY_MENU, true),
+            Triple("Вход в подземелье 3 (закрыто).jpg", CombatVisualState.DUNGEON_ENTRY_MENU_CLOSED, false),
+        )
+
+        for ((fileName, expectedVisualState, isOpen) in cases) {
+            val frame = canonicalReferenceFrame(fileName)
+            assertEquals(1220, frame.width, fileName)
+            assertEquals(2712, frame.height, fileName)
+            assertEquals(expectedVisualState, analyzer.classify(frame), fileName)
+
+            val observation = DungeonScreenRecognizer().recognize(frame)
+            if (isOpen) {
+                assertEquals(GameState.DUNGEON_ENTRY_MENU, observation.state, fileName)
+                assertEquals(listOf(GameTarget.DESCEND_DUNGEON), observation.targets.map { it.kind }, fileName)
+                val command = assertIs<BotCommand.Tap>(GameAutomationPolicy().decide(observation), fileName)
+                assertEquals(GameTarget.DESCEND_DUNGEON, command.target, fileName)
+            } else {
+                assertEquals(GameState.DUNGEON_ENTRY_LOCKED, observation.state, fileName)
+                assertTrue(observation.targets.isEmpty(), fileName)
+                assertIs<BotCommand.Wait>(GameAutomationPolicy().decide(observation), fileName)
+            }
+        }
+    }
+
+    private fun canonicalReferenceFrame(fileName: String): ScreenFrame {
+        var directory = File(System.getProperty("user.dir")).absoluteFile
+        var reference: File? = null
+        repeat(7) {
+            val candidate = File(directory, "docs/assets/reference/$fileName")
+            if (candidate.isFile) {
+                reference = candidate
+                return@repeat
+            }
+            directory = directory.parentFile ?: return@repeat
+        }
+        val file = requireNotNull(reference) {
+            "Canonical reference image not found from ${System.getProperty("user.dir")}: $fileName"
+        }
+        val image = requireNotNull(ImageIO.read(file)) { "Unreadable reference image: ${file.absolutePath}" }
+        val pixels = ByteArray(image.width * image.height * ScreenFrame.BYTES_PER_PIXEL)
+        for (y in 0 until image.height) for (x in 0 until image.width) {
+            val argb = image.getRGB(x, y)
+            val offset = (y * image.width + x) * ScreenFrame.BYTES_PER_PIXEL
+            pixels[offset] = ((argb ushr 16) and 0xFF).toByte()
+            pixels[offset + 1] = ((argb ushr 8) and 0xFF).toByte()
+            pixels[offset + 2] = (argb and 0xFF).toByte()
+            pixels[offset + 3] = ((argb ushr 24) and 0xFF).toByte()
+        }
+        return ScreenFrame(image.width, image.height, 1_000L, pixels)
+    }
+
     private data class Paint(
         val left: Float,
         val top: Float,
@@ -150,23 +203,6 @@ class CombatScreenAnalyzerTest {
         )
         assertEquals(CombatVisualState.DUNGEON_ENTRY, analyzer.classify(frame))
         assertEquals(GameState.DUNGEON_ENTRY, runBlocking { DungeonScreenRecognizer().recognize(frame) }.state)
-    }
-
-    @Test
-    fun realDungeonEntryMenuScreenshotIsRecognizedAndOnlyExposesDescendTarget() = runBlocking {
-        val frame = screenshotMenuFixtureFrame()
-
-        assertEquals(CombatVisualState.DUNGEON_ENTRY_MENU, analyzer.classify(frame))
-        val observation = DungeonScreenRecognizer().recognize(frame)
-        assertEquals(GameState.DUNGEON_ENTRY_MENU, observation.state)
-        assertEquals(listOf(GameTarget.DESCEND_DUNGEON), observation.targets.map { it.kind })
-        assertEquals(
-            NormalizedPoint(0.50f, 0.928f),
-            observation.target(GameTarget.DESCEND_DUNGEON, 0.95f)?.point,
-        )
-        val command = assertIs<BotCommand.Tap>(GameAutomationPolicy().decide(observation))
-        assertEquals(GameTarget.DESCEND_DUNGEON, command.target)
-        assertEquals(NormalizedPoint(0.50f, 0.928f), command.point)
     }
 
     @Test
@@ -225,76 +261,4 @@ class CombatScreenAnalyzerTest {
         }
     }
 
-    private data class FixtureRoi(
-        val left: Float,
-        val top: Float,
-        val right: Float,
-        val bottom: Float,
-        val lightNeutral: Boolean,
-    )
-
-    /**
-     * Reconstructs the detector's exact per-sample match mask from the supplied 691x1536
-     * screenshot. The fixture stores only predicate results for the four menu ROIs.
-     */
-    private fun screenshotMenuFixtureFrame(): ScreenFrame {
-        val encoded = requireNotNull(
-            javaClass.getResourceAsStream("/fixtures/dungeon-entry-menu-2026-12-14.samples.gz.b64"),
-        ).bufferedReader(Charsets.US_ASCII).use { it.readText().trim() }
-        val compressed = Base64.getDecoder().decode(encoded)
-        val input = DataInputStream(InflaterInputStream(ByteArrayInputStream(compressed)))
-        val width = input.readUnsignedShort()
-        val height = input.readUnsignedShort()
-        val expectedSampleCount = input.readInt()
-        val rois = listOf(
-            FixtureRoi(0.15f, 0.05f, 0.85f, 0.13f, lightNeutral = true),
-            FixtureRoi(0.05f, 0.895f, 0.95f, 0.935f, lightNeutral = false),
-            FixtureRoi(0.05f, 0.94f, 0.95f, 0.98f, lightNeutral = false),
-            FixtureRoi(0.049f, 0.734f, 0.246f, 0.830f, lightNeutral = false),
-        )
-        val sampleKinds = sortedMapOf<Pair<Int, Int>, Boolean>(
-            compareBy({ it.second }, { it.first }),
-        )
-        rois.forEach { roi ->
-            val left = (width * roi.left).toInt().coerceIn(0, width - 1)
-            val top = (height * roi.top).toInt().coerceIn(0, height - 1)
-            val right = (width * roi.right).toInt().coerceIn(left + 1, width)
-            val bottom = (height * roi.bottom).toInt().coerceIn(top + 1, height)
-            var y = top
-            while (y < bottom) {
-                var x = left
-                while (x < right) {
-                    check(sampleKinds.put(x to y, roi.lightNeutral) == null) {
-                        "Menu fixture ROIs must not overlap"
-                    }
-                    x += 4
-                }
-                y += 4
-            }
-        }
-        assertEquals(expectedSampleCount, sampleKinds.size)
-        val mask = ByteArray((expectedSampleCount + 7) / 8)
-        input.readFully(mask)
-        assertEquals(-1, input.read())
-
-        val pixels = ByteArray(width * height * ScreenFrame.BYTES_PER_PIXEL)
-        sampleKinds.entries.forEachIndexed { index, entry ->
-            val matches = (mask[index / 8].toInt() and (1 shl (7 - index % 8))) != 0
-            val (red, green, blue) = when {
-                !matches -> Triple(0, 0, 0)
-                entry.value -> Triple(200, 200, 200)
-                else -> Triple(210, 150, 55)
-            }
-            val (x, y) = entry.key
-            val offset = (y * width + x) * ScreenFrame.BYTES_PER_PIXEL
-            pixels[offset] = red.toByte()
-            pixels[offset + 1] = green.toByte()
-            pixels[offset + 2] = blue.toByte()
-            pixels[offset + 3] = 0xFF.toByte()
-        }
-        input.close()
-        val frame = ScreenFrame(width, height, 1_000L, pixels)
-        applyEntryTemplateSamples(frame, DungeonEntryTemplateBank.openPanel[0], DungeonEntryTemplateBank.openDescend[0])
-        return frame
-    }
 }
