@@ -372,8 +372,8 @@ class GameAutomationEngineTest {
         val combat = engine.process(frame(now))
 
         assertIs<BotCommand.Wait>(combat.command)
-        assertEquals(1, input.points.size, "No movement tap may be sent during combat")
-        assertEquals(1, input.stopCalls, "Pending gesture must be stopped immediately")
+        assertEquals(1, input.points.size)
+        assertEquals(1, input.stopCalls)
         assertTrue(events.any { it.name == "COMBAT_INTERRUPTED_ACTION" })
         assertTrue(
             tracker.expectTransition(start, GridPoint(1, 2), 1L),
