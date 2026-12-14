@@ -1,3 +1,11 @@
+## 2026-12-14 — Reference screenshot upload location
+
+- Created `docs/assets/reference/` with an upload guide for the dungeon-entry reference images. Expected names: `dungeon-entry-reference.png` (primary open-menu reference), `dungeon-entry-open-2.png` (second open example), and `dungeon-entry-locked.png` (locked example).
+- Preserve original image dimensions and quality; PNG/JPG/WEBP are accepted. These are documentation/test references, not Android app assets and must not be packaged into the APK.
+- The three earlier private Library screenshots (691×1536) remain the existing matcher inputs; the new high-resolution reference has not yet been identified or uploaded. Do not replace current templates until the new images are inspected and compared.
+- GitHub: branch `fix/dungeon-entry-loading-and-overlay-safety`; folder-guide commit `eea8b252acb0fb27c1ecb6f9f4a78302f8e3af73`; PR #10 remains OPEN/DRAFT. No code or matcher behavior changed. No APK generated. CI has not yet run for this documentation commit; device/game verification not performed.
+- Next: user uploads the original screenshots to this directory; then inspect dimensions and stable UI regions before revising ADR-006, the recognition spec/plan, matcher fixtures and tests.
+ 
 # CURRENT PROJECT STATE — 2026-12-14
 
 ## 2026-12-14 — Screenshot-template recognition for dungeon entry
