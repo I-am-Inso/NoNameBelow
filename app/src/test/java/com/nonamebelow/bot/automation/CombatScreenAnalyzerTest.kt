@@ -1,6 +1,7 @@
 package com.nonamebelow.bot.automation
 
 import com.nonamebelow.bot.platform.ScreenFrame
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -19,6 +20,7 @@ class CombatScreenAnalyzerTest {
         )
 
         assertEquals(CombatVisualState.COMBAT, analyzer.classify(frame))
+        assertEquals(GameState.COMBAT, runBlocking { DungeonScreenRecognizer().recognize(frame) }.state)
     }
 
     @Test
@@ -32,6 +34,7 @@ class CombatScreenAnalyzerTest {
         )
 
         assertEquals(CombatVisualState.COMBAT_RESULT, analyzer.classify(frame))
+        assertEquals(GameState.COMBAT_RESULT, runBlocking { DungeonScreenRecognizer().recognize(frame) }.state)
     }
 
     @Test
@@ -42,6 +45,7 @@ class CombatScreenAnalyzerTest {
         )
 
         assertEquals(CombatVisualState.DUNGEON_ENTRY, analyzer.classify(frame))
+        assertEquals(GameState.DUNGEON_ENTRY, runBlocking { DungeonScreenRecognizer().recognize(frame) }.state)
     }
 
     @Test
