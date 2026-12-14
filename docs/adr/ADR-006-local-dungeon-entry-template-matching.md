@@ -5,7 +5,13 @@
 
 ## Context
 
-The dungeon-entry menu has variable dungeon names, descriptions, backgrounds, monster portraits and boss portraits. The project has three canonical original screenshots in `docs/assets/reference/`: two open menus and one locked menu. All are verified JPEGs at 1220×2712. The locked example displays «ЗАКРЫТО» instead of «СПУСТИТЬСЯ» while retaining «НАЗАД».
+The dungeon-entry menu has variable dungeon names, descriptions, backgrounds, monster portraits and boss portraits. The project has three canonical original screenshots in `docs/assets/reference/`, all verified JPEGs at 1220×2712 and preserved without editing:
+
+- `Вход в подземелье.jpg` — 1,944,753 bytes; open «ВХОД В СКЛЕП — СТУПЕНЬ 2».
+- `Вход в подземелье 2.jpg` — 2,183,918 bytes; open «КРЫСИНЫЕ ТУННЕЛИ — СТУПЕНЬ 1».
+- `Вход в подземелье 3 (закрыто).jpg` — 1,679,184 bytes; locked «ЗАТОПЛЕННЫЕ КАТАКОМБЫ».
+
+The locked example displays «ЗАКРЫТО» instead of «СПУСТИТЬСЯ» while retaining «НАЗАД».
 
 The runtime previously used a manually embedded compact feature bank derived from earlier 691×1536 samples. That created a drift risk: the documented high-resolution originals could change without updating the actual runtime templates.
 
@@ -36,4 +42,4 @@ Automated regression tests and CI must pass for the exact commit. The open and l
 
 ## Current validation status (2026-12-14)
 
-The three original JPEG references are committed and documented. The Gradle build-time template generator is implemented at branch head `0132cada8f7bcf3a748ae4f4d83a18dbb33db896`, but push CI #589 and PR CI #590 fail at Android unit tests (Kotlin core checks pass). No APK was built from this commit, and the open/locked behavior has not been verified on a physical device or in-game. This ADR records the design decision; it does not imply runtime validation.
+The three original JPEG references are committed and documented. The Gradle build-time template generator is implemented in app-code commit `0132cada8f7bcf3a748ae4f4d83a18dbb33db896`, but push CI #589 and PR CI #590 fail at Android unit tests (Kotlin core checks pass). No APK was built from this commit, and the open/locked behavior has not been verified on a physical device or in-game. This ADR records the design decision; it does not imply runtime validation.
