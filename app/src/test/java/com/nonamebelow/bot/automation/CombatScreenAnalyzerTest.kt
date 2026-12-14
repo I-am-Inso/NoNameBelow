@@ -5,6 +5,7 @@ import com.nonamebelow.bot.platform.NormalizedPoint
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import java.io.ByteArrayInputStream
 import java.io.DataInputStream
 import java.util.Base64
@@ -144,6 +145,9 @@ class CombatScreenAnalyzerTest {
             NormalizedPoint(0.50f, 0.928f),
             observation.target(GameTarget.DESCEND_DUNGEON, 0.95f)?.point,
         )
+        val command = assertIs<BotCommand.Tap>(GameAutomationPolicy().decide(observation))
+        assertEquals(GameTarget.DESCEND_DUNGEON, command.target)
+        assertEquals(NormalizedPoint(0.50f, 0.928f), command.point)
     }
 
     private data class FixtureRoi(
