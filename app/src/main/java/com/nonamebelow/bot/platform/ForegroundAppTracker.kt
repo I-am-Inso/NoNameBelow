@@ -37,4 +37,10 @@ class ForegroundAppTracker(private val ownPackageName: String) {
     fun clearSession() {
         targetPackage = null
     }
+
+    @Synchronized
+    fun resetObservation() {
+        targetPackage = null
+        latestExternalPackage = null
+    }
 }
