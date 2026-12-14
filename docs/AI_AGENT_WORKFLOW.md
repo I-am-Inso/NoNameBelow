@@ -59,7 +59,7 @@
 
 - **Use this branch for all new project work:** `fix/dungeon-entry-loading-and-overlay-safety`.
 - **Last CI-verified code commit:** `c2cda2eb8f09dfbb5ff56b739a10f80f36ff3233` (PR #10).
-- **Current unverified code commit:** `14f9a40686cd1e9841d439ea519d64b4ef9844c0` adds notification controls and user-triggered local JSONL log export; CI for this change is pending.
+- **Current unverified code commit:** `c636e794417a5774132a1f0ba9b32bb0d093a8df` adds notification controls and user-triggered local JSONL log export; CI for this change is pending.
 - Until that CI succeeds, the last published/verified APK remains `ci-build-492-1`; it does not contain these new features.
 - Do not start new work from older feature/fix branches or switch to another branch unless the user explicitly requests it. Continue from the current head of this branch and re-check it before each write.
 - PR #9 / `feature/minimap-navigation-reliability` is the predecessor/base layer of PR #10, not the active work target. Its commits are already in the ancestry of the current integration branch; preserve it as history.
