@@ -1,31 +1,18 @@
 # CURRENT PROJECT STATE — 2026-12-14
 
-## Latest change — foreground notification controls
+## Latest changes — notification controls and local log export
 
 - **Working branch:** `fix/dungeon-entry-loading-and-overlay-safety`.
-- **Current branch HEAD:** `ed8b1546e6d1d5c82b8ada2a311a8e892a568e3a` (the code change is `e5b7a87aae27b762bb222c367e100c2ad1855464`; later commits add its spec and plan).
-- **Implemented in code:** the MediaProjection foreground notification now exposes Pause while RUNNING, Resume only when capture + Accessibility + target-app focus are ready, and Stop all. Notification text/actions refresh when bot state or foreground focus changes. Resume prerequisites are re-checked when the notification action is invoked.
-- **New code:** `BotNotificationPolicy.kt`, `MediaProjectionCaptureService.kt`; tests in `BotNotificationPolicyTest.kt`; design/plan in `docs/superpowers/specs/2026-12-14-foreground-notification-controls-design.md` and `docs/superpowers/plans/2026-12-14-foreground-notification-controls.md`.
-- **CI:** push run [#513](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49297135632) and PR run [#514](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49297142047) are in progress; Kotlin core checks passed, Android unit tests are running. No new APK has been published for this change.
-- **Last published APK remains:** [ci-build-492-1](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-492-1/app-debug.apk), SHA-256 `8f41d4e33bafc607224852089fbefa5cc21f3226161a6aa7e8660baeaa111f12`. It does **not** include notification controls.
-- **Device/game verification:** not tested. New notification actions require a physical-device test after CI and APK publication.
-- **Next step:** complete exact-commit CI, publish the CI-built APK, then verify Pause / focus-loss / manual Resume / Stop all from the Android notification.
-
-
-> **Единственная активная ветка разработки:** `fix/dungeon-entry-loading-and-overlay-safety`. Все новые изменения продолжать от её актуального HEAD. Не переключаться на старые ветки и не создавать параллельные feature-ветки без отдельной необходимости и согласования.
-
-- **Последний проверенный кодовый коммит:** [`c2cda2eb8f09dfbb5ff56b739a10f80f36ff3233`](https://github.com/I-am-Inso/NoNameBelowBot/commit/c2cda2eb8f09dfbb5ff56b739a10f80f36ff3233).
-- **Активный интеграционный PR:** [#10 — Fix dungeon entry and loading recovery](https://github.com/I-am-Inso/NoNameBelowBot/pull/10), ветка `fix/dungeon-entry-loading-and-overlay-safety`, base `feature/minimap-navigation-reliability`. PR остаётся OPEN/DRAFT; не сливать и не закрывать без явного разрешения.
-- **Родительский слой:** PR [#9](https://github.com/I-am-Inso/NoNameBelowBot/pull/9) / `feature/minimap-navigation-reliability` — предшествующая навигационная основа, уже включённая в историю текущей интеграционной ветки. Это не отдельная ветка для дальнейшей разработки.
-- **CI точного кодового коммита c2cda2e:** push run [#492](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49294681240) — PASS; PR run [#493](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49294696363) — PASS. Kotlin core checks, Android unit tests и debug APK build завершились успешно.
-- **Последняя актуальная сборка:** [APK ci-build-492-1](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-492-1/app-debug.apk), источник — точно коммит `c2cda2eb8f09dfbb5ff56b739a10f80f36ff3233`, SHA-256: `8f41d4e33bafc607224852089fbefa5cc21f3226161a6aa7e8660baeaa111f12`. Все более ранние APK — старые сборки; для текущей проверки использовать только эту.
-- **Focus Watch:** реализован в коде и покрыт unit-тестами. При смене foreground-приложения бот ставится на паузу; возврат в игру не возобновляет его автоматически; касание блокируется при потере фокуса. AccessibilityService получает только `TYPE_WINDOW_STATE_CHANGED`, `canRetrieveWindowContent=false`.
-- **Проверка на телефоне / в игре:** текущий APK пока НЕ проверен на устройстве. Смена приложения, системная шторка, возврат и ручное продолжение требуют проверки на реальном телефоне. Полный игровой забег не подтверждён.
-- **Следующий шаг:** установить именно `ci-build-492-1` и выполнить короткую проверку Focus Watch, затем продолжить практическую проверку входа и навигации.
-
-**Правило актуальности веток:** остальные ветки, старые коммиты и старые APK сохраняются только как история/резерв/предшествующие слои. Не продолжать работу в них и не удалять их ради «чистоты». PR #9 сохраняется как родительская основа PR #10. Настройка default branch самого GitHub-репозитория пока остаётся `work/android-capture-input-spike`; это не меняет указанную выше активную ветку разработки.
-
----
+- **Current branch HEAD:** `9facc9e32a971d6c170df8105f22fc5f8ec0d9a4` (docs-only plan commit; current code changes are notification controls and local log export).
+- **Notification controls implemented in code:** the MediaProjection foreground notification exposes Pause while RUNNING, Resume only when capture + Accessibility + target-app focus are ready, and Stop all. Text/actions refresh when bot state or foreground focus changes; Resume prerequisites are re-checked when the action is invoked.
+- **Local log export implemented in code:** a main-screen action uses Android's document picker to export the previous and active bounded JSONL journals in chronological order. No storage permission, ADB, cloud service, or screenshot export is involved.
+- **Code files:** `BotNotificationPolicy.kt`, `MediaProjectionCaptureService.kt`, `RunEventLogExporter.kt`, `MainActivity.kt`; tests: `BotNotificationPolicyTest.kt`, `RunEventLogExporterTest.kt`.
+- **Specs/plans:** `docs/superpowers/specs/2026-12-14-foreground-notification-controls-design.md`, `docs/superpowers/plans/2026-12-14-foreground-notification-controls.md`, `docs/superpowers/specs/2026-12-14-local-run-log-export-design.md`, `docs/superpowers/plans/2026-12-14-local-run-log-export.md`.
+- **Latest code commit:** `14f9a40686cd1e9841d439ea519d64b4ef9844c0`; preceding feature commits add notification policy, service actions, and exporter tests.
+- **CI:** new push/PR runs for the current HEAD are pending/starting; earlier runs #513/#514 were superseded by later commits. No CI PASS is claimed yet for the final HEAD.
+- **Last published APK remains:** [ci-build-492-1](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-492-1/app-debug.apk), SHA-256 `8f41d4e33bafc607224852089fbefa5cc21f3226161a6aa7e8660baeaa111f12`. It does **not** include notification controls or log export.
+- **Device/game verification:** not tested. Notification actions and document-picker export require physical-device checks after CI and APK publication.
+- **Next step:** complete CI for the current branch HEAD, use the resulting APK, then test Pause / focus-loss / manual Resume / Stop all and export the journal from Android.
 
 # No Name Below Bot — Project Roadmap & Development Log
 
