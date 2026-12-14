@@ -441,6 +441,81 @@ class GameAutomationEngineTest {
     }
 
     @Test
+    fun homeMenuLoadingAndFloorMapFormOneConfirmedDungeonEntrySequence() = runBlocking {
+        var now = 1_000L
+        var current = GameObservation(
+            state = GameState.HOME,
+            stateConfidence = 0.99f,
+            targets = listOf(
+                DetectedTarget(GameTarget.ENTER_DUNGEON, NormalizedPoint(0.847f, 0.319f), 0.99f),
+            ),
+            capturedAtMillis = now,
+            frameWidth = 1220,
+            frameHeight = 2712,
+        )
+        val input = RecordingInput()
+        val events = mutableListOf<AutomationEvent>()
+        val engine = GameAutomationEngine(
+            recognizer = GameScreenRecognizer { current.copy(capturedAtMillis = it.capturedAtMillis) },
+            policy = GameAutomationPolicy(),
+            input = input,
+            events = AutomationEventSink { events += it },
+            clockMillis = { now },
+        )
+        engine.start()
+
+        val enter = assertIs<BotCommand.Tap>(engine.process(frame(now)).command)
+        assertEquals(GameTarget.ENTER_DUNGEON, enter.target)
+        assertEquals(1, input.points.size)
+
+        now = 3_000L
+        current = GameObservation(
+            state = GameState.DUNGEON_ENTRY_MENU,
+            stateConfidence = 0.96f,
+            targets = listOf(
+                DetectedTarget(GameTarget.DESCEND_DUNGEON, NormalizedPoint(0.50f, 0.928f), 0.96f),
+            ),
+            capturedAtMillis = now,
+            frameWidth = 1220,
+            frameHeight = 2712,
+        )
+        val descend = assertIs<BotCommand.Tap>(engine.process(frame(now)).command)
+        assertEquals(GameTarget.DESCEND_DUNGEON, descend.target)
+        assertEquals(2, input.points.size)
+        assertEquals(NormalizedPoint(0.50f, 0.928f), input.points.last())
+
+        now = 5_000L
+        current = GameObservation(
+            state = GameState.DUNGEON_ENTRY,
+            stateConfidence = 0.96f,
+            targets = emptyList(),
+            capturedAtMillis = now,
+            frameWidth = 1220,
+            frameHeight = 2712,
+        )
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        assertEquals(2, input.points.size)
+
+        now = 7_000L
+        current = GameObservation(
+            state = GameState.FLOOR_MAP,
+            stateConfidence = 0.96f,
+            targets = emptyList(),
+            capturedAtMillis = now,
+            frameWidth = 1220,
+            frameHeight = 2712,
+        )
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        assertEquals(2, input.points.size)
+        assertTrue(events.any {
+            it.name == "POSTCONDITION_CONFIRMED" && it.detail == GameState.DUNGEON_ENTRY_MENU.name
+        })
+        assertTrue(events.any {
+            it.name == "POSTCONDITION_CONFIRMED" && it.detail == GameState.FLOOR_MAP.name
+        })
+    }
+
+    @Test
     fun unknownTransitionWaitsForMapAndOnlyPausesAfterGracePeriod() = runBlocking {
         var now = 1_000L
         var state = GameState.UNKNOWN
