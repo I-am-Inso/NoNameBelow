@@ -1,6 +1,6 @@
 # Live screen recognition and fresh-frame diagnostics Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans or superpowers:subagent-driven-development to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans or superpowers:subagent-driven-development to implement this plan task-by-task. Steps use checkbox (`- [x]`) syntax for tracking.
 
 **Goal:** Correct the measured dungeon-entry-menu false negative and make the overlay show whether its screen classification is fresh.
 
@@ -41,12 +41,12 @@
 - Preserve `DungeonScreenRecognizer.recognize(ScreenFrame): GameObservation`.
 - Preserve the existing DESCEND_DUNGEON normalized point (0.50, 0.928).
 
-- [ ] Add a JVM test that reconstructs a real ScreenFrame from the exact per-sample predicate mask derived from the supplied screenshot and asserts DUNGEON_ENTRY_MENU, not HOME.
+- [x] Add a JVM test that reconstructs a real ScreenFrame from the exact per-sample predicate mask derived from the supplied screenshot and asserts DUNGEON_ENTRY_MENU, not HOME.
 - [x] Assert the resulting GameObservation exposes only DESCEND_DUNGEON at (0.50, 0.928), and GameAutomationPolicy selects BotCommand.Tap(DESCEND_DUNGEON).
 - [x] Confirm the real-frame descend ROI is 3.926%, below the former 4.5% threshold; the screenshot regression passes with the corrected 3.0% threshold.
-- [ ] Change only the necessary threshold/precedence so the real screenshot passes while the other structural anchors remain required.
-- [ ] Run focused recognizer tests and verify GREEN, including existing synthetic HOME/menu/loading/combat cases.
-- [ ] Commit the test fixture and recognizer fix.
+- [x] Change only the necessary threshold/precedence so the real screenshot passes while the other structural anchors remain required.
+- [x] Run focused recognizer tests and verify GREEN, including existing synthetic HOME/menu/loading/combat cases.
+- [x] Commit the test fixture and recognizer fix.
 
 ### Task 2: Fresh-frame analysis telemetry and responsive cadence
 
@@ -60,22 +60,22 @@
 - Keep one in-flight analysis job; do not process frames concurrently.
 - Keep the engine's maximum-frame-age fail-safe.
 
-- [ ] Track received frames and completed analyses separately.
-- [ ] Display the last analyzed frame age and analyzed-frame count in the overlay diagnostic text.
-- [ ] Ensure an analysis result with null observation (including stale-frame rejection) replaces the previous screen label with an explicit unavailable/stale label.
-- [ ] Reduce `ANALYSIS_INTERVAL_MS` from 1000 ms to 250 ms; retain the single in-flight guard.
-- [ ] Verify no old observation is retained after a completed null/stale result and no concurrent analysis can start.
-- [ ] Add compact overlay sizing: tighter padding, smaller status/header text, 40 dp buttons and 210–220 dp bounded width while preserving Pause/Resume/Stop.
-- [ ] Run the full Android unit-test suite; inspect the diff and CI result for the exact commit. Do not run assembleDebug or publish an APK in this phase.
-- [ ] Update `docs/PROJECT_ROADMAP.md` with commit, CI, explicit no-APK status, device/game status and next step.
+- [x] Track received frames and completed analyses separately.
+- [x] Display the last analyzed frame age and analyzed-frame count in the overlay diagnostic text.
+- [x] Ensure an analysis result with null observation (including stale-frame rejection) replaces the previous screen label with an explicit unavailable/stale label.
+- [x] Reduce `ANALYSIS_INTERVAL_MS` from 1000 ms to 250 ms; retain the single in-flight guard.
+- [x] Verify no old observation is retained after a completed null/stale result and no concurrent analysis can start.
+- [x] Add compact overlay sizing: tighter padding, smaller status/header text, 40 dp buttons and 210–220 dp bounded width while preserving Pause/Resume/Stop.
+- [x] Run the full Android unit-test suite; inspect the diff and CI result for the exact commit. Do not run assembleDebug or publish an APK in this phase.
+- [x] Update `docs/PROJECT_ROADMAP.md` with commit, CI, explicit no-APK status, device/game status and next step.
 
 ## Task 3: Compact floating overlay
 
 **Files:**
 - Modify: `app/src/main/java/com/nonamebelow/bot/platform/FloatingBotOverlayService.kt`
 
-- [ ] Reduce overlay padding, header/status font sizes, minimum width and button height without changing button actions or input safety.
-- [ ] Keep the emergency Stop and Pause/Resume controls visible and legible.
+- [x] Reduce overlay padding, header/status font sizes, minimum width and button height without changing button actions or input safety.
+- [x] Keep the emergency Stop and Pause/Resume controls visible and legible.
 
 ## Verification
 
