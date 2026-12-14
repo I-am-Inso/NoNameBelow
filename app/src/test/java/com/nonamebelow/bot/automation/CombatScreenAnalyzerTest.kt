@@ -339,4 +339,45 @@ class CombatScreenAnalyzerTest {
         }
     }
 
+
+    @Test
+    fun russianOcrResolvesAmbiguousEntryMenuOnlyWithMatchingGeometry() = runBlocking {
+        val frame = canonicalReferenceFrame("Вход в подземелье.jpg")
+        fillRegion(frame, 0.15f, 0.05f, 0.85f, 0.13f, 0, 0, 0)
+        val evidence = requireNotNull(
+            DungeonEntryOcrInterpreter.interpret("СПУСТИТЬСЯ", 0.94f, "НАЗАД", 0.92f),
+        )
+
+        assertEquals(CombatVisualState.DUNGEON_ENTRY_MENU_UNCERTAIN, analyzer.analyze(frame).state)
+        assertEquals(CombatVisualState.DUNGEON_ENTRY_MENU, analyzer.analyze(frame, evidence).state)
+
+        val observation = DungeonScreenRecognizer(
+            entryMenuTextReader = DungeonEntryTextFrameReader { evidence },
+        ).recognize(frame)
+        assertEquals(GameState.DUNGEON_ENTRY_MENU, observation.state)
+        assertEquals(listOf(GameTarget.DESCEND_DUNGEON), observation.targets.map { it.kind })
+    }
+
+    @Test
+    fun russianOcrCannotCreateEntryTargetWithoutGeometricAnchors() {
+        val frame = syntheticFrame(
+            Paint(0.15f, 0.05f, 0.85f, 0.13f, 230, 230, 205),
+        )
+        val evidence = requireNotNull(
+            DungeonEntryOcrInterpreter.interpret("СПУСТИТЬСЯ", 0.96f, "НАЗАД", 0.96f),
+        )
+
+        assertEquals(CombatVisualState.NONE, analyzer.analyze(frame, evidence).state)
+    }
+
+    @Test
+    fun russianOcrCannotUpgradeLockedEntryMenuToOpen() {
+        val frame = canonicalReferenceFrame("Вход в подземелье 3 (закрыто).jpg")
+        val evidence = requireNotNull(
+            DungeonEntryOcrInterpreter.interpret("СПУСТИТЬСЯ", 0.96f, "НАЗАД", 0.96f),
+        )
+
+        assertEquals(CombatVisualState.DUNGEON_ENTRY_MENU_CLOSED, analyzer.analyze(frame, evidence).state)
+    }
+
 }
