@@ -1,6 +1,6 @@
 # Navigation validation status
 
-Date: 2026-12-13
+Date: 2026-12-14
 
 ## Device feedback
 
@@ -24,7 +24,7 @@ The previous analyzer also used a fixed 4-pixel cell size. That changed the logi
 
 ## Navigation implementation in feature/navigation-rework-diagnostics
 
-Hybrid input selection is wired into the live policy (Build 127 CI passed; device verification pending):
+Hybrid input selection is wired into the live policy (code commit `ae9d13684dd368c1d3a0101c77e8d833036b11f8`; push CI #378 and PR CI #379 passed; device verification pending):
 - Route length of 4 or more grid steps selects a confirmed open minimap destination.
 - Shorter approaches select a directional point on the main game field.
 - The minimap tap coordinate is the normalized center of the selected walkable goal cell.
@@ -61,12 +61,13 @@ The media were examined in the local analysis environment only. No raw screensho
 
 ## Latest automated verification
 
-- Source commit: `ad2aafa2dce6e60c3e92211b3a4ae3fc0af10598`.
-- Build 127 push CI: PASS — Kotlin core checks, Android unit tests, assembleDebug, APK release publication.
-- Build 128 pull-request CI: PASS.
-- APK release: [ci-build-127-1](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-127-1).
-- SHA-256: `4e067b7d34fb953d85355ac9ac6c1f611a701df740bfd935bfce94ee2763f1e8`.
-- Device verification: not yet performed.
+- Implementation commit: `ae9d13684dd368c1d3a0101c77e8d833036b11f8`.
+- Push CI #378: PASS — Kotlin core checks, Android unit tests, assembleDebug and APK release publication.
+- PR CI #379: PASS — Kotlin core checks, Android unit tests and assembleDebug.
+- APK release: [ci-build-378-1](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-378-1).
+- Direct APK: [app-debug.apk](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-378-1/app-debug.apk).
+- SHA-256: `df7221485c845ebd14bc72943eeb8a8f41ef83702107e4ee74bd52f216a508c1`.
+- Device/game verification: not yet performed.
 
 ## Navigation-memory integration status
 

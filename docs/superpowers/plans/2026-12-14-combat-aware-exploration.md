@@ -43,11 +43,11 @@
 - `CombatVisualState`: NONE, DUNGEON_ENTRY, COMBAT, COMBAT_RESULT.
 - `DungeonScreenRecognizer` returns corresponding GameState before applying the existing FLOOR_MAP-only anchor requirement, but after HOME recognition.
 
-- [ ] **Step 1: Write failing tests** for active battle cues, victory overlay, entry/loading title, and a normal minimap room whose title contains “БОЕВАЯ КОМНАТА”.
-- [ ] **Step 2: Run the focused JVM tests** and confirm they fail because the analyzer/state recognition is missing.
-- [ ] **Step 3: Implement normalized, bounded pixel sampling** with multiple independent cues; unmatched frames return NONE.
-- [ ] **Step 4: Integrate classification** into DungeonScreenRecognizer without changing the existing HOME and FLOOR_MAP paths.
-- [ ] **Step 5: Run focused tests and all Android unit tests.**
+- [x] **Step 1: Write failing tests** for active battle cues, victory overlay, entry/loading title, and a normal minimap room whose title contains “БОЕВАЯ КОМНАТА”.
+- [x] **Step 2: Run the focused JVM tests** and confirm they fail because the analyzer/state recognition is missing.
+- [x] **Step 3: Implement normalized, bounded pixel sampling** with multiple independent cues; unmatched frames return NONE.
+- [x] **Step 4: Integrate classification** into DungeonScreenRecognizer without changing the existing HOME and FLOOR_MAP paths.
+- [x] **Step 5: Run focused tests and all Android unit tests.**
 
 ### Task 2: Wait-only combat policy and interruption of pending movement
 
@@ -62,11 +62,11 @@
 - Confirmed COMBAT/COMBAT_RESULT interrupts pending movement: cancel the expected directed edge, clear pending movement/expected-state timers, stop input, record `COMBAT_INTERRUPTED_ACTION`, and return Wait.
 - Navigation memory for the current floor is preserved.
 
-- [ ] **Step 1: Write failing tests** proving wait-only policy and immediate cancellation of an in-flight movement when combat is recognized.
+- [x] **Step 1: Write failing tests** proving wait-only policy and immediate cancellation of an in-flight movement when combat is recognized.
 - [x] **Step 2:** Test-first CI exposed the missing behavior and the test assertion issue; the corrected suite passed after implementation.
-- [ ] **Step 3: Implement the wait-only policy and early engine interruption branch.**
-- [x] **Step 4:** Kotlin core checks, Android unit tests and assembleDebug passed in push CI #378 and PR CI #379.**
-- [ ] **Step 5: Inspect the diff for accidental input paths during combat and commit the implementation.**
+- [x] **Step 3: Implement the wait-only policy and early engine interruption branch.**
+- [x] **Step 4:** Kotlin core checks, Android unit tests and assembleDebug passed in push CI #378 and PR CI #379.
+- [x] **Step 5: Inspect the diff for accidental input paths during combat and commit the implementation.**
 
 ### Task 3: Roadmap and delivery verification
 
