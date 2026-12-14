@@ -38,6 +38,7 @@ class FramePixelInputDispatchJUnitTest {
         )
 
         engine.start()
+        engine.process(frame) // classify HOME and wait for a consistent second frame
         val result = engine.process(frame)
 
         assertEquals(InputResult.Dispatched, result.inputResult)
