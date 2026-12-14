@@ -38,12 +38,15 @@ class CombatScreenAnalyzer(
         val rightControl = ratio(frame, BATTLE_RIGHT_CONTROL_ROI, ::isWarmGoldPixel)
         val floorBadge = ratio(frame, FLOOR_BADGE_ROI, ::isLightNeutralPixel)
 
-        return redHealth >= MIN_ENEMY_RED_RATIO &&
-            greenHealth >= MIN_ENEMY_GREEN_RATIO &&
-            battlePanel >= MIN_BATTLE_PANEL_DARK_RATIO &&
+        val battleLayoutConfirmed = battlePanel >= MIN_BATTLE_PANEL_DARK_RATIO &&
             leftControl >= MIN_BATTLE_CONTROL_GOLD_RATIO &&
             rightControl >= MIN_BATTLE_CONTROL_GOLD_RATIO &&
             floorBadge >= MIN_FLOOR_BADGE_TEXT_RATIO
+        val enemyHealthBarsVisible = redHealth >= MIN_ENEMY_RED_RATIO &&
+            greenHealth >= MIN_ENEMY_GREEN_RATIO
+
+        return battleLayoutConfirmed &&
+            (enemyHealthBarsVisible || battlePanel >= STRONG_BATTLE_PANEL_DARK_RATIO)
     }
 
     private fun isCombatResult(frame: ScreenFrame): Boolean {
@@ -143,6 +146,7 @@ class CombatScreenAnalyzer(
         const val MIN_ENEMY_RED_RATIO = 0.035f
         const val MIN_ENEMY_GREEN_RATIO = 0.025f
         const val MIN_BATTLE_PANEL_DARK_RATIO = 0.78f
+        const val STRONG_BATTLE_PANEL_DARK_RATIO = 0.90f
         const val MIN_BATTLE_CONTROL_GOLD_RATIO = 0.020f
         const val MIN_FLOOR_BADGE_TEXT_RATIO = 0.004f
         const val MIN_RESULT_BANNER_RATIO = 0.045f
