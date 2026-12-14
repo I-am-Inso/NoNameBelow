@@ -1,5 +1,17 @@
 # CURRENT PROJECT STATE — 2026-12-14
 
+## Latest change — foreground notification controls
+
+- **Working branch:** `fix/dungeon-entry-loading-and-overlay-safety`.
+- **Current branch HEAD:** `ed8b1546e6d1d5c82b8ada2a311a8e892a568e3a` (the code change is `e5b7a87aae27b762bb222c367e100c2ad1855464`; later commits add its spec and plan).
+- **Implemented in code:** the MediaProjection foreground notification now exposes Pause while RUNNING, Resume only when capture + Accessibility + target-app focus are ready, and Stop all. Notification text/actions refresh when bot state or foreground focus changes. Resume prerequisites are re-checked when the notification action is invoked.
+- **New code:** `BotNotificationPolicy.kt`, `MediaProjectionCaptureService.kt`; tests in `BotNotificationPolicyTest.kt`; design/plan in `docs/superpowers/specs/2026-12-14-foreground-notification-controls-design.md` and `docs/superpowers/plans/2026-12-14-foreground-notification-controls.md`.
+- **CI:** push run [#513](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49297135632) and PR run [#514](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49297142047) are in progress; Kotlin core checks passed, Android unit tests are running. No new APK has been published for this change.
+- **Last published APK remains:** [ci-build-492-1](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-492-1/app-debug.apk), SHA-256 `8f41d4e33bafc607224852089fbefa5cc21f3226161a6aa7e8660baeaa111f12`. It does **not** include notification controls.
+- **Device/game verification:** not tested. New notification actions require a physical-device test after CI and APK publication.
+- **Next step:** complete exact-commit CI, publish the CI-built APK, then verify Pause / focus-loss / manual Resume / Stop all from the Android notification.
+
+
 > **Единственная активная ветка разработки:** `fix/dungeon-entry-loading-and-overlay-safety`. Все новые изменения продолжать от её актуального HEAD. Не переключаться на старые ветки и не создавать параллельные feature-ветки без отдельной необходимости и согласования.
 
 - **Последний проверенный кодовый коммит:** [`c2cda2eb8f09dfbb5ff56b739a10f80f36ff3233`](https://github.com/I-am-Inso/NoNameBelowBot/commit/c2cda2eb8f09dfbb5ff56b739a10f80f36ff3233).
