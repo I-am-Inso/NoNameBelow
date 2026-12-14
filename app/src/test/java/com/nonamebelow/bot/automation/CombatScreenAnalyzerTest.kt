@@ -168,7 +168,7 @@ class CombatScreenAnalyzerTest {
         val observation = DungeonScreenRecognizer().recognize(frame)
         assertEquals(GameState.DUNGEON_ENTRY_LOCKED, observation.state)
         assertTrue(observation.targets.isEmpty())
-        assertIs<BotCommand.Wait>(GameAutomationPolicy().decide(observation))
+        assertTrue(GameAutomationPolicy().decide(observation) is BotCommand.Wait)
     }
 
     @Test
