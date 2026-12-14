@@ -56,6 +56,24 @@ class DungeonScreenRecognizer(
         }
 
         when (combatScreenAnalyzer.classify(frame)) {
+            CombatVisualState.DUNGEON_ENTRY_MENU -> {
+                previousPlayerCell = null
+                stablePlayerFrames = 0
+                return GameObservation(
+                    state = GameState.DUNGEON_ENTRY_MENU,
+                    stateConfidence = 0.96f,
+                    targets = listOf(
+                        DetectedTarget(
+                            kind = GameTarget.DESCEND_DUNGEON,
+                            point = com.nonamebelow.bot.platform.NormalizedPoint(0.50f, 0.928f),
+                            confidence = 0.96f,
+                        ),
+                    ),
+                    capturedAtMillis = frame.capturedAtMillis,
+                    frameWidth = frame.width,
+                    frameHeight = frame.height,
+                )
+            }
             CombatVisualState.DUNGEON_ENTRY -> {
                 previousPlayerCell = null
                 stablePlayerFrames = 0
