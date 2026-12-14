@@ -11,6 +11,7 @@ import com.nonamebelow.bot.platform.ScreenFrame
  */
 enum class CombatVisualState {
     NONE,
+    DUNGEON_ENTRY_MENU,
     DUNGEON_ENTRY,
     COMBAT,
     COMBAT_RESULT,
@@ -24,6 +25,7 @@ class CombatScreenAnalyzer(
     }
 
     fun classify(frame: ScreenFrame): CombatVisualState {
+        if (isDungeonEntryMenu(frame)) return CombatVisualState.DUNGEON_ENTRY_MENU
         if (isCombatResult(frame)) return CombatVisualState.COMBAT_RESULT
         if (isActiveCombat(frame)) return CombatVisualState.COMBAT
         if (isDungeonEntry(frame)) return CombatVisualState.DUNGEON_ENTRY
@@ -63,13 +65,24 @@ class CombatScreenAnalyzer(
             floorBadge >= MIN_FLOOR_BADGE_TEXT_RATIO
     }
 
+    private fun isDungeonEntryMenu(frame: ScreenFrame): Boolean {
+        val title = ratio(frame, ENTRY_MENU_TITLE_ROI, ::isLightNeutralPixel)
+        val descendButton = ratio(frame, DESCEND_BUTTON_ROI, ::isWarmGoldPixel)
+        val backButton = ratio(frame, ENTRY_BACK_BUTTON_ROI, ::isWarmGoldPixel)
+        val minimap = ratio(frame, ENTRY_MENU_MINIMAP_ROI, ::isWarmGoldPixel)
+        return title >= MIN_ENTRY_MENU_TITLE_RATIO &&
+            descendButton >= MIN_DESCEND_BUTTON_GOLD_RATIO &&
+            backButton >= MIN_ENTRY_BACK_GOLD_RATIO &&
+            minimap < MAX_ENTRY_MENU_MINIMAP_GOLD_RATIO
+    }
+
     private fun isDungeonEntry(frame: ScreenFrame): Boolean {
-        val title = ratio(frame, ENTRY_TITLE_ROI, ::isLightNeutralPixel)
-        val layerLabel = ratio(frame, ENTRY_LAYER_ROI, ::isWarmGoldPixel)
-        val floorBadge = ratio(frame, FLOOR_BADGE_ROI, ::isLightNeutralPixel)
-        return title >= MIN_ENTRY_TITLE_RATIO &&
-            layerLabel >= MIN_ENTRY_LAYER_GOLD_RATIO &&
-            floorBadge < MAX_ENTRY_FLOOR_BADGE_RATIO
+        val title = ratio(frame, ENTRY_TRANSITION_TITLE_ROI, ::isLightNeutralPixel)
+        val layerLabel = ratio(frame, ENTRY_TRANSITION_LAYER_ROI, ::isLightNeutralPixel)
+        val minimap = ratio(frame, ENTRY_MENU_MINIMAP_ROI, ::isWarmGoldPixel)
+        return title >= MIN_ENTRY_TRANSITION_TITLE_RATIO &&
+            layerLabel >= MIN_ENTRY_TRANSITION_LAYER_RATIO &&
+            minimap < MAX_ENTRY_MENU_MINIMAP_GOLD_RATIO
     }
 
     private fun ratio(
@@ -140,8 +153,12 @@ class CombatScreenAnalyzer(
         val BATTLE_RIGHT_CONTROL_ROI = Roi(0.85f, 0.08f, 0.99f, 0.21f)
         val FLOOR_BADGE_ROI = Roi(0.015f, 0.015f, 0.19f, 0.13f)
         val RESULT_BANNER_ROI = Roi(0.30f, 0.20f, 0.70f, 0.30f)
-        val ENTRY_TITLE_ROI = Roi(0.35f, 0.62f, 0.65f, 0.71f)
-        val ENTRY_LAYER_ROI = Roi(0.35f, 0.72f, 0.65f, 0.79f)
+        val ENTRY_MENU_TITLE_ROI = Roi(0.15f, 0.05f, 0.85f, 0.13f)
+        val DESCEND_BUTTON_ROI = Roi(0.05f, 0.895f, 0.95f, 0.935f)
+        val ENTRY_BACK_BUTTON_ROI = Roi(0.05f, 0.94f, 0.95f, 0.98f)
+        val ENTRY_MENU_MINIMAP_ROI = Roi(0.049f, 0.734f, 0.246f, 0.830f)
+        val ENTRY_TRANSITION_TITLE_ROI = Roi(0.30f, 0.05f, 0.70f, 0.13f)
+        val ENTRY_TRANSITION_LAYER_ROI = Roi(0.30f, 0.10f, 0.70f, 0.18f)
 
         const val MIN_ENEMY_RED_RATIO = 0.035f
         const val MIN_ENEMY_GREEN_RATIO = 0.025f
@@ -151,8 +168,11 @@ class CombatScreenAnalyzer(
         const val MIN_FLOOR_BADGE_TEXT_RATIO = 0.004f
         const val MIN_RESULT_BANNER_RATIO = 0.045f
         const val MAX_RESULT_PANEL_DARK_RATIO = 0.08f
-        const val MIN_ENTRY_TITLE_RATIO = 0.020f
-        const val MIN_ENTRY_LAYER_GOLD_RATIO = 0.003f
-        const val MAX_ENTRY_FLOOR_BADGE_RATIO = 0.004f
+        const val MIN_ENTRY_MENU_TITLE_RATIO = 0.060f
+        const val MIN_DESCEND_BUTTON_GOLD_RATIO = 0.045f
+        const val MIN_ENTRY_BACK_GOLD_RATIO = 0.025f
+        const val MAX_ENTRY_MENU_MINIMAP_GOLD_RATIO = 0.020f
+        const val MIN_ENTRY_TRANSITION_TITLE_RATIO = 0.10f
+        const val MIN_ENTRY_TRANSITION_LAYER_RATIO = 0.10f
     }
 }
