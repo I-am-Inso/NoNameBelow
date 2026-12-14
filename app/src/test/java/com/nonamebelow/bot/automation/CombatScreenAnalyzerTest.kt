@@ -102,4 +102,27 @@ class CombatScreenAnalyzerTest {
         }
         return ScreenFrame(width, height, 1_000L, pixels)
     }
+
+    @Test
+    fun dungeonEntryMenuRequiresDescendAndBackControlsWithoutMinimap() {
+        val frame = syntheticFrame(
+            Paint(0.15f, 0.05f, 0.85f, 0.13f, 210, 150, 55),
+            Paint(0.015f, 0.015f, 0.19f, 0.13f, 230, 230, 230),
+            Paint(0.05f, 0.895f, 0.95f, 0.935f, 210, 150, 55),
+            Paint(0.05f, 0.94f, 0.95f, 0.98f, 210, 150, 55),
+        )
+        assertEquals(CombatVisualState.DUNGEON_ENTRY_MENU, analyzer.classify(frame))
+        assertEquals(GameState.DUNGEON_ENTRY_MENU, runBlocking { DungeonScreenRecognizer().recognize(frame) }.state)
+    }
+
+    @Test
+    fun loadingTransitionUsesTopTitleAndLayerAndDoesNotRequireMissingFloorBadge() {
+        val frame = syntheticFrame(
+            Paint(0.30f, 0.05f, 0.70f, 0.13f, 230, 230, 230),
+            Paint(0.30f, 0.10f, 0.70f, 0.18f, 210, 145, 55),
+        )
+        assertEquals(CombatVisualState.DUNGEON_ENTRY, analyzer.classify(frame))
+        assertEquals(GameState.DUNGEON_ENTRY, runBlocking { DungeonScreenRecognizer().recognize(frame) }.state)
+    }
+
 }
