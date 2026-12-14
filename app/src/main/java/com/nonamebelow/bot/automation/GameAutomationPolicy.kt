@@ -23,8 +23,10 @@ class GameAutomationPolicy(
                 if (again != null) BotCommand.Tap(again.kind, again.point, GameState.FLOOR_MAP)
                 else tap(observation, GameTarget.RETURN_TO_SHELTER, GameState.HOME)
             }
-            GameState.DUNGEON_ENTRY, GameState.MOVING, GameState.COMBAT,
-            GameState.COMBAT_RESULT, GameState.CHEST_APPROACH, GameState.RETREAT_CONFIRMATION,
+            GameState.DUNGEON_ENTRY -> BotCommand.Wait("Ожидание завершения входа в подземелье")
+            GameState.COMBAT -> BotCommand.Wait("Идёт автоматический бой; перемещение отключено")
+            GameState.COMBAT_RESULT -> BotCommand.Wait("Бой завершён; ожидаю возврата карты подземелья")
+            GameState.MOVING, GameState.CHEST_APPROACH, GameState.RETREAT_CONFIRMATION,
             GameState.FLOOR_MAP -> navigationDecision(observation)
             GameState.ERROR_RECOVERY -> BotCommand.Wait("Ожидание следующего подтверждённого состояния")
             GameState.UNKNOWN -> BotCommand.Pause("Неизвестное состояние")
