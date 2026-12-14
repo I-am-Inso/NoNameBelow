@@ -25,7 +25,7 @@ class GameAutomationPolicyTest {
         )
         val tap = assertIs<BotCommand.Tap>(result)
         assertEquals(GameTarget.ENTER_DUNGEON, tap.target)
-        assertEquals(GameState.FLOOR_MAP, tap.expectedState)
+        assertEquals(GameState.DUNGEON_ENTRY_MENU, tap.expectedState)
     }
 
     @Test fun lowConfidenceTargetNeverProducesTap() {
