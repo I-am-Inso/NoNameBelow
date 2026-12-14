@@ -343,9 +343,17 @@ class CombatScreenAnalyzerTest {
 
 
     @Test
-    fun russianOcrResolvesAmbiguousEntryMenuOnlyWithMatchingGeometry() = runBlocking {
+    fun strongGeometricAnchorsConfirmEntryMenuWithoutTitleContrast() {
         val frame = canonicalReferenceFrame("Вход в подземелье.jpg")
         fillRegion(frame, 0.15f, 0.05f, 0.85f, 0.13f, 0, 0, 0)
+
+        assertEquals(CombatVisualState.DUNGEON_ENTRY_MENU, analyzer.analyze(frame).state)
+    }
+
+    @Test
+    fun russianOcrResolvesAmbiguousEntryMenuOnlyWithMatchingGeometry() = runBlocking {
+        val frame = canonicalReferenceFrame("Вход в подземелье.jpg")
+        makeEntryMenuAmbiguous(frame)
         val evidence = requireNotNull(
             DungeonEntryOcrInterpreter.interpret("СПУСТИТЬСЯ", 0.94f, "НАЗАД", 0.92f),
         )
@@ -360,6 +368,12 @@ class CombatScreenAnalyzerTest {
         assertEquals(0.93f, observation.stateConfidence)
         assertEquals(0.93f, observation.targets.single().confidence)
         assertEquals(listOf(GameTarget.DESCEND_DUNGEON), observation.targets.map { it.kind })
+    }
+
+    private fun makeEntryMenuAmbiguous(frame: ScreenFrame) {
+        fillRegion(frame, 0.15f, 0.05f, 0.85f, 0.13f, 0, 0, 0)
+        // Obscure a narrow band of the descend anchor: geometry remains partial, not decisive.
+        fillRegion(frame, 78f / 691f, 1400f / 1536f, 616f / 691f, 1422f / 1536f, 0, 0, 0)
     }
 
     @Test
@@ -387,7 +401,7 @@ class CombatScreenAnalyzerTest {
     fun staleEntryMenuOcrEvidenceCannotAuthorizeAVisibleMenu() = runBlocking {
         val original = canonicalReferenceFrame("Вход в подземелье.jpg")
         val laterFrame = ScreenFrame(original.width, original.height, 3_000L, original.pixels)
-        fillRegion(laterFrame, 0.15f, 0.05f, 0.85f, 0.13f, 0, 0, 0)
+        makeEntryMenuAmbiguous(laterFrame)
         val staleEvidence = requireNotNull(
             DungeonEntryOcrInterpreter.interpret("СПУСТИТЬСЯ", 0.94f, "НАЗАД", 0.92f),
         ).copy(sourceFrameTimestampMillis = 1_000L)

@@ -62,10 +62,16 @@ class CombatScreenAnalyzer(
         val lockedTransformAgrees = dungeonEntryTemplateMatcher.transformsAgree(
             match.lockedPanel, match.lockedDescend, match.backButton,
         )
-        val openConfirmed = match.openPanel.score >= MIN_ENTRY_PANEL_OPEN_TEMPLATE_SCORE &&
+        val openAnchorsConfirmed = match.openPanel.score >= MIN_ENTRY_PANEL_OPEN_TEMPLATE_SCORE &&
             match.openDescend.score >= MIN_ENTRY_BUTTON_TEMPLATE_SCORE &&
             match.backButton.score >= MIN_ENTRY_BACK_TEMPLATE_SCORE &&
             openTransformAgrees
+        val openStronglyConfirmed = minOf(
+            match.openPanel.score, match.openDescend.score, match.backButton.score,
+        ) >= MIN_ENTRY_STRONG_TEMPLATE_SCORE
+        // A weak/variable title is not mandatory when all three independent menu anchors
+        // match strongly under the same transform. Partial anchors still need title or OCR.
+        val openConfirmed = openAnchorsConfirmed && (titleConfirmed || openStronglyConfirmed)
         if (openConfirmed) {
             return CombatScreenRecognition(
                 state = CombatVisualState.DUNGEON_ENTRY_MENU,
@@ -74,10 +80,14 @@ class CombatScreenAnalyzer(
             )
         }
 
-        val lockedConfirmed = match.lockedPanel.score >= MIN_ENTRY_PANEL_LOCKED_TEMPLATE_SCORE &&
+        val lockedAnchorsConfirmed = match.lockedPanel.score >= MIN_ENTRY_PANEL_LOCKED_TEMPLATE_SCORE &&
             match.lockedDescend.score >= MIN_ENTRY_BUTTON_TEMPLATE_SCORE &&
             match.backButton.score >= MIN_ENTRY_BACK_TEMPLATE_SCORE &&
             lockedTransformAgrees
+        val lockedStronglyConfirmed = minOf(
+            match.lockedPanel.score, match.lockedDescend.score, match.backButton.score,
+        ) >= MIN_ENTRY_STRONG_TEMPLATE_SCORE
+        val lockedConfirmed = lockedAnchorsConfirmed && (titleConfirmed || lockedStronglyConfirmed)
         if (lockedConfirmed) {
             return CombatScreenRecognition(
                 state = CombatVisualState.DUNGEON_ENTRY_MENU_CLOSED,
@@ -247,6 +257,7 @@ class CombatScreenAnalyzer(
         const val MIN_FLOOR_BADGE_TEXT_RATIO = 0.004f
         const val MIN_RESULT_BANNER_RATIO = 0.045f
         const val MAX_RESULT_PANEL_DARK_RATIO = 0.08f
+        const val MIN_ENTRY_STRONG_TEMPLATE_SCORE = 0.95f
         const val MIN_ENTRY_PANEL_OPEN_TEMPLATE_SCORE = 0.82f
         const val MIN_ENTRY_PANEL_LOCKED_TEMPLATE_SCORE = 0.90f
         const val MIN_ENTRY_BUTTON_TEMPLATE_SCORE = 0.90f
