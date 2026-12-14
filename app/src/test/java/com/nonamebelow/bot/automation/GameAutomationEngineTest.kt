@@ -468,6 +468,9 @@ class GameAutomationEngineTest {
         )
         engine.start()
 
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        assertEquals(0, input.points.size)
+        now = 2_500L
         val enter = assertIs<BotCommand.Tap>(engine.process(frame(now)).command)
         assertEquals(GameTarget.ENTER_DUNGEON, enter.target)
         assertEquals(1, input.points.size)
@@ -551,6 +554,139 @@ class GameAutomationEngineTest {
         now = 5_000L
         assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
         assertTrue(input.points.isEmpty())
+    }
+
+
+    @Test
+    fun initialScreenIsClassifiedBeforeFirstTap() = runBlocking {
+        var now = 1_000L
+        val current = GameObservation(
+            state = GameState.HOME,
+            stateConfidence = 0.99f,
+            targets = listOf(
+                DetectedTarget(GameTarget.ENTER_DUNGEON, NormalizedPoint(0.847f, 0.319f), 0.99f),
+            ),
+            capturedAtMillis = now,
+            frameWidth = 1220,
+            frameHeight = 2712,
+        )
+        val input = RecordingInput()
+        val events = mutableListOf<AutomationEvent>()
+        val engine = GameAutomationEngine(
+            recognizer = GameScreenRecognizer { current.copy(capturedAtMillis = now) },
+            policy = GameAutomationPolicy(),
+            input = input,
+            events = AutomationEventSink { events += it },
+            clockMillis = { now },
+        )
+        engine.start()
+
+        val first = engine.process(frame(now))
+        assertIs<BotCommand.Wait>(first.command)
+        assertEquals(0, input.points.size)
+        assertTrue(events.any { it.name == "INITIAL_SCREEN_CLASSIFIED" })
+
+        now = 2_500L
+        val confirmed = engine.process(frame(now))
+        assertIs<BotCommand.Tap>(confirmed.command)
+        assertEquals(GameTarget.ENTER_DUNGEON, (confirmed.command as BotCommand.Tap).target)
+        assertEquals(1, input.points.size)
+    }
+
+    @Test
+    fun failedTransitionIsReobservedAndRetriedAtMostTwice() = runBlocking {
+        var now = 1_000L
+        val current = GameObservation(
+            state = GameState.HOME,
+            stateConfidence = 0.99f,
+            targets = listOf(
+                DetectedTarget(GameTarget.ENTER_DUNGEON, NormalizedPoint(0.847f, 0.319f), 0.99f),
+            ),
+            capturedAtMillis = now,
+            frameWidth = 1220,
+            frameHeight = 2712,
+        )
+        val input = RecordingInput()
+        val events = mutableListOf<AutomationEvent>()
+        val engine = GameAutomationEngine(
+            recognizer = GameScreenRecognizer { current.copy(capturedAtMillis = now) },
+            policy = GameAutomationPolicy(),
+            input = input,
+            events = AutomationEventSink { events += it },
+            clockMillis = { now },
+            postconditionTimeoutMillis = 2_000L,
+        )
+        engine.start()
+
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        now = 2_500L
+        assertIs<BotCommand.Tap>(engine.process(frame(now)).command)
+        assertEquals(1, input.points.size)
+
+        now = 4_500L
+        val firstRetry = engine.process(frame(now))
+        assertIs<BotCommand.Wait>(firstRetry.command)
+        assertTrue((firstRetry.command as BotCommand.Wait).reason.contains("повторно", ignoreCase = true))
+        assertEquals(1, input.points.size)
+
+        now = 7_600L
+        assertIs<BotCommand.Tap>(engine.process(frame(now)).command)
+        assertEquals(2, input.points.size)
+
+        now = 9_600L
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        now = 12_701L
+        assertIs<BotCommand.Tap>(engine.process(frame(now)).command)
+        assertEquals(3, input.points.size)
+
+        now = 14_701L
+        val exhausted = engine.process(frame(now))
+        assertIs<BotCommand.Pause>(exhausted.command)
+        assertEquals(3, input.points.size)
+        assertEquals(2, events.count { it.name == "POSTCONDITION_RETRY" })
+    }
+
+    @Test
+    fun differentRecognizedScreenSupersedesPendingTransition() = runBlocking {
+        var now = 1_000L
+        var current = GameObservation(
+            state = GameState.HOME,
+            stateConfidence = 0.99f,
+            targets = listOf(
+                DetectedTarget(GameTarget.ENTER_DUNGEON, NormalizedPoint(0.847f, 0.319f), 0.99f),
+            ),
+            capturedAtMillis = now,
+            frameWidth = 1220,
+            frameHeight = 2712,
+        )
+        val input = RecordingInput()
+        val events = mutableListOf<AutomationEvent>()
+        val engine = GameAutomationEngine(
+            recognizer = GameScreenRecognizer { current.copy(capturedAtMillis = now) },
+            policy = GameAutomationPolicy(),
+            input = input,
+            events = AutomationEventSink { events += it },
+            clockMillis = { now },
+        )
+        engine.start()
+
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        now = 2_500L
+        assertIs<BotCommand.Tap>(engine.process(frame(now)).command)
+        assertEquals(1, input.points.size)
+
+        now = 3_500L
+        current = GameObservation(
+            state = GameState.FLOOR_MAP,
+            stateConfidence = 0.95f,
+            targets = emptyList(),
+            capturedAtMillis = now,
+            frameWidth = 1220,
+            frameHeight = 2712,
+        )
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        assertTrue(events.any { it.name == "POSTCONDITION_SUPERSEDED" })
+        assertEquals(1, input.points.size)
     }
 
 }
