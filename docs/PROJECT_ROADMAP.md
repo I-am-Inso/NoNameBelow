@@ -1,3 +1,22 @@
+## Canonical project state — 2026-12-14 (verified against GitHub)
+
+- **There is one project and one source repository:** [I-am-Inso/NoNameBelowBot](https://github.com/I-am-Inso/NoNameBelowBot). Do not create or continue a parallel repository for this bot.
+- **Only active development branch:** `fix/dungeon-entry-loading-and-overlay-safety`.
+- **Current branch head:** `0132cada8f7bcf3a748ae4f4d83a18dbb33db896` (`feat: generate dungeon templates from high-res references`).
+- **Only active implementation PR:** [#10](https://github.com/I-am-Inso/NoNameBelowBot/pull/10), OPEN/DRAFT. It is intentionally stacked on [PR #9](https://github.com/I-am-Inso/NoNameBelowBot/pull/9), whose branch `feature/minimap-navigation-reliability` is its predecessor/base navigation layer. This is a dependency chain, not a second project or two competing implementations. Keep both PRs open; do not merge, close, retarget or delete branches without explicit user approval.
+- **GitHub default branch is still** `work/android-capture-input-spike`, an older capture/input spike. It is not the active development line. Always specify the active branch/ref when reading or writing project files; never use the repository default branch implicitly for this project. The default-branch setting has not been changed.
+- **CI for current head:** push run [#589](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49342731626) and PR run [#590](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49342752088) both FAILED at **Android unit tests**. Kotlin core checks passed. APK build and release steps were skipped; no APK exists for commit `0132cada`. The available GitHub job summary does not expose the failing test's detailed log, so the root cause is not yet established.
+- **Latest published APK release:** [ci-build-587-1](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-587-1), source commit `363d7fefcf0984bd9a7949dc67ba1dd25975b8dc`. It predates the template-generator implementation in `0132cada`; do not treat it as a build containing that implementation.
+- **Canonical screenshot set:** all three original JPEGs are committed under `docs/assets/reference/`, each 1220×2712:
+  - `Вход в подземелье.jpg` — 1,944,753 bytes; open menu, «ВХОД В СКЛЕП — СТУПЕНЬ 2».
+  - `Вход в подземелье 2.jpg` — 2,183,918 bytes; open menu, «КРЫСИНЫЕ ТУННЕЛИ — СТУПЕНЬ 1».
+  - `Вход в подземелье 3 (закрыто).jpg` — 1,679,184 bytes; locked menu, «ЗАТОПЛЕННЫЕ КАТАКОМБЫ».
+- The screenshot set is indexed in `docs/assets/reference/README.md`, `docs/superpowers/specs/2026-12-14-dungeon-entry-template-recognition.md`, `docs/superpowers/plans/2026-12-14-dungeon-entry-template-recognition.md`, `docs/adr/ADR-006-local-dungeon-entry-template-matching.md`, and this roadmap. The Gradle generator in `app/build.gradle.kts` reads these originals and emits compact 64×8 runtime templates under `app/build/generated/`; full JPEGs must stay out of APK assets.
+- **Device/game status:** the screenshots and their dimensions are documented/verified in the repository; the new generator change has not passed CI, no APK has been built from it, and the open/locked variants have not yet been verified on a phone/in-game.
+- **Next single step:** investigate the Android unit-test failure on commit `0132cada`, fix its root cause, and obtain PASS for both push and PR CI before generating an APK. Then test both open variants (descend available) and the locked variant (no descend tap) on the real game screen.
+
+---
+
 ## 2026-12-14 — High-resolution dungeon-entry reference set verified
 
 - Verified three uploaded files in docs/assets/reference/ on the active branch fix/dungeon-entry-loading-and-overlay-safety. All decode successfully as JPEGs and are 1220×2712 pixels.
@@ -8,7 +27,7 @@
 - User-upload commits: c6de70287ab85e1344a9af8fc004bcea3b32abc2 and a0d8662ff36acabfa9e74c79838b7db16b4d477c. PR #10 remains OPEN/DRAFT. Push CI #585 and PR CI #586 were in progress at the time of this documentation update. No physical-device/game verification was performed.
 - Next: compare stable normalized panel/button regions across the three high-resolution images and the existing runtime templates; add focused regression coverage before changing the matcher.
 
-## 2026-12-14 — Reference screenshot upload location
+## Historical — Reference screenshot upload location (superseded by the verified originals above)
 
 - Created `docs/assets/reference/` with an upload guide for the dungeon-entry reference images. Expected names: `dungeon-entry-reference.png` (primary open-menu reference), `dungeon-entry-open-2.png` (second open example), and `dungeon-entry-locked.png` (locked example).
 - Preserve original image dimensions and quality; PNG/JPG/WEBP are accepted. These are documentation/test references, not Android app assets and must not be packaged into the APK.
@@ -18,7 +37,7 @@
  
 # CURRENT PROJECT STATE — 2026-12-14
 
-## 2026-12-14 — Screenshot-template recognition for dungeon entry
+## Historical — Initial screenshot-template recognition for dungeon entry (691×1536 source set)
 
 - Located and inspected all three private Library screenshots (two open menus and one locked menu; each 691×1536).
 - Added local Kotlin template matching using compact 64×8 grayscale samples from the shared encounter-panel header and bottom controls. The feature bank includes two open examples and one locked example; full screenshots are not copied into the repository.
@@ -28,7 +47,7 @@
 - Next: validate CI, then after user approval to build an APK verify open-menu descent and locked-menu no-tap behavior on the phone.
 
 
-## Latest changes — real-frame screen recognition, live diagnostics and compact overlay
+## Historical snapshot — real-frame screen recognition, live diagnostics and compact overlay (commit 8422a402; superseded by the current state above)
 
 - **Active branch:** `fix/dungeon-entry-loading-and-overlay-safety`.
 - **Latest source-code commit:** `8422a402e7f8989e1984897d5eadbd33a2defdf8`.
@@ -699,6 +718,6 @@ GitHub и проверка:
 - Полные JPEG не попадают в Android assets/APK. Runtime сравнивает компактные шаблоны с нормализованными областями текущего кадра; физическое разрешение телефона не зашивается.
 - Добавлен регрессионный тест количества и размера шаблонов.
 
-Проверки для нового коммита: CI ожидается; APK ещё не собран из этого изменения. На физическом устройстве и в игре не проверено. PR #10 остаётся OPEN/DRAFT, слияние не выполнялось.
+Проверка текущего коммита `0132cada8f7bcf3a748ae4f4d83a18dbb33db896`: push CI #589 и PR CI #590 завершились FAILURE на шаге Android unit tests; Kotlin core checks прошли. Сборка APK и публикация были пропущены, APK для этого коммита нет. Подробный вывод упавшего теста из доступной сводки GitHub не получен; первопричина пока не установлена. Последний опубликованный APK — `ci-build-587-1` из более раннего `363d7fefcf0984bd9a7949dc67ba1dd25975b8dc`, он не содержит генератор шаблонов из текущего коммита. На физическом устройстве и в игре три варианта не проверены. PR #10 остаётся OPEN/DRAFT, слияние не выполнялось.
 
-Следующий шаг: получить PASS Kotlin core checks, Android unit tests и assembleDebug в push/PR CI; затем установить APK именно этого коммита и проверить оба открытых варианта и закрытый вариант на реальном экране.
+Следующий шаг: получить подробный лог Android unit tests для CI #589/#590 и устранить первопричину; только после PASS обоих CI собрать APK из точного проверенного коммита и проверить два открытых меню и закрытое меню в игре.

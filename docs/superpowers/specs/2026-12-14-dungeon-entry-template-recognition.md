@@ -1,7 +1,7 @@
 # Dungeon-entry recognition and high-resolution reference assets
 
 Date: 2026-12-14
-Status: Three 1220×2712 references verified; build-time template generation implemented in source; CI and device verification pending for this change
+Status: Three 1220×2712 references verified and build-time template generation implemented in source; current head 0132cada has Kotlin core checks PASS but Android unit tests FAIL in push CI #589 and PR CI #590; APK and device/game verification pending
 
 ## Canonical source images
 

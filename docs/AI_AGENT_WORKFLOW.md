@@ -57,14 +57,16 @@
 
 ## Current active development line (2026-12-14)
 
-- **Use this branch for all new project work:** `fix/dungeon-entry-loading-and-overlay-safety`.
-- **Latest source-code commit:** `8422a402e7f8989e1984897d5eadbd33a2defdf8`; push CI #557 and PR CI #558 both PASS (Kotlin core checks + full Android unit tests).
-- **PR #10:** OPEN/DRAFT, base `feature/minimap-navigation-reliability`; never merge or close without explicit user approval.
-- Current code includes the real-screenshot dungeon-entry recognition fix, fresh-frame telemetry with a 250 ms cadence, and compact overlay controls.
-- Commits marked `[no-apk]` skip both assembleDebug and release publication in push and PR workflows. No APK was generated or published for current source commit.
-- The last published release is `ci-build-547-1`, from older source commit `503a20b0e6c8575b9982864c93663d204fad51d2`; it does not contain these changes.
-- Continue from the current head of this branch; re-check it before each write. PR #9 / `feature/minimap-navigation-reliability` is the predecessor/base layer of PR #10, not a separate active target.
-- The repository default branch remains `work/android-capture-input-spike`; do not change it.
+- **One source repository:** `I-am-Inso/NoNameBelowBot`; do not create parallel repos.
+- **Only active work branch:** `fix/dungeon-entry-loading-and-overlay-safety`.
+- **Current branch head:** `0132cada8f7bcf3a748ae4f4d83a18dbb33db896` (`feat: generate dungeon templates from high-res references`).
+- **PR #10:** OPEN/DRAFT, base `feature/minimap-navigation-reliability`. PR #9 is the predecessor navigation layer and the base of PR #10; these are intentionally stacked PRs, not competing projects. Never merge/close/retarget PRs or delete branches without explicit user approval.
+- **Default branch warning:** repository default remains `work/android-capture-input-spike`, an older spike. It is not the current work line. Always specify `fix/dungeon-entry-loading-and-overlay-safety` explicitly in GitHub reads/writes. Do not change repository settings without explicit approval.
+- **CI at current head:** push #589 and PR #590 failed at Android unit tests; Kotlin core checks passed; APK build/release were skipped. No APK was produced for `0132cada`. Detailed failing-test logs were not available in the inspected job summary; establish the root cause before changing code.
+- **Latest release:** `ci-build-587-1`, built from `363d7fefcf0984bd9a7949dc67ba1dd25975b8dc`; it predates the template generator.
+- Three original 1220×2712 JPEG references are committed in `docs/assets/reference/` and indexed in the README, roadmap, spec, plan and ADR-006. The Gradle task generates compact runtime templates from these originals; full JPEGs stay out of APK assets.
+- Device/game validation of open and locked variants remains pending. Re-check the active branch head before every write.
+
 
 
 - GitHub — основной источник кода, истории версий, CI, APK и проектной памяти.

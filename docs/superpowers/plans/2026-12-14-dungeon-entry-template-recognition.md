@@ -6,7 +6,7 @@
 - [x] Add a Gradle build task that derives compact 64×8 grayscale templates directly from the high-resolution originals.
 - [x] Keep full-resolution screenshots out of Android app assets/APK; compile only generated compact features.
 - [x] Remove the stale manually embedded template bank and add a regression test for generated template counts and sizes.
-- [ ] Run Kotlin core checks, full Android unit tests and debug APK build in CI for the exact commit.
+- [x] Run Kotlin core checks for current head 0132cada (PASS in push #589 and PR #590).\n- [ ] Diagnose and fix Android unit-test failure (push #589 and PR #590 currently FAIL at this step).\n- [ ] After both CI runs PASS, build the debug APK from that exact verified commit.
 - [ ] Install the APK and verify both open menus and the locked menu on a real phone/game screen.
 
 Acceptance: both open examples expose only the descend target; the locked example exposes no descend target and waits. Background, title, description and monster portraits may vary without changing the state. Unknown or low-confidence frames remain fail-safe.

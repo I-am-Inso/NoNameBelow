@@ -15,16 +15,16 @@ The roadmap is the project's canonical high-level source of truth. Do not rely o
 
 ## Current active development line (2026-12-14)
 
-- **Use this branch for all new project work:** `fix/dungeon-entry-loading-and-overlay-safety`.
-- **Latest source-code commit:** `8422a402e7f8989e1984897d5eadbd33a2defdf8`; push CI #557 and PR CI #558 both PASS (Kotlin core checks + full Android unit tests).
-- **PR #10:** OPEN/DRAFT, base `feature/minimap-navigation-reliability`; do not merge or close without explicit user approval.
-- Current code includes the screenshot-backed dungeon-entry recognition fix, 250 ms frame analysis/telemetry, and compact overlay. The real screenshot test also verifies that the policy selects DESCEND_DUNGEON.
-- Current CI commits use `[no-apk]`: both latest push and PR workflows skipped assembleDebug and release publication. No APK was generated or published for current source commit.
-- The last published release is `ci-build-547-1`, built from older source commit `503a20b0e6c8575b9982864c93663d204fad51d2`; it does not contain the current recognition/overlay changes.
-- Do not start work from older feature/fix branches or switch branches without user request. Continue from the current head and re-check it before every write.
-- PR #9 / `feature/minimap-navigation-reliability` is the predecessor/base layer of PR #10; preserve it as history.
-- Other old branches, commits and releases are historical snapshots. Do not delete, rewrite, cherry-pick from or treat them as current without a specific reason and user approval.
-- The repository default branch is still `work/android-capture-input-spike`; do not change repository settings.
+- **One repository:** `I-am-Inso/NoNameBelowBot`. Do not create parallel repositories for this project.
+- **Use this branch for all new work:** `fix/dungeon-entry-loading-and-overlay-safety`.
+- **Current head:** `0132cada8f7bcf3a748ae4f4d83a18dbb33db896` (`feat: generate dungeon templates from high-res references`).
+- **PR #10:** OPEN/DRAFT; base `feature/minimap-navigation-reliability`. PR #9 is the predecessor/base navigation layer of PR #10, not a separate active project. Do not merge, close, retarget or delete either PR/branch without explicit user approval.
+- **Current CI:** push #589 and PR #590 failed in Android unit tests; Kotlin core checks passed. APK build/release were skipped. No APK exists for the current head. Investigate the test failure before proceeding.
+- **Latest published release:** `ci-build-587-1`, source `363d7fefcf0984bd9a7949dc67ba1dd25975b8dc`; it predates the current template-generator commit.
+- **Default branch caveat:** GitHub still defaults to `work/android-capture-input-spike`, an old spike. It is not the active line. Always pass the explicit active branch/ref; never read or write project files using the default branch implicitly. Do not change repository settings without explicit user approval.
+- Three canonical 1220×2712 dungeon-entry JPEGs are committed in `docs/assets/reference/`; the README, roadmap, recognition spec/plan and ADR-006 document them. The Gradle build-time generator reads them and emits compact templates; full JPEGs are not APK assets.
+- Do not start work from other old branches. Re-check this branch head before every write.
+- Physical-device/game verification of the three menu variants is still pending.
 
 ## Avoid duplicate work
 

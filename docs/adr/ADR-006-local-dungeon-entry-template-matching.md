@@ -32,3 +32,8 @@ Runtime continues to use local normalized-correlation matching against the curre
 ## Validation still required
 
 Automated regression tests and CI must pass for the exact commit. The open and locked states must then be verified on a physical phone and in the game. CI does not establish device/game correctness.
+
+
+## Current validation status (2026-12-14)
+
+The three original JPEG references are committed and documented. The Gradle build-time template generator is implemented at branch head `0132cada8f7bcf3a748ae4f4d83a18dbb33db896`, but push CI #589 and PR CI #590 fail at Android unit tests (Kotlin core checks pass). No APK was built from this commit, and the open/locked behavior has not been verified on a physical device or in-game. This ADR records the design decision; it does not imply runtime validation.
