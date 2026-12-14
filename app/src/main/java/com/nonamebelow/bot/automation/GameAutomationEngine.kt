@@ -1,6 +1,7 @@
 package com.nonamebelow.bot.automation
 
 import com.nonamebelow.bot.platform.InputController
+import com.nonamebelow.bot.platform.DisplayCoordinateMapper
 import com.nonamebelow.bot.platform.InputResult
 import com.nonamebelow.bot.platform.ScreenFrame
 
@@ -356,7 +357,19 @@ class GameAutomationEngine(
                 return AutomationResult(observation, BotCommand.Pause("Переход уже не разрешён навигационной памятью; бот остановлен"))
             }
         }
-        val result = input.tap(command.point.x, command.point.y)
+        val framePoint = try {
+            DisplayCoordinateMapper.toFramePixels(
+                command.point,
+                observation.frameWidth,
+                observation.frameHeight,
+            )
+        } catch (error: IllegalArgumentException) {
+            halted = true
+            val reason = "Не удалось привязать цель к текущему кадру: ${error.message}"
+            events.record(AutomationEvent("ACTION_FAILED", reason, now))
+            return AutomationResult(observation, BotCommand.Pause(reason))
+        }
+        val result = input.tapFramePixel(framePoint)
         if (result == InputResult.Dispatched) {
             lastActionAtMillis = now
             lastTarget = command.target
@@ -369,7 +382,7 @@ class GameAutomationEngine(
             pendingVerifyIntermediateProgress = command.verifyIntermediateProgress
             pendingActionStartedAtMillis = now
             pendingSinceMillis = now
-            events.record(AutomationEvent("ACTION_DISPATCHED", "${command.target} at ${command.point}", now))
+            events.record(AutomationEvent("ACTION_DISPATCHED", "${command.target} at framePixels=(${framePoint.x},${framePoint.y}) frame=${framePoint.frameWidth}x${framePoint.frameHeight} normalized=${command.point}", now))
         } else {
             if (command.target == GameTarget.MAP_FRONTIER && command.sourcePlayerCell != null && command.expectedPlayerCell != null) {
                 navigationTracker.cancelExpectedTransition(command.sourcePlayerCell, command.expectedPlayerCell)
