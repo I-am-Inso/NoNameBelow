@@ -88,6 +88,7 @@ class MediaProjectionCaptureService : Service() {
             }
             ACTION_STOP_ALL -> {
                 BotControlRuntime.stop()
+                stopService(Intent(this, FloatingBotOverlayService::class.java))
                 ForegroundAppRuntime.clearSession()
                 stopCapture()
                 return START_NOT_STICKY
