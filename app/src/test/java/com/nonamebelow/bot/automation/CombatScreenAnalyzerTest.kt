@@ -180,7 +180,7 @@ class CombatScreenAnalyzerTest {
 
     @Test
     fun lockedScreenshotIsRecognizedWithoutAnyDescendTarget() = runBlocking {
-        val frame = templateEntryFrame(DungeonEntryTemplateBank.lockedPanel, DungeonEntryTemplateBank.lockedDescend)
+        val frame = templateEntryFrame(DungeonEntryTemplateBank.lockedPanel[0], DungeonEntryTemplateBank.lockedDescend[0])
         assertEquals(CombatVisualState.DUNGEON_ENTRY_MENU_CLOSED, analyzer.classify(frame))
         val observation = DungeonScreenRecognizer().recognize(frame)
         assertEquals(GameState.DUNGEON_ENTRY_LOCKED, observation.state)
