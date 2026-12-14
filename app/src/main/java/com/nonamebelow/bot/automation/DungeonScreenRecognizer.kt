@@ -34,27 +34,7 @@ class DungeonScreenRecognizer(
     private val frontierObjectiveTracker = FrontierObjectiveTracker()
 
     override suspend fun recognize(frame: ScreenFrame): GameObservation {
-        val features = extractFeatures(frame)
-        val homeRecognized = features.homeEnterTextGoldRatio >= HOME_ENTER_TEXT_MIN &&
-            features.homeEnterIconGoldRatio >= HOME_ENTER_ICON_MIN
-        if (homeRecognized) {
-            resetNavigationMemoryForNewFloor()
-            return GameObservation(
-                state = GameState.HOME,
-                stateConfidence = HOME_CONFIDENCE,
-                targets = listOf(
-                    DetectedTarget(
-                        kind = GameTarget.ENTER_DUNGEON,
-                        point = com.nonamebelow.bot.platform.NormalizedPoint(HOME_ENTER_X, HOME_ENTER_Y),
-                        confidence = HOME_TARGET_CONFIDENCE,
-                    ),
-                ),
-                capturedAtMillis = frame.capturedAtMillis,
-                frameWidth = frame.width,
-                frameHeight = frame.height,
-            )
-        }
-
+        // Explicit structural screens take precedence over the weaker HOME color heuristic.
         when (combatScreenAnalyzer.classify(frame)) {
             CombatVisualState.DUNGEON_ENTRY_MENU -> {
                 previousPlayerCell = null
@@ -90,6 +70,27 @@ class DungeonScreenRecognizer(
                 return observation(frame, GameState.COMBAT_RESULT, COMBAT_RESULT_CONFIDENCE)
             }
             CombatVisualState.NONE -> Unit
+        }
+
+        val features = extractFeatures(frame)
+        val homeRecognized = features.homeEnterTextGoldRatio >= HOME_ENTER_TEXT_MIN &&
+            features.homeEnterIconGoldRatio >= HOME_ENTER_ICON_MIN
+        if (homeRecognized) {
+            resetNavigationMemoryForNewFloor()
+            return GameObservation(
+                state = GameState.HOME,
+                stateConfidence = HOME_CONFIDENCE,
+                targets = listOf(
+                    DetectedTarget(
+                        kind = GameTarget.ENTER_DUNGEON,
+                        point = com.nonamebelow.bot.platform.NormalizedPoint(HOME_ENTER_X, HOME_ENTER_Y),
+                        confidence = HOME_TARGET_CONFIDENCE,
+                    ),
+                ),
+                capturedAtMillis = frame.capturedAtMillis,
+                frameWidth = frame.width,
+                frameHeight = frame.height,
+            )
         }
 
         val recognized = features.floorBadgeTextLikeRatio >= FLOOR_BADGE_TEXT_MIN &&

@@ -169,7 +169,8 @@ class CombatScreenAnalyzer(
         const val MIN_RESULT_BANNER_RATIO = 0.045f
         const val MAX_RESULT_PANEL_DARK_RATIO = 0.08f
         const val MIN_ENTRY_MENU_TITLE_RATIO = 0.060f
-        const val MIN_DESCEND_BUTTON_GOLD_RATIO = 0.045f
+        // The real 691x1536 menu capture measures 3.926%; title, back and no-minimap anchors remain mandatory.
+        const val MIN_DESCEND_BUTTON_GOLD_RATIO = 0.030f
         const val MIN_ENTRY_BACK_GOLD_RATIO = 0.025f
         const val MAX_ENTRY_MENU_MINIMAP_GOLD_RATIO = 0.020f
         const val MIN_ENTRY_TRANSITION_TITLE_RATIO = 0.10f

@@ -35,6 +35,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -110,7 +112,7 @@ class FloatingBotOverlayService : Service() {
     private var resumeButton: Button? = null
     private var analysisJob: Job? = null
     private var lastAnalysisAt = 0L
-    private var frameCount = 0L
+    private var frameDiagnostics = OverlayFrameDiagnostics()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -124,6 +126,12 @@ class FloatingBotOverlayService : Service() {
         createOverlay()
         observeState()
         observeFrames()
+        scope.launch {
+            while (isActive) {
+                refreshControls()
+                delay(250L)
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -148,30 +156,30 @@ class FloatingBotOverlayService : Service() {
     private fun createOverlay() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(8), dp(10), dp(8))
+            setPadding(dp(6), dp(5), dp(6), dp(5))
             background = GradientDrawable().apply {
                 setColor(Color.argb(140, 24, 27, 33))
-                cornerRadius = dp(14).toFloat()
+                cornerRadius = dp(11).toFloat()
                 setStroke(dp(1), Color.argb(90, 255, 255, 255))
             }
             elevation = dp(8).toFloat()
         }
         val header = TextView(this).apply {
-            text = "NO NAME BELOW  •  ТЕСТ НАВИГАЦИИ"
+            text = "NO NAME BELOW  •  БОТ"
             setTextColor(Color.WHITE)
-            textSize = 10f
-            minHeight = dp(32)
-            setPadding(dp(5), dp(4), dp(5), dp(5))
+            textSize = 9f
+            minHeight = dp(24)
+            setPadding(dp(3), dp(2), dp(3), dp(3))
             setOnTouchListener(DragTouchListener())
         }
         root.addView(header)
         statusText = TextView(this).apply {
             text = "ОЖИДАНИЕ…"
             setTextColor(Color.WHITE)
-            textSize = 9f
-            maxLines = 6
-            minWidth = dp(240)
-            setPadding(dp(5), 0, dp(5), dp(7))
+            textSize = 8.5f
+            maxLines = 8
+            minWidth = dp(210)
+            setPadding(dp(3), 0, dp(3), dp(4))
         }
         root.addView(statusText)
         val controls = LinearLayout(this).apply {
@@ -220,6 +228,8 @@ class FloatingBotOverlayService : Service() {
                     BotRunState.RUNNING -> {
                         if (!engineStarted) {
                             latestEngineEvent = null
+                            frameDiagnostics = OverlayFrameDiagnostics()
+                            lastAnalysisAt = 0L
                             rawInputController.resetEmergencyStop()
                             automationEngine.start()
                             engineStarted = true
@@ -330,7 +340,8 @@ class FloatingBotOverlayService : Service() {
             !hasForegroundPackage -> "⚠ ОТКРОЙ ИГРУ ДЛЯ СТАРТА"
             else -> "○ ГОТОВ К ЗАПУСКУ"
         }
-        statusText?.text = "$label\n${BotControlRuntime.diagnostic.value}"
+        val renderedStatus = "$label\n${frameDiagnostics.summary(SystemClock.elapsedRealtime())}\n${BotControlRuntime.diagnostic.value}"
+        if (statusText?.text?.toString() != renderedStatus) statusText?.text = renderedStatus
         pauseButton?.isEnabled = captureReady && state == BotRunState.RUNNING
         resumeButton?.text = if (state == BotRunState.PAUSED) "Продолжить" else "Старт"
         val canStart = state == BotRunState.STOPPED && hasForegroundPackage
@@ -341,19 +352,28 @@ class FloatingBotOverlayService : Service() {
     private fun observeFrames() {
         scope.launch {
             CaptureServiceRuntime.frames.collect { frame ->
+                frameDiagnostics = frameDiagnostics.onFrameReceived()
                 if (BotControlRuntime.state.value != BotRunState.RUNNING || !engineStarted) return@collect
-                frameCount++
                 if (frame.capturedAtMillis - lastAnalysisAt < ANALYSIS_INTERVAL_MS) return@collect
+                // Keep exactly one analysis in flight. The capture flow drops its oldest buffered
+                // frame, so skipped frames cannot accumulate into a stale decision queue.
                 if (analysisJob?.isActive == true) return@collect
                 lastAnalysisAt = frame.capturedAtMillis
                 analysisJob = scope.launch {
+                    var analysisRecorded = false
                     try {
                         val result = withContext(Dispatchers.Default) { automationEngine.process(frame) }
                         val observation = result.observation
-                        val proposal = observation?.navigationProposal
+                        frameDiagnostics = frameDiagnostics.onAnalysisCompleted(
+                            frameCapturedAtMillis = frame.capturedAtMillis,
+                            screenState = observation?.state?.name,
+                        )
+                        analysisRecorded = true
+
                         val stateLine = observation?.let {
-                            "экран: ${it.state} · уверенность ${(it.stateConfidence * 100).toInt()}%"
-                        } ?: "экран: кадр не обработан"
+                            "уверенность: ${(it.stateConfidence * 100).toInt()}%"
+                        } ?: "наблюдение: нет свежего результата"
+                        val proposal = observation?.navigationProposal
                         val mapLine = proposal?.let {
                             "игрок ${it.start} · шаг ${it.nextStep ?: "—"} · цель ${it.goal}"
                         } ?: "карта: игрок/маршрут пока не подтверждены"
@@ -372,14 +392,13 @@ class FloatingBotOverlayService : Service() {
                         }
                         val eventLine = latestEngineEvent?.let { "событие: $it" }
                         val details = listOfNotNull(
-                            "кадров: $frameCount",
                             stateLine,
                             mapLine,
                             routeLine,
                             actionLine,
                             inputLine,
                             eventLine,
-                        ).takeLast(6).joinToString("\n")
+                        ).takeLast(5).joinToString("\n")
                         BotControlRuntime.publishDiagnostic(details)
                         if (result.command is BotCommand.Pause && BotControlRuntime.state.value == BotRunState.RUNNING) {
                             BotControlRuntime.pause()
@@ -387,8 +406,19 @@ class FloatingBotOverlayService : Service() {
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {
-                        BotControlRuntime.publishDiagnostic("ошибка цикла: ${error.message ?: error.javaClass.simpleName}")
+                        if (!analysisRecorded) {
+                            frameDiagnostics = frameDiagnostics.onAnalysisCompleted(
+                                frameCapturedAtMillis = frame.capturedAtMillis,
+                                screenState = null,
+                            )
+                            analysisRecorded = true
+                        }
+                        BotControlRuntime.publishDiagnostic(
+                            "экран: UNKNOWN · ошибка анализа: ${error.message ?: error.javaClass.simpleName}",
+                        )
                         BotControlRuntime.pause()
+                    } finally {
+                        refreshControls()
                     }
                 }
             }
@@ -417,15 +447,15 @@ class FloatingBotOverlayService : Service() {
     private fun smallButton(label: String, action: () -> Unit): Button =
         Button(this).apply {
             text = label
-            textSize = 10f
-            minHeight = dp(48)
-            minimumHeight = dp(48)
+            textSize = 9f
+            minHeight = dp(40)
+            minimumHeight = dp(40)
             minWidth = 0
-            setPadding(dp(5), 0, dp(5), 0)
+            setPadding(dp(3), 0, dp(3), 0)
             setOnClickListener { action() }
         }
 
-    private fun buttonParams() = LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginEnd = dp(3) }
+    private fun buttonParams() = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(2) }
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private inner class DragTouchListener : View.OnTouchListener {
@@ -459,6 +489,6 @@ class FloatingBotOverlayService : Service() {
     companion object {
         const val ACTION_SHOW = "com.nonamebelow.bot.action.SHOW_FLOATING_CONTROLS"
         const val ACTION_STOP = "com.nonamebelow.bot.action.STOP_BOT"
-        private const val ANALYSIS_INTERVAL_MS = 1_000L
+        private const val ANALYSIS_INTERVAL_MS = 250L
     }
 }
