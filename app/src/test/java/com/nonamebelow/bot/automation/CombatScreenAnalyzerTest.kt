@@ -146,6 +146,37 @@ class CombatScreenAnalyzerTest {
         return ScreenFrame(width, height, 1_000L, pixels)
     }
 
+    @Test
+    fun shiftedOpenMenuIsStillRecognizedAndTapFollowsTheButton() = runBlocking {
+        val original = canonicalReferenceFrame("Вход в подземелье.jpg")
+        val shifted = translateFrame(original, shiftX = 12, shiftY = 14)
+
+        assertEquals(CombatVisualState.DUNGEON_ENTRY_MENU, analyzer.classify(shifted))
+        val observation = DungeonScreenRecognizer().recognize(shifted)
+        assertEquals(GameState.DUNGEON_ENTRY_MENU, observation.state)
+        val target = requireNotNull(observation.target(GameTarget.DESCEND_DUNGEON, 0.90f))
+        val expectedX = (78f + 616f) / (2f * 691f) + 12f / original.width
+        val expectedY = (1400f + 1458f) / (2f * 1536f) + 14f / original.height
+        assertTrue(kotlin.math.abs(target.point.x - expectedX) < 0.001f)
+        assertTrue(kotlin.math.abs(target.point.y - expectedY) < 0.001f)
+    }
+
+    private fun translateFrame(frame: ScreenFrame, shiftX: Int, shiftY: Int): ScreenFrame {
+        val pixels = ByteArray(frame.pixels.size)
+        for (offset in 3 until pixels.size step ScreenFrame.BYTES_PER_PIXEL) {
+            pixels[offset] = 0xFF.toByte()
+        }
+        for (y in 0 until frame.height) for (x in 0 until frame.width) {
+            val targetX = x + shiftX
+            val targetY = y + shiftY
+            if (targetX !in 0 until frame.width || targetY !in 0 until frame.height) continue
+            val sourceOffset = (y * frame.width + x) * ScreenFrame.BYTES_PER_PIXEL
+            val targetOffset = (targetY * frame.width + targetX) * ScreenFrame.BYTES_PER_PIXEL
+            System.arraycopy(frame.pixels, sourceOffset, pixels, targetOffset, ScreenFrame.BYTES_PER_PIXEL)
+        }
+        return ScreenFrame(frame.width, frame.height, frame.capturedAtMillis + 1L, pixels)
+    }
+
     private data class Paint(
         val left: Float,
         val top: Float,
