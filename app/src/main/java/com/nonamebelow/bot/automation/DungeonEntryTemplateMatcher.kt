@@ -69,7 +69,7 @@ class DungeonEntryTemplateMatcher {
                         offsetX = dxStep * SEARCH_STEP,
                         offsetY = dyStep * SEARCH_STEP,
                     )
-                    if (isBetter(candidate, best, best)) best = candidate
+                    if (isBetterCoarse(candidate, best)) best = candidate
                 }
             }
         }
@@ -125,6 +125,16 @@ class DungeonEntryTemplateMatcher {
     ): Float {
         val candidate = sample(frame, roi.transformed(scale, offsetX, offsetY))
         return templates.maxOf { correlation(candidate, it) }
+    }
+
+    private fun isBetterCoarse(candidate: TemplateMatch, current: TemplateMatch): Boolean {
+        if (candidate.score > current.score + SCORE_TIE_EPSILON) return true
+        if (kotlin.math.abs(candidate.score - current.score) > SCORE_TIE_EPSILON) return false
+        val candidatePenalty = kotlin.math.abs(candidate.scale - 1f) * 2f +
+            kotlin.math.abs(candidate.offsetX) + kotlin.math.abs(candidate.offsetY)
+        val currentPenalty = kotlin.math.abs(current.scale - 1f) * 2f +
+            kotlin.math.abs(current.offsetX) + kotlin.math.abs(current.offsetY)
+        return candidatePenalty < currentPenalty
     }
 
     private fun isBetter(
