@@ -39,7 +39,11 @@ class GameAutomationEngine(
     private val navigationTracker: NavigationProgressTracker = NavigationProgressTracker(),
     private val floorIdentityTracker: FloorHudIdentityTracker = FloorHudIdentityTracker(),
     private val floorCoverageTracker: FloorCoverageTracker = FloorCoverageTracker(),
+    private val unknownStateTimeoutMillis: Long = 30_000L,
 ) {
+    init {
+        require(unknownStateTimeoutMillis > 0L) { "Unknown-state timeout must be positive" }
+    }
     private var lastActionAtMillis: Long? = null
     private var pendingExpectedState: GameState? = null
     private var pendingPlayerCell: GridPoint? = null
@@ -53,10 +57,12 @@ class GameAutomationEngine(
     private var lastSourcePlayerCell: GridPoint? = null
     private var stopped: Boolean = true
     private var halted: Boolean = false
+    private var unknownSinceMillis: Long? = null
 
     fun start() {
         stopped = false
         halted = false
+        unknownSinceMillis = null
         pendingExpectedState = null
         pendingPlayerCell = null
         pendingSourcePlayerCell = null
@@ -72,6 +78,7 @@ class GameAutomationEngine(
         stopped = false
         halted = false
         val now = clockMillis()
+        unknownSinceMillis = null
         if (pendingPlayerCell != null || pendingExpectedState != null) {
             // Time spent paused must not count against the movement/postcondition timeout.
             pendingSinceMillis = now
@@ -130,7 +137,7 @@ class GameAutomationEngine(
                 FloorIdentityUpdate.INITIALIZED -> events.record(AutomationEvent("FLOOR_IDENTITY_INITIALIZED", floorIdentityTracker.currentIdentity.toString(), now))
                 FloorIdentityUpdate.TRANSITION_CONFIRMED -> {
                     if (pendingPlayerCell != null || pendingExpectedState != null) {
-                        input.stop()
+                        input.cancelPendingAction()
                         pendingPlayerCell = null
                         pendingSourcePlayerCell = null
                         pendingVerifyIntermediateProgress = false
@@ -151,6 +158,21 @@ class GameAutomationEngine(
         }
         events.record(AutomationEvent("OBSERVATION", "${observation.state} confidence=${observation.stateConfidence}", now))
 
+        if (observation.state == GameState.UNKNOWN) {
+            val since = unknownSinceMillis ?: now.also { unknownSinceMillis = it }
+            if (now - since >= unknownStateTimeoutMillis) {
+                halted = true
+                val reason = "Экран не распознан дольше ${unknownStateTimeoutMillis / 1_000L} с; бот остановлен без касаний"
+                events.record(AutomationEvent("UNKNOWN_STATE_TIMEOUT", reason, now))
+                return AutomationResult(observation, BotCommand.Pause(reason))
+            }
+            return AutomationResult(
+                observation,
+                BotCommand.Wait("Экран загружается или не распознан; жду без касаний"),
+            )
+        }
+        unknownSinceMillis = null
+
         if (observation.state == GameState.COMBAT || observation.state == GameState.COMBAT_RESULT) {
             val hasPendingAction = pendingPlayerCell != null || pendingExpectedState != null
             if (hasPendingAction) {
@@ -160,7 +182,7 @@ class GameAutomationEngine(
                     // Combat interrupts the gesture; it is not evidence that this corridor is blocked.
                     navigationTracker.cancelExpectedTransition(source, destination)
                 }
-                input.stop()
+                input.cancelPendingAction()
                 pendingExpectedState = null
                 pendingPlayerCell = null
                 pendingSourcePlayerCell = null
