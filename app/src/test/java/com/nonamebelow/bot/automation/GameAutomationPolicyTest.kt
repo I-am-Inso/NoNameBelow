@@ -154,6 +154,27 @@ class GameAutomationPolicyTest {
         )
     }
 
+    @Test
+    fun entryAndCombatStatesWaitEvenWhenNavigationProposalExists() {
+        val proposal = NavigationProposal(
+            start = GridPoint(1, 1),
+            nextStep = GridPoint(2, 1),
+            goal = GridPoint(4, 1),
+            reachable = true,
+            mapConfidence = 0.95f,
+            playerConfidence = 0.95f,
+            targetConfidence = 0.95f,
+            mapRevision = 1L,
+            targetPoint = NormalizedPoint(0.7f, 0.4f),
+        )
+        for (state in listOf(GameState.DUNGEON_ENTRY, GameState.COMBAT, GameState.COMBAT_RESULT)) {
+            val command = policy.decide(
+                observation(state, 0.99f).copy(navigationProposal = proposal),
+            )
+            assertIs<BotCommand.Wait>(command, "$state must never authorize movement")
+        }
+    }
+
     private fun observation(state: GameState, confidence: Float, vararg targets: DetectedTarget) =
         GameObservation(state, confidence, targets.toList(), 100L, 1220, 2712)
 }
