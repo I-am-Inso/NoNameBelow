@@ -60,6 +60,7 @@ jobs:
           TAG="ci-build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
           gh release create "$TAG" app/build/outputs/apk/debug/app-debug.apk#NoNameBelowBot-debug.apk \
             --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
             --title "NoNameBelowBot debug build ${GITHUB_RUN_NUMBER}" \
             --notes "Automated debug APK. Source commit: ${GITHUB_SHA}" \
             --prerelease
