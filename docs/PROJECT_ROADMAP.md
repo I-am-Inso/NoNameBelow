@@ -1,3 +1,18 @@
+## 2026-12-14 — Foreground app focus guard (Focus Watch)
+
+- **Base preserved:** implementation was added on top of the latest manual-start/loading-recovery code commit `c0be7d535827d81f844fb8d5bea12bdf870c1c88` on `fix/dungeon-entry-loading-and-overlay-safety`; the spec-only commit `e11670f5d40647e0bd7f7cd4892f4245dbb4cf6b` and implementation plan are in the same branch history. No rollback to older `427a09e` or earlier APK source.
+- **Current implementation commit:** `4de790ea1440348d0fa1a6c234fb3eb0301134ba` (branch head at this update); PR #10 remains OPEN/DRAFT and is not merged.
+- **Implemented in code:** added pure Kotlin `ForegroundAppTracker` and process-local `ForegroundAppRuntime`; AccessibilityService now observes only `TYPE_WINDOW_STATE_CHANGED` package names. The bot's own package and null/blank package events are ignored. No accessibility node/text retrieval, new permission, game package hard-code, or external transmission was added.
+- **Safety behavior:** explicit Start pins the most recently observed external package; unknown package refuses Start. A different foreground package causes pause; returning to the pinned package does not auto-resume. Resume requires focus confirmation. Stop clears the pinned target. Accessibility disconnect resets observations and fails closed.
+- **Input race guard:** the existing `GuardedInputController` readiness predicate now requires both RUNNING and confirmed target focus; the existing second check immediately before Accessibility dispatch remains in place.
+- **Diagnostics:** focus loss is published to the overlay and written to the existing bounded JSONL event log as `FOCUS_LOST`.
+- **Tests added:** `ForegroundAppTrackerTest` covers unknown, pinning, app switch/return, own package, null/blank events and clearing; `GuardedInputControllerTest.focusLossAfterOverlayPreparationBlocksTheTap` covers the dispatch race.
+- **CI:** push run #490 is queued for exact commit `4de790e`; no PASS claim or new APK until the run completes. The previous APK `ci-build-470-1` does NOT contain Focus Watch and must not be used as its verification build.
+- **Device/game verification:** NOT TESTED. Need install the APK built from the successful CI run for this implementation, then verify game → another app/notification shade pauses, return to game remains paused, and manual Resume works. OEM event behavior remains a risk.
+- **Next step:** wait for CI #490, inspect all jobs and exact commit association, fix any failures, then provide the exact APK URL and SHA-256 only if CI publishes it.
+
+---
+
 # No Name Below Bot — Project Roadmap & Development Log
 
 ## 2026-12-14 — Manual start and state-aware recovery
