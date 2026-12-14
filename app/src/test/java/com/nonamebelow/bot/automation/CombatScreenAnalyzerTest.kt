@@ -117,6 +117,7 @@ class CombatScreenAnalyzerTest {
             Paint(0.05f, 0.895f, 0.95f, 0.935f, 210, 150, 55),
             Paint(0.05f, 0.94f, 0.95f, 0.98f, 210, 150, 55),
         )
+        applyEntryTemplateSamples(frame, DungeonEntryTemplateBank.openPanel[0], DungeonEntryTemplateBank.openDescend[0])
         assertEquals(CombatVisualState.DUNGEON_ENTRY_MENU, analyzer.classify(frame))
         val observation = runBlocking { DungeonScreenRecognizer().recognize(frame) }
         assertEquals(GameState.DUNGEON_ENTRY_MENU, observation.state)
@@ -148,6 +149,62 @@ class CombatScreenAnalyzerTest {
         val command = assertIs<BotCommand.Tap>(GameAutomationPolicy().decide(observation))
         assertEquals(GameTarget.DESCEND_DUNGEON, command.target)
         assertEquals(NormalizedPoint(0.50f, 0.928f), command.point)
+    }
+
+    @Test
+    fun secondOpenScreenshotTemplateRecognizesDifferentDungeonPresentation() = runBlocking {
+        val frame = templateEntryFrame(DungeonEntryTemplateBank.openPanel[1], DungeonEntryTemplateBank.openDescend[1])
+        assertEquals(CombatVisualState.DUNGEON_ENTRY_MENU, analyzer.classify(frame))
+        val observation = DungeonScreenRecognizer().recognize(frame)
+        assertEquals(GameState.DUNGEON_ENTRY_MENU, observation.state)
+        assertEquals(listOf(GameTarget.DESCEND_DUNGEON), observation.targets.map { it.kind })
+    }
+
+    @Test
+    fun lockedScreenshotIsRecognizedWithoutAnyDescendTarget() = runBlocking {
+        val frame = templateEntryFrame(DungeonEntryTemplateBank.lockedPanel, DungeonEntryTemplateBank.lockedDescend)
+        assertEquals(CombatVisualState.DUNGEON_ENTRY_MENU_CLOSED, analyzer.classify(frame))
+        val observation = DungeonScreenRecognizer().recognize(frame)
+        assertEquals(GameState.DUNGEON_ENTRY_LOCKED, observation.state)
+        assertTrue(observation.targets.isEmpty())
+        assertIs<BotCommand.Wait>(GameAutomationPolicy().decide(observation))
+    }
+
+    @Test
+    fun goldOnlyRectanglesWithoutMatchingTemplatesAreRejected() {
+        val frame = syntheticFrame(
+            Paint(0.15f, 0.05f, 0.85f, 0.13f, 230, 220, 205),
+            Paint(0.05f, 0.895f, 0.95f, 0.935f, 210, 150, 55),
+            Paint(0.05f, 0.94f, 0.95f, 0.98f, 210, 150, 55),
+        )
+        assertEquals(CombatVisualState.NONE, analyzer.classify(frame))
+    }
+
+    private fun templateEntryFrame(panel: ByteArray, descend: ByteArray): ScreenFrame {
+        val frame = syntheticFrame(
+            Paint(0.15f, 0.05f, 0.85f, 0.13f, 230, 220, 205),
+            Paint(0.05f, 0.94f, 0.95f, 0.98f, 210, 150, 55),
+        )
+        applyEntryTemplateSamples(frame, panel, descend)
+        return frame
+    }
+
+    private fun applyEntryTemplateSamples(frame: ScreenFrame, panel: ByteArray, descend: ByteArray) {
+        paintTemplate(frame, 15f/691f, 250f/1536f, 676f/691f, 315f/1536f, panel)
+        paintTemplate(frame, 78f/691f, 1400f/1536f, 616f/691f, 1458f/1536f, descend)
+        paintTemplate(frame, 78f/691f, 1460f/1536f, 616f/691f, 1515f/1536f, DungeonEntryTemplateBank.backButtons[0])
+    }
+
+    private fun paintTemplate(frame: ScreenFrame, l: Float, t: Float, r: Float, b: Float, samples: ByteArray) {
+        val left=(frame.width*l).toInt(); val top=(frame.height*t).toInt()
+        val right=(frame.width*r).toInt(); val bottom=(frame.height*b).toInt()
+        for(row in 0 until 8) for(column in 0 until 64) {
+            val x=(left+(column+0.5f)*(right-left)/64).toInt()
+            val y=(top+(row+0.5f)*(bottom-top)/8).toInt()
+            val value=samples[row*64+column]
+            val offset=(y*frame.width+x)*4
+            frame.pixels[offset]=value; frame.pixels[offset+1]=value; frame.pixels[offset+2]=value; frame.pixels[offset+3]=0xFF.toByte()
+        }
     }
 
     private data class FixtureRoi(
@@ -218,6 +275,8 @@ class CombatScreenAnalyzerTest {
             pixels[offset + 3] = 0xFF.toByte()
         }
         input.close()
-        return ScreenFrame(width, height, 1_000L, pixels)
+        val frame = ScreenFrame(width, height, 1_000L, pixels)
+        applyEntryTemplateSamples(frame, DungeonEntryTemplateBank.openPanel[0], DungeonEntryTemplateBank.openDescend[0])
+        return frame
     }
 }

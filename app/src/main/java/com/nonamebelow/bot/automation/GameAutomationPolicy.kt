@@ -18,6 +18,7 @@ class GameAutomationPolicy(
             // The supplied home-screen screenshot and previously confirmed tap both identify this target.
             GameState.HOME -> tap(observation, GameTarget.ENTER_DUNGEON, GameState.DUNGEON_ENTRY_MENU)
             GameState.DUNGEON_ENTRY_MENU -> tap(observation, GameTarget.DESCEND_DUNGEON, GameState.FLOOR_MAP)
+            GameState.DUNGEON_ENTRY_LOCKED -> BotCommand.Wait("Подземелье закрыто; ожидаю доступного входа")
             GameState.MINIMAP_CLOSED -> tap(observation, GameTarget.MINIMAP_TOGGLE, GameState.FLOOR_MAP)
             GameState.CHEST_REWARD -> tap(observation, GameTarget.REWARD_CONTINUE, GameState.FLOOR_MAP)
             GameState.FLOOR_EXIT -> tap(observation, GameTarget.FLOOR_EXIT, GameState.ROUTE_SELECTION)

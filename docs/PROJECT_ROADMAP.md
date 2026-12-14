@@ -1,5 +1,15 @@
 # CURRENT PROJECT STATE — 2026-12-14
 
+## 2026-12-14 — Screenshot-template recognition for dungeon entry
+
+- Located and inspected all three private Library screenshots (two open menus and one locked menu; each 691×1536).
+- Added local Kotlin template matching using compact 64×8 grayscale samples from the shared encounter-panel header and bottom controls. The feature bank includes two open examples and one locked example; full screenshots are not copied into the repository.
+- Removed bottom-button gold-pixel ratios as the sole gate. The second open screenshot's back-button ratio (~2.04%) was below the former 2.5% threshold.
+- Added explicit `DUNGEON_ENTRY_LOCKED`: it has no tap targets and policy waits. Only a template-confirmed open state can expose `DESCEND_DUNGEON`.
+- Specification, implementation plan and ADR-006 added. CI pending; APK intentionally not generated; physical-device/game verification not performed.
+- Next: validate CI, then after user approval to build an APK verify open-menu descent and locked-menu no-tap behavior on the phone.
+
+
 ## Latest changes — real-frame screen recognition, live diagnostics and compact overlay
 
 - **Active branch:** `fix/dungeon-entry-loading-and-overlay-safety`.

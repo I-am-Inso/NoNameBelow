@@ -12,6 +12,7 @@ import com.nonamebelow.bot.platform.ScreenFrame
 enum class CombatVisualState {
     NONE,
     DUNGEON_ENTRY_MENU,
+    DUNGEON_ENTRY_MENU_CLOSED,
     DUNGEON_ENTRY,
     COMBAT,
     COMBAT_RESULT,
@@ -19,13 +20,14 @@ enum class CombatVisualState {
 
 class CombatScreenAnalyzer(
     private val sampleStep: Int = DEFAULT_SAMPLE_STEP,
+    private val dungeonEntryTemplateMatcher: DungeonEntryTemplateMatcher = DungeonEntryTemplateMatcher(),
 ) {
     init {
         require(sampleStep >= 1)
     }
 
     fun classify(frame: ScreenFrame): CombatVisualState {
-        if (isDungeonEntryMenu(frame)) return CombatVisualState.DUNGEON_ENTRY_MENU
+        dungeonEntryMenuState(frame)?.let { return it }
         if (isCombatResult(frame)) return CombatVisualState.COMBAT_RESULT
         if (isActiveCombat(frame)) return CombatVisualState.COMBAT
         if (isDungeonEntry(frame)) return CombatVisualState.DUNGEON_ENTRY
@@ -65,15 +67,19 @@ class CombatScreenAnalyzer(
             floorBadge >= MIN_FLOOR_BADGE_TEXT_RATIO
     }
 
-    private fun isDungeonEntryMenu(frame: ScreenFrame): Boolean {
+    private fun dungeonEntryMenuState(frame: ScreenFrame): CombatVisualState? {
         val title = ratio(frame, ENTRY_MENU_TITLE_ROI, ::isLightNeutralPixel)
-        val descendButton = ratio(frame, DESCEND_BUTTON_ROI, ::isWarmGoldPixel)
-        val backButton = ratio(frame, ENTRY_BACK_BUTTON_ROI, ::isWarmGoldPixel)
         val minimap = ratio(frame, ENTRY_MENU_MINIMAP_ROI, ::isWarmGoldPixel)
-        return title >= MIN_ENTRY_MENU_TITLE_RATIO &&
-            descendButton >= MIN_DESCEND_BUTTON_GOLD_RATIO &&
-            backButton >= MIN_ENTRY_BACK_GOLD_RATIO &&
-            minimap < MAX_ENTRY_MENU_MINIMAP_GOLD_RATIO
+        if (title < MIN_ENTRY_MENU_TITLE_RATIO || minimap >= MAX_ENTRY_MENU_MINIMAP_GOLD_RATIO) return null
+        val match = dungeonEntryTemplateMatcher.scores(frame)
+        if (match.backButton < MIN_ENTRY_BACK_TEMPLATE_SCORE) return null
+        return when {
+            match.openPanel >= MIN_ENTRY_PANEL_OPEN_TEMPLATE_SCORE &&
+                match.openDescend >= MIN_ENTRY_BUTTON_TEMPLATE_SCORE -> CombatVisualState.DUNGEON_ENTRY_MENU
+            match.lockedPanel >= MIN_ENTRY_PANEL_LOCKED_TEMPLATE_SCORE &&
+                match.lockedDescend >= MIN_ENTRY_BUTTON_TEMPLATE_SCORE -> CombatVisualState.DUNGEON_ENTRY_MENU_CLOSED
+            else -> null
+        }
     }
 
     private fun isDungeonEntry(frame: ScreenFrame): Boolean {
@@ -154,8 +160,6 @@ class CombatScreenAnalyzer(
         val FLOOR_BADGE_ROI = Roi(0.015f, 0.015f, 0.19f, 0.13f)
         val RESULT_BANNER_ROI = Roi(0.30f, 0.20f, 0.70f, 0.30f)
         val ENTRY_MENU_TITLE_ROI = Roi(0.15f, 0.05f, 0.85f, 0.13f)
-        val DESCEND_BUTTON_ROI = Roi(0.05f, 0.895f, 0.95f, 0.935f)
-        val ENTRY_BACK_BUTTON_ROI = Roi(0.05f, 0.94f, 0.95f, 0.98f)
         val ENTRY_MENU_MINIMAP_ROI = Roi(0.049f, 0.734f, 0.246f, 0.830f)
         val ENTRY_TRANSITION_TITLE_ROI = Roi(0.30f, 0.05f, 0.70f, 0.13f)
         val ENTRY_TRANSITION_LAYER_ROI = Roi(0.30f, 0.10f, 0.70f, 0.18f)
@@ -169,9 +173,11 @@ class CombatScreenAnalyzer(
         const val MIN_RESULT_BANNER_RATIO = 0.045f
         const val MAX_RESULT_PANEL_DARK_RATIO = 0.08f
         const val MIN_ENTRY_MENU_TITLE_RATIO = 0.060f
-        // The real 691x1536 menu capture measures 3.926%; title, back and no-minimap anchors remain mandatory.
-        const val MIN_DESCEND_BUTTON_GOLD_RATIO = 0.030f
-        const val MIN_ENTRY_BACK_GOLD_RATIO = 0.025f
+        // Normalized-correlation similarity scores; these are not probability estimates.
+        const val MIN_ENTRY_PANEL_OPEN_TEMPLATE_SCORE = 0.82f
+        const val MIN_ENTRY_PANEL_LOCKED_TEMPLATE_SCORE = 0.90f
+        const val MIN_ENTRY_BUTTON_TEMPLATE_SCORE = 0.90f
+        const val MIN_ENTRY_BACK_TEMPLATE_SCORE = 0.90f
         const val MAX_ENTRY_MENU_MINIMAP_GOLD_RATIO = 0.020f
         const val MIN_ENTRY_TRANSITION_TITLE_RATIO = 0.10f
         const val MIN_ENTRY_TRANSITION_LAYER_RATIO = 0.10f

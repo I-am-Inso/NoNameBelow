@@ -54,6 +54,11 @@ class DungeonScreenRecognizer(
                     frameHeight = frame.height,
                 )
             }
+            CombatVisualState.DUNGEON_ENTRY_MENU_CLOSED -> {
+                previousPlayerCell = null
+                stablePlayerFrames = 0
+                return observation(frame, GameState.DUNGEON_ENTRY_LOCKED, ENTRY_LOCKED_CONFIDENCE)
+            }
             CombatVisualState.DUNGEON_ENTRY -> {
                 previousPlayerCell = null
                 stablePlayerFrames = 0
@@ -259,6 +264,7 @@ class DungeonScreenRecognizer(
         const val FIELD_VARIATION_MIN = 0.12f
         const val RECOGNIZED_CONFIDENCE = 0.91f
         const val ENTRY_CONFIDENCE = 0.93f
+        const val ENTRY_LOCKED_CONFIDENCE = 0.96f
         const val COMBAT_CONFIDENCE = 0.96f
         const val COMBAT_RESULT_CONFIDENCE = 0.96f
         const val HOME_CONFIDENCE = 0.96f
