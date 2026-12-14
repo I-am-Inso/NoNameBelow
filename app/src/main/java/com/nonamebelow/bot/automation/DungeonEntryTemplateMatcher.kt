@@ -141,9 +141,9 @@ class DungeonEntryTemplateMatcher {
     }
 
     private companion object {
-        const val SEARCH_STEP = 0.005f
-        const val MAX_X_STEPS = 4
-        const val MAX_Y_STEPS = 2
+        const val SEARCH_STEP = 0.0025f
+        const val MAX_X_STEPS = 8
+        const val MAX_Y_STEPS = 4
         const val MAX_SCALE_DISAGREEMENT = 0.04f
         const val MAX_OFFSET_DISAGREEMENT = 0.01f
         const val SCORE_TIE_EPSILON = 0.000001f
