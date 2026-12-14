@@ -42,9 +42,8 @@ Update the milestone status only when its acceptance criteria are met. Record im
 
 ## Android device compatibility
 
-- Product target: a universal Android application, not an app tied to one phone model.
-- Redmi Note 10 Pro (1220×2712) is only the first test device and baseline configuration.
-- Do not hard-code phone model, physical resolution, or density into game logic. Use captured-frame dimensions, normalized coordinates, and detected game viewport geometry. Validate aspect ratios, orientation, system insets/cutouts, and UI scaling across additional Android devices before claiming broad compatibility.
+- Product target: a universal Android application for Android phones from different manufacturers, models, screen sizes, resolutions, densities, aspect ratios and Android versions.
+- No specific phone model or physical resolution is the product's target or required baseline. Do not hard-code phone model, physical resolution, or density into game logic. Use captured-frame dimensions, normalized coordinates, and detected game viewport geometry. Validate aspect ratios, orientation, system insets/cutouts, and UI scaling across multiple Android devices before claiming broad compatibility.
 
 ## User workflow
 
