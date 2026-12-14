@@ -1,0 +1,47 @@
+# Hybrid local screen recognition — design
+
+Date: 2026-12-14
+Status: Approved by direct implementation request; device validation pending
+
+## Intent
+Improve recognition reliability without replacing the Kotlin/Android observe-decide-act engine. Combine structural computer vision, local Russian OCR, and the temporal confirmation already present in the engine. Immediate use cases: dungeon-entry menu disambiguation and floor-HUD descriptor reading.
+
+## Current findings
+- `DungeonScreenRecognizer` and `CombatScreenAnalyzer` already use bounded ROIs, color/geometry anchors and reference templates.
+- `LocalFloorHudOcrReader` exists but uses ML Kit's Latin recognizer. ML Kit Text Recognition v2 supports Latin, Chinese, Devanagari, Japanese and Korean scripts, not Cyrillic.
+- `FloorHudIdentityTracker` requires two consecutive high-confidence readings before accepting a new floor identity.
+- `GameAutomationEngine` requires a second frame before the first entry-transition tap and verifies the expected state after every action.
+- `DungeonEntryTemplateMatcher` provides the geometric target point. OCR must never calculate or independently authorize a tap.
+
+## Approaches considered
+1. Keep ML Kit Latin and add a second Cyrillic OCR engine — rejected for now because two OCR runtimes increase APK size, memory and CPU work.
+2. Replace the current OCR backend with Tesseract 5 via Tesseract4Android and the Russian `tessdata_fast` model — selected: one local OCR engine, explicit Cyrillic support, small fast model, no cloud/runtime model download.
+3. Add OpenCV plus a learned object detector — deferred until representative labeled game frames and device benchmarks justify it.
+
+## Design
+- Keep structural CV/template matching as the primary screen-state and coordinate source.
+- Replace the Latin-only ML Kit backend with Tesseract4Android 4.9.0 / Tesseract 5.5.1, using the Apache-2.0 `rus` fast model bundled in app assets. Copy it once into app-private storage and initialize one reusable Tesseract instance.
+- Run OCR only on bounded relevant regions and off the main thread. Reuse the same instance sequentially; never process concurrently on one native API instance.
+- Read floor-HUD descriptor/layer/total from the existing badge ROI. Preserve the strict parser and two-frame floor identity tracker; propagate OCR confidence.
+- When structural entry-menu analysis returns an ambiguous menu candidate, OCR only the known descend and back button ROIs. `СПУСТИТЬСЯ` and `НАЗАД` may corroborate an open menu only when panel/action/back geometric anchors also pass minimum checks and estimated transforms agree.
+- OCR alone, text outside expected ROIs, low-confidence OCR, or disagreement with geometry returns UNKNOWN/WAIT. OCR never supplies tap coordinates; the matcher remains the only source of the descend point.
+- Keep the existing two-frame first-action confirmation and postcondition checks in `GameAutomationEngine`.
+- Keep all processing on-device. No screenshot or OCR text is uploaded.
+
+## Constraints and non-goals
+- Kotlin/Android, package `com.nonamebelow.bot`, minSdk 26.
+- No root, anti-cheat bypass, stealth, network-protocol manipulation or cloud OCR.
+- Universal frame-relative ROIs; no device model, fixed resolution or density.
+- No OpenCV/YOLO/ONNX in this change.
+- Initial OCR model: Russian. Other game locales require a separately justified model.
+- Record actual APK size and OCR latency from CI/device testing; do not claim performance until measured.
+
+## Acceptance criteria
+1. Cyrillic floor descriptors are preserved; malformed or low-confidence readings do not update floor identity.
+2. OCR resolves an ambiguous open-entry menu only with expected Russian action/back labels plus independent geometric anchors.
+3. OCR without matching geometry never exposes `DESCEND_DUNGEON`.
+4. Tap point always comes from `DungeonEntryTemplateMatcher`.
+5. Locked-menu behavior remains fail-closed.
+6. Existing two-frame confirmation and postcondition checks remain intact.
+7. Kotlin checks, Android unit tests and APK packaging pass on one exact commit before an APK is offered.
+8. Physical-device OCR latency/accuracy and game behavior remain unverified until tested on Android.
