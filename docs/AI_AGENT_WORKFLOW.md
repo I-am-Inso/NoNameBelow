@@ -58,15 +58,13 @@
 ## Current active development line (2026-12-14)
 
 - **Use this branch for all new project work:** `fix/dungeon-entry-loading-and-overlay-safety`.
-- **Last CI-verified code commit:** `c2cda2eb8f09dfbb5ff56b739a10f80f36ff3233` (PR #10).
-- **Current unverified code commit:** `c636e794417a5774132a1f0ba9b32bb0d093a8df` adds notification controls and user-triggered local JSONL log export; CI for this change is pending.
-- Until that CI succeeds, the last published/verified APK remains `ci-build-492-1`; it does not contain these new features.
-- Do not start new work from older feature/fix branches or switch to another branch unless the user explicitly requests it. Continue from the current head of this branch and re-check it before each write.
-- PR #9 / `feature/minimap-navigation-reliability` is the predecessor/base layer of PR #10, not the active work target. Its commits are already in the ancestry of the current integration branch; preserve it as history.
-- Other old branches, commits, and releases are historical snapshots. Do not delete, rewrite, cherry-pick from, or treat them as current without a specific reason and user approval.
-- Keep PR #10 OPEN/DRAFT; do not merge or close it without explicit user approval.
-- The GitHub repository's configured default branch is still `work/android-capture-input-spike`. That hosting setting is distinct from the project's active development branch above; do not silently change repository settings.
-- The authoritative current build is release `ci-build-492-1`, built from the exact verified head above. Older APKs do not contain all current changes.
+- **Latest source-code commit:** `8422a402e7f8989e1984897d5eadbd33a2defdf8`; push CI #557 and PR CI #558 both PASS (Kotlin core checks + full Android unit tests).
+- **PR #10:** OPEN/DRAFT, base `feature/minimap-navigation-reliability`; never merge or close without explicit user approval.
+- Current code includes the real-screenshot dungeon-entry recognition fix, fresh-frame telemetry with a 250 ms cadence, and compact overlay controls.
+- Commits marked `[no-apk]` skip both assembleDebug and release publication in push and PR workflows. No APK was generated or published for current source commit.
+- The last published release is `ci-build-547-1`, from older source commit `503a20b0e6c8575b9982864c93663d204fad51d2`; it does not contain these changes.
+- Continue from the current head of this branch; re-check it before each write. PR #9 / `feature/minimap-navigation-reliability` is the predecessor/base layer of PR #10, not a separate active target.
+- The repository default branch remains `work/android-capture-input-spike`; do not change it.
 
 
 - GitHub — основной источник кода, истории версий, CI, APK и проектной памяти.

@@ -1,7 +1,7 @@
 # Live screen recognition and fresh-frame diagnostics
 
 Date: 2026-12-14
-Status: Implementation complete; automated verification pending
+Status: Implementation complete; CI PASS; physical-device verification pending
 
 ## Intent
 
@@ -26,7 +26,7 @@ Therefore this exact frame must not be classified as HOME, but the current entry
 - Keep HOME detection from overriding stronger, distinct known screen classifications.
 - Add a real-frame regression fixture derived from the supplied screenshot, kept in this private repository and processed locally.
 - Make the overlay diagnostics distinguish received and analyzed frames and display the last analyzed frame age so stale status is visible.
-- Reduce the floating overlay's footprint, text size and button height while preserving readable status and emergency controls.
+- Reduce the floating overlay's footprint, text size and button height while preserving readable status and emergency controls (210–220 dp status width, 40 dp controls).
 - Reduce the fixed analysis throttle from 1000 ms to a responsive bounded interval while retaining one in-flight analysis and stale-frame fail-safe behavior.
 - Ensure a processed UNKNOWN/stale result replaces the previous displayed state rather than leaving a misleading old HOME label.
 
@@ -57,10 +57,17 @@ Kotlin/Android, package com.nonamebelow.bot; MediaProjection + AccessibilityServ
 
 ## Acceptance criteria
 
-1. The screenshot-backed test fails on the current implementation because the state is not DUNGEON_ENTRY_MENU, then passes after the minimal recognizer correction.
+1. The screenshot-backed fixture preserves the exact ROI predicate mask: the measured 3.926% descend-button ratio is below the former 4.5% threshold. The regression test passes with the corrected 3.0% threshold.
 2. The screenshot is never classified as HOME.
 3. The recognized menu exposes DESCEND_DUNGEON at normalized (0.50, 0.928); no unrelated tap target is exposed.
 4. Overlay telemetry reports received-frame count, analyzed-frame count and age of the last analyzed frame; stale/unknown observations visibly replace prior state.
 5. Focused and full Android unit tests pass on the exact commit. APK packaging is intentionally skipped for commits marked [no-apk].
 6. CI passes for the exact commit; no APK is generated or published during this code-review phase.
 7. Physical-device/game verification is explicitly recorded separately.
+
+
+## Verification record
+
+- Push CI [#557](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49313510604) and PR CI [#558](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49313522103): PASS for source commit `8422a402e7f8989e1984897d5eadbd33a2defdf8`.
+- Kotlin core checks and the full Android unit-test suite passed. The debug APK build and release steps were skipped by the `[no-apk]` policy.
+- Physical-device and in-game verification remain pending.

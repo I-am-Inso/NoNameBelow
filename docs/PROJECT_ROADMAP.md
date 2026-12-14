@@ -1,20 +1,40 @@
 # CURRENT PROJECT STATE — 2026-12-14
 
-## Latest changes — notification controls and local log export
+## Latest changes — real-frame screen recognition, live diagnostics and compact overlay
 
-- **Working branch:** `fix/dungeon-entry-loading-and-overlay-safety`.
-- **Latest code commit on the active branch:** `c636e794417a5774132a1f0ba9b32bb0d093a8df`; later commits only refresh project documentation.
-- **Notification controls implemented in code:** the MediaProjection foreground notification exposes Pause while RUNNING, Resume only when capture + Accessibility + target-app focus are ready, and Stop all. Text/actions refresh when bot state or foreground focus changes; Resume prerequisites are re-checked when the action is invoked.
-- **Local log export implemented in code:** a main-screen action uses Android's document picker to export the previous and active bounded JSONL journals in chronological order. No storage permission, ADB, cloud service, or screenshot export is involved.
-- **Code files:** `BotNotificationPolicy.kt`, `MediaProjectionCaptureService.kt`, `RunEventLogExporter.kt`, `MainActivity.kt`; tests: `BotNotificationPolicyTest.kt`, `RunEventLogExporterTest.kt`.
-- **Specs/plans:** `docs/superpowers/specs/2026-12-14-foreground-notification-controls-design.md`, `docs/superpowers/plans/2026-12-14-foreground-notification-controls.md`, `docs/superpowers/specs/2026-12-14-local-run-log-export-design.md`, `docs/superpowers/plans/2026-12-14-local-run-log-export.md`.
-- **Latest code commit:** `c636e794417a5774132a1f0ba9b32bb0d093a8df`; it also removes the floating overlay when Stop all is invoked from the notification. Earlier commits add the notification policy and local log exporter/tests.
-- **CI:** push run [#542](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49299484053) and PR run [#543](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49299496632) both **PASS** for exact source commit `09a7761f10211b780267a1533cc5fdb535c3466a`. Kotlin core checks, Android unit tests, and debug APK build passed.
-- **Latest published APK:** [ci-build-542-1](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-542-1/app-debug.apk), source commit `09a7761f10211b780267a1533cc5fdb535c3466a`, SHA-256 `3537dc73a5c0eb36eb90ebe298db77d320001af72e0e02dc5200e55a87ef444e` (47,100,566 bytes). Includes notification controls and local log export.
-- **Device/game verification:** not tested. Notification actions and document-picker export require physical-device checks. The user has not yet installed this APK.
-- **Next step:** install `ci-build-542-1`, verify Pause / focus-loss / manual Resume / Stop all and export the journal from Android; then proceed to dungeon-entry and first movement validation.
+- **Active branch:** `fix/dungeon-entry-loading-and-overlay-safety`.
+- **Latest source-code commit:** `8422a402e7f8989e1984897d5eadbd33a2defdf8`.
+- **PR:** [#10](https://github.com/I-am-Inso/NoNameBelowBot/pull/10), OPEN/DRAFT; base `feature/minimap-navigation-reliability`; not merged.
+- **Root cause confirmed from the user's 691×1536 screenshot:** the descend-button warm-gold ratio was 3.926%, below the old 4.5% threshold. The title (7.598%), back button (3.365%) and absent minimap (0.0795%) independently matched the entry-menu structure. The HOME enter-icon ratio was only 0.0777%, below its 1.5% requirement, so the screenshot was not a valid HOME frame.
+- **Recognition fix in code:** descend-button threshold lowered to 3.0% while retaining title/back/no-minimap anchors. Structural states (entry menu, loading, combat, combat result) are classified before the weaker HOME heuristic. A compact one-bit fixture in `app/src/test/resources/fixtures/dungeon-entry-menu-2026-12-14.samples.gz.b64` preserves the actual screenshot's sampled predicate results without copying the full screenshot.
+- **Action regression:** `CombatScreenAnalyzerTest.realDungeonEntryMenuScreenshotIsRecognizedAndOnlyExposesDescendTarget` asserts DUNGEON_ENTRY_MENU, only DESCEND_DUNGEON at normalized (0.50, 0.928), and that GameAutomationPolicy chooses the corresponding tap.
+- **Live frame diagnostics:** received and completed-analysis counters are separate; the overlay shows the last analyzed state and frame age. Null/stale results and analysis errors replace the prior state with UNKNOWN. Analysis interval is 250 ms; the existing single-in-flight guard remains. Capture flow uses a one-slot DROP_OLDEST buffer, preventing an old backlog.
+- **Compact overlay:** status width is bounded to 210–220 dp; root padding 6×5 dp; header 9 sp; status 8.5 sp; buttons 40 dp (previously 48 dp). Pause/Resume/Stop remain present.
+- **No new dependencies, cloud services, external frame transfer or paid models.** GameAutomationEngine was not rewritten: it already reclassifies each accepted fresh frame before checking pending transitions and supersedes a pending transition when a different known screen appears.
+- **CI for exact source commit:** push [#557](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49313510604) and PR [#558](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49313522103) both **PASS**. Kotlin core checks and full Android unit tests passed. Both runs skipped debug APK build and release publication due to `[no-apk]`.
+- **APK status:** no APK was generated or published for source commit `8422a402e7f8989e1984897d5eadbd33a2defdf8`. The last published release is [ci-build-547-1](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-547-1), from older source commit `503a20b0e6c8575b9982864c93663d204fad51d2`; it does not contain these changes. An earlier intermediate PR run #554 executed an internal assembleDebug before the PR-aware no-APK guard was corrected, but it did not publish or upload an APK asset; subsequent final runs #557/#558 skipped the build.
+- **Device/game verification:** not tested. CI and screenshot-backed JVM tests do not prove that the updated overlay or tap works on the phone.
+- **Next step:** review the changed code in PR #10. Only after the user approves APK generation, build/install the exact verified commit and test HOME → DUNGEON_ENTRY_MENU → DESCEND_DUNGEON → DUNGEON_ENTRY → FLOOR_MAP, then one confirmed movement.
+
+## Previous verified features — notification controls and local log export
+
+- Foreground notification controls provide Pause while RUNNING, guarded Resume only when capture + Accessibility + target-app focus are ready, and Stop all.
+- Local log export uses Android's document picker to export the active and previous bounded JSONL journals. No screenshot or frame export is involved.
+- These features are present in the branch ancestry; the last published release above is older than the current live-recognition changes.
 
 # No Name Below Bot — Project Roadmap & Development Log
+
+## 2026-12-14 — Real-frame screen recognition, live diagnostics and compact overlay
+
+- Confirmed the menu false negative from the supplied screenshot: the descend button has 3.926% warm-gold pixels, while the former threshold was 4.5%. Other independent menu anchors pass.
+- Lowered the descend threshold to 3.0% and moved structural screen classification ahead of HOME detection. The actual screen now resolves to DUNGEON_ENTRY_MENU with one actionable target, DESCEND_DUNGEON at (0.50, 0.928).
+- Added a compact predicate-mask fixture derived from the real screenshot and tests for screen classification, the exact target, and GameAutomationPolicy's tap decision.
+- Added received/analyzed frame counters, last-analysis age, explicit UNKNOWN replacement for null/stale/error results, and a 250 ms analysis throttle. The single in-flight job guard remains.
+- Reduced the overlay footprint and typography; button height is 40 dp, status width is capped at 220 dp, and Pause/Resume/Stop remain.
+- Push CI #557 and PR CI #558 PASS for `8422a402e7f8989e1984897d5eadbd33a2defdf8`. APK build/release intentionally skipped; no APK published for this change.
+- No device/game test yet. Next: user code review; then, only with approval, create/install APK and test the entry sequence in the game.
+
+
 
 ## 2026-12-14 — Manual start and state-aware recovery
 
@@ -119,26 +139,20 @@
 - [ ] `NavigationProgressTracker` существует, но ещё не подключён к live `GameAutomationEngine`; фиксация failed edges пока не влияет на реальные решения.
 - [x] Подготовлен проектный дизайн надёжного исследования мини-карты: сохранение памяти между инкрементальными раскрытиями, явные floor sessions, учёт неудачных направлений, статусы frontier и строгий жизненный цикл одного действия. См. [Minimap navigation reliability design](superpowers/specs/2026-12-13-minimap-navigation-reliability-design.md).
 - [x] Первый кодовый шаг: исправлено сохранение посещённых клеток при раскрытии новых областей; `NavigationProgressTracker` теперь сохраняет failed edges/счётчик no-progress при смене mapRevision и имеет явный `resetForNewFloor()`. Добавлены/обновлены unit-тесты; CI ожидает запуска/завершения.
-### 3.3 Последняя подтверждённая сборка
+### 3.3 Последняя опубликованная сборка и текущий код
 
-- **Build:** 127
-- **GitHub Actions push:** [Run 49114137572](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49114137572) — success.
-- **GitHub Actions PR:** [Run 49114142539](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49114142539) — success.
-- **Результат:** Kotlin core checks, Android unit tests, assembleDebug и публикация APK — PASS.
-- **Release:** [NoNameBelowBot debug build 127](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-127-1)
-- **APK:** [app-debug.apk](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-127-1/app-debug.apk)
-- **Source commit:** `ad2aafa2dce6e60c3e92211b3a4ae3fc0af10598`
-- **SHA-256:** `4e067b7d34fb953d85355ac9ac6c1f611a701df740bfd935bfce94ee2763f1e8`
-
-Build 127 — тестовая версия гибридной навигации. CI подтверждён; проверка обоих способов движения на телефоне ожидается.
+- **Последняя опубликованная Release:** [ci-build-547-1](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-547-1), source commit `503a20b0e6c8575b9982864c93663d204fad51d2`.
+- Этот APK не содержит live-recognition/compact-overlay изменений из текущего HEAD.
+- **Текущий source commit:** `8422a402e7f8989e1984897d5eadbd33a2defdf8`; push CI #557 и PR CI #558 PASS.
+- Для текущего source commit assembleDebug и Release шаги пропущены намеренно; APK не создавался/не публиковался.
+- Проверка на физическом устройстве и в игре не выполнена.
 
 ### 3.4 Открытые изменения
 
-- PR #5 — плавающая панель и управление состоянием бота; OPEN, DRAFT, не слит.
-- PR #6 — вход в подземелье и начальная навигация; OPEN, DRAFT, не слит.
-- PR #7 — гибридная навигация по мини-карте и игровому полю; OPEN, DRAFT, не слит.
-- Ветка `feature/navigation-rework-diagnostics` содержит ADR-001, локальный JSONL-журнал и выбор между дальним minimap-переходом и game-field-направлением. Последний commit `ad2aafa2`; CI #127/#128 PASS. Требуется проверка на телефоне.
-- Не сливать PR и не менять базовые ветки без явного разрешения пользователя.
+- PR #10 — [Fix dungeon entry, focus guard and session controls](https://github.com/I-am-Inso/NoNameBelowBot/pull/10), OPEN/DRAFT, base `feature/minimap-navigation-reliability`, head `fix/dungeon-entry-loading-and-overlay-safety`. Не сливать и не закрывать без явного разрешения.
+- PR #9 / `feature/minimap-navigation-reliability` — родительский навигационный слой; сохранить как историю.
+- Репозиторий default branch остаётся `work/android-capture-input-spike`; не менять без разрешения.
+
 
 ---
 
