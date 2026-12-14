@@ -48,6 +48,17 @@ jobs:
       - name: Run Android unit tests
         run: gradle --no-daemon testDebugUnitTest
 
+      - name: Upload Android unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-unit-test-reports-${{ github.run_number }}
+          path: |
+            app/build/reports/tests/testDebugUnitTest/
+            app/build/test-results/testDebugUnitTest/
+          if-no-files-found: warn
+          retention-days: 7
+
       - name: Decide whether this commit should create an APK
         id: apk_policy
         env:
