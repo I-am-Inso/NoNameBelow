@@ -68,7 +68,7 @@ The foundational choice is correct, but the visual recognizer is still an early,
 - `DisplayCoordinateMapper` carries source-frame pixel geometry to the display and rejects unsafe aspect-ratio mismatches.
 - `DungeonScreenRecognizer` and `CombatScreenAnalyzer` currently use multiple normalized ROIs and sampled RGB/color ratios as structural anchors.
 - `MinimapFrameAnalyzer` samples minimap pixels into a 60x65 walkability/unknown grid and locates a bright player marker; the current implementation is not yet an OpenCV template-matching or learned object-detection pipeline.
-- Floor HUD OCR is integrated, but the current bundled ML Kit recognizer has a documented Latin-script limitation for Cyrillic-only descriptors.
+- Floor HUD and entry-menu text OCR now use the same local Tesseract4Android 4.9.0 / Tesseract 5.5.1 reader with the pinned Russian fast model. OCR is limited to bounded HUD/button ROIs and remains supporting evidence; geometry and engine postconditions stay authoritative.
 - Existing unit tests cover synthetic frames and algorithm contracts. They do not establish recognition accuracy on varied real gameplay frames or across devices.
 - Real room, chest, enemy, door/key and stair classification remains incomplete. Full floor clearing is therefore not established.
 

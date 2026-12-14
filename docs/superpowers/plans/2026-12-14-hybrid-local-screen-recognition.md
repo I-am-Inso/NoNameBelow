@@ -32,7 +32,7 @@
 **Interfaces:** `HudOcrLine(text, top, bottom, confidence)`; `DungeonEntryOcrEvidence(descendLabelConfidence, backLabelConfidence)`; `DungeonEntryOcrInterpreter.interpret(descendText, descendConfidence, backText, backConfidence)`.
 - [x] Test Cyrillic descriptor, line-confidence propagation and malformed/low-confidence input.
 - [x] Test that cached floor OCR timestamps do not count as independent confirmations.
-- [ ] Test Russian descend/back labels, OCR noise and low confidence.
+- [x] Test Russian descend/back labels, punctuation normalization, unrelated text and low confidence.
 - [x] Test OCR cannot resolve a menu without independent panel/action/back geometry.
 - [x] Test stale OCR evidence is rejected and OCR-assisted menu confidence remains above the policy safety threshold.
 - [ ] Run focused tests and observe expected RED before implementation.
@@ -40,25 +40,34 @@
 ### Task 2: Add bundled local Russian OCR runtime
 **Files:** modify `app/build.gradle.kts`, `settings.gradle.kts`, `gradle/libs.versions.toml`, `LocalFloorHudOcrReader.kt`; add `app/src/main/assets/tessdata/rus.traineddata`; add Apache-2.0 notices.
 **Interfaces:** `LocalFloorHudOcrReader(context: Context)`; existing `FloorHudFrameReader.read(frame)`; new `DungeonEntryTextFrameReader.readEntryMenu(frame)`.
-- [ ] Add Tesseract4Android 4.9.0 from JitPack and remove the unsupported ML Kit Latin-only dependency.
-- [ ] Bundle the pinned `rus.traineddata` model and preserve its license.
-- [ ] Initialize lazily on IO, copy model to app-private storage and reuse one API instance.
-- [ ] Serialize native API access; close only after in-flight reads complete.
-- [ ] OCR only floor badge or entry-button ROIs, never the full screen.
-- [ ] Keep blocking native OCR work off the main thread.
+- [x] Add Tesseract4Android 4.9.0 from JitPack and remove the unsupported ML Kit Latin-only dependency.
+- [x] Bundle the pinned `rus.traineddata` model and preserve its license.
+- [x] Initialize lazily on IO, copy model to app-private storage and reuse one API instance.
+- [x] Serialize native API access; close only after in-flight reads complete.
+- [x] OCR only floor badge or entry-button ROIs, never the full screen.
+- [x] Keep blocking native OCR work off the main thread.
 
 ### Task 3: Integrate OCR as corroborating evidence
 **Files:** modify `CombatScreenAnalyzer.kt`, `DungeonScreenRecognizer.kt`, `FloatingBotOverlayService.kt`.
-- [ ] Invoke OCR only for structurally ambiguous entry-menu candidates.
-- [ ] Require expected button labels plus independent geometric panel/action/back anchors and agreeing transforms.
+- [x] Invoke OCR only for structurally ambiguous entry-menu candidates.
+- [x] Require expected button labels plus independent geometric panel/action/back anchors and agreeing transforms.
 - [x] Keep descend coordinate from the template matcher only.
-- [ ] Pass one OCR reader to floor-HUD and entry-menu paths.
-- [ ] Initialize the Android-dependent reader after service attachment and close it safely.
+- [x] Pass one OCR reader to floor-HUD and entry-menu paths.
+- [x] Initialize the Android-dependent reader after service attachment and close it safely.
 
 ### Task 4: Verify and document
 **Files:** modify `docs/PROJECT_ROADMAP.md`, `docs/adr/ADR-004-native-android-game-bots-and-isometric-navigation-roadmap.md`; CI workflow only if test-report retention is needed.
-- [ ] Run focused and full Android unit tests.
-- [ ] Resolve the currently failing shifted-entry-menu test from its actual report; do not weaken it.
-- [ ] Run Kotlin core checks and Android debug APK packaging on the exact final commit.
-- [ ] Record licenses, APK size, CI, commit, and unverified device/game OCR behavior.
-- [ ] Keep PR #10 OPEN/DRAFT; do not publish APK before exact-commit CI PASS.
+- [x] Run the full Android unit-test suite; focused cases are included in the suite.
+- [x] Resolve the shifted-entry-menu regression from CI diagnostics without lowering template thresholds or weakening the test.
+- [x] Run Kotlin core checks and Android unit tests on exact app-code commit `fd7e5157`; APK packaging remains pending a normal CI build commit.
+- [x] Record third-party licenses, CI, commit and unverified device/game OCR behavior; APK size will be recorded after the build.
+- [x] Keep PR #10 OPEN/DRAFT; no APK was published before exact-commit CI PASS.
+
+
+## Implementation status — 2026-12-14
+
+- The Russian OCR runtime, model acquisition/hash verification, bounded ROI readers, shared service lifecycle and both HUD/entry-menu integration paths are present in code.
+- Regression investigation found two independent causes in the shifted-menu test: coarse offset quantization reduced the button-template score; after pixel refinement, a fixed title-ratio gate still rejected a menu whose three geometric anchors were strong. The matcher now refines offsets in quarter-pixel steps, and the analyzer allows strong independent anchors to confirm without title contrast. Partial matches still require title or OCR evidence.
+- Added/updated tests cover strong geometry without title contrast, OCR resolution of partial geometry, stale OCR rejection, no OCR-only target, and locked-menu fail-closed behavior.
+- Push CI #653 and PR CI #654 PASS for code commit `fd7e5157` (Kotlin core checks + 159 Android unit tests). The commit was tagged `[no-apk]`; the next normal push commit is intended to build and publish the APK after CI PASS.
+- Physical-device OCR accuracy/latency and real-game entry have not been tested.

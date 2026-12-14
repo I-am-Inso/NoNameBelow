@@ -102,7 +102,7 @@ Backpacker, FGA, Uma and Granblue demonstrate that OpenCV is practical in Androi
 ### Priority 5 — improve text recognition only where needed
 
 - OCR is auxiliary, not the primary map recognizer.
-- Validate Cyrillic floor labels and interaction messages with the currently integrated OCR library. If the existing Latin-only configuration blocks needed text, change the recognizer configuration/library only after a focused real-frame test.
+- The implementation now uses Tesseract4Android with the pinned Russian fast model for Cyrillic floor descriptors and entry-button labels. Validate real-frame accuracy and latency on-device; keep OCR auxiliary and never let it independently authorize a risky tap.
 - OCR results must be cross-checked with visual state/context and must never independently authorize a risky tap.
 
 ## Explicit non-goals

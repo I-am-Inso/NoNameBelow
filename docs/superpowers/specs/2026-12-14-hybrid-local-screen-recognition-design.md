@@ -8,10 +8,15 @@ Improve recognition reliability without replacing the Kotlin/Android observe-dec
 
 ## Current findings
 - `DungeonScreenRecognizer` and `CombatScreenAnalyzer` already use bounded ROIs, color/geometry anchors and reference templates.
-- `LocalFloorHudOcrReader` exists but uses ML Kit's Latin recognizer. ML Kit Text Recognition v2 supports Latin, Chinese, Devanagari, Japanese and Korean scripts, not Cyrillic.
+- `LocalFloorHudOcrReader` now uses Tesseract4Android 4.9.0 / Tesseract 5.5.1 with the pinned Apache-2.0 Russian `tessdata_fast` model; the former Latin-only ML Kit backend is not used.
 - `FloorHudIdentityTracker` requires two consecutive high-confidence readings before accepting a new floor identity.
 - `GameAutomationEngine` requires a second frame before the first entry-transition tap and verifies the expected state after every action.
-- `DungeonEntryTemplateMatcher` provides the geometric target point. OCR must never calculate or independently authorize a tap.
+- `DungeonEntryTemplateMatcher` provides the geometric target point. Its coarse normalized search now receives quarter-pixel per-axis refinement. OCR must never calculate or independently authorize a tap.
+
+## Implementation and verification status (2026-12-14)
+- Tesseract runtime/model, floor-HUD integration and entry-button OCR integration are implemented in the existing service/recognizer path; no second OCR engine was added.
+- Entry recognition requires independent panel/action/back anchors and agreeing transforms. Strong anchors can confirm despite weak title contrast; partial anchors require fresh OCR evidence. Locked-menu handling remains fail-closed.
+- Push CI #653 and PR CI #654 PASS on app-code commit `fd7e5157`: Kotlin core checks and 159 Android unit tests. APK packaging was skipped by `[no-apk]`; physical-device OCR accuracy/latency and in-game behavior remain unverified.
 
 ## Approaches considered
 1. Keep ML Kit Latin and add a second Cyrillic OCR engine — rejected for now because two OCR runtimes increase APK size, memory and CPU work.
