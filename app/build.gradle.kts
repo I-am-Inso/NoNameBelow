@@ -58,9 +58,9 @@ dependencies {
 }
 
 
-private const val RUSSIAN_MODEL_URL =
+val RUSSIAN_MODEL_URL =
     "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/923915d4ced2a7235221788285785a29c4a42d4a/rus.traineddata"
-private const val RUSSIAN_MODEL_GIT_BLOB_SHA1 = "b146cb2263acbc6383f8e92ea0ce759537687bb8"
+val RUSSIAN_MODEL_GIT_BLOB_SHA1 = "b146cb2263acbc6383f8e92ea0ce759537687bb8"
 
 val generatedTesseractAssetsDir = layout.buildDirectory.dir("generated/assets/tesseract")
 val russianTesseractModel = generatedTesseractAssetsDir.map { it.file("tessdata/rus.traineddata") }
