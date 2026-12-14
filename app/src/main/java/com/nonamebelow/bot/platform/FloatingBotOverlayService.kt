@@ -18,6 +18,7 @@ import java.io.File
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.nonamebelow.bot.automation.AutomationEvent
 import com.nonamebelow.bot.automation.AutomationEventSink
 import com.nonamebelow.bot.automation.DungeonScreenRecognizer
 import com.nonamebelow.bot.automation.LocalFloorHudOcrReader
@@ -47,10 +48,11 @@ class FloatingBotOverlayService : Service() {
     @Volatile private var latestEngineEvent: String? = null
     private val inputController = GuardedInputController(
         delegate = rawInputController,
-        isReady = { BotControlRuntime.state.value == BotRunState.RUNNING },
+        isReady = {
+            BotControlRuntime.state.value == BotRunState.RUNNING &&
+                ForegroundAppRuntime.isTargetForeground.value
+        },
         withTapAccess = { dispatch ->
-            // The overlay can sit directly over a valid game-field tap point. Temporarily
-            // make its window non-touchable so the Accessibility gesture reaches the game.
             val view = overlay
             val manager = windowManager
             val params = view?.layoutParams as? WindowManager.LayoutParams
@@ -62,8 +64,6 @@ class FloatingBotOverlayService : Service() {
                 val prepared = withContext(Dispatchers.Main.immediate) {
                     try {
                         params.flags = originalFlags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                        // Android 12+ only passes through an untrusted application overlay when
-                        // it is fully transparent (or below the platform opacity threshold).
                         params.alpha = 0f
                         manager.updateViewLayout(view, params)
                         true
@@ -88,7 +88,7 @@ class FloatingBotOverlayService : Service() {
                 }
             }
         },
-        unavailableReason = "Управление приостановлено до отправки касания",
+        unavailableReason = "Нет подтверждения, что целевое приложение находится на переднем плане",
     )
     private val automationEngine = GameAutomationEngine(
         recognizer = DungeonScreenRecognizer(floorHudReader = floorHudOcrReader),
@@ -136,6 +136,8 @@ class FloatingBotOverlayService : Service() {
 
     override fun onDestroy() {
         analysisJob?.cancel()
+        if (BotControlRuntime.state.value == BotRunState.RUNNING) BotControlRuntime.pause()
+        ForegroundAppRuntime.clearSession()
         floorHudOcrReader.close()
         if (engineStarted) scope.launch { automationEngine.stop("Служба управления закрыта") }
         scope.cancel()
@@ -222,7 +224,6 @@ class FloatingBotOverlayService : Service() {
                             automationEngine.start()
                             engineStarted = true
                         } else if (lastObservedRunState == BotRunState.PAUSED) {
-                            // Resume the same floor session; do not erase visits/frontiers/failed edges.
                             automationEngine.resume()
                         }
                     }
@@ -233,6 +234,22 @@ class FloatingBotOverlayService : Service() {
                     BotRunState.PAUSED -> Unit
                 }
                 lastObservedRunState = state
+            }
+        }
+        scope.launch {
+            ForegroundAppRuntime.isTargetForeground.collect { focused ->
+                if (!focused && BotControlRuntime.state.value == BotRunState.RUNNING) {
+                    recordFocusEvent(
+                        "FOCUS_LOST",
+                        "Целевое приложение больше не на переднем плане; бот приостановлен",
+                    )
+                    BotControlRuntime.pause()
+                } else if (focused && BotControlRuntime.state.value == BotRunState.PAUSED) {
+                    BotControlRuntime.publishDiagnostic(
+                        "Целевое приложение снова на переднем плане. Для продолжения нажми «Продолжить»",
+                    )
+                }
+                refreshControls()
             }
         }
         scope.launch {
@@ -248,6 +265,16 @@ class FloatingBotOverlayService : Service() {
         scope.launch {
             BotControlRuntime.diagnostic.collect { refreshControls() }
         }
+        scope.launch {
+            ForegroundAppRuntime.latestExternalPackage.collect { refreshControls() }
+        }
+    }
+
+    private fun recordFocusEvent(name: String, detail: String) {
+        latestEngineEvent = "$name: $detail"
+        BotControlRuntime.publishDiagnostic(detail)
+        val event = AutomationEvent(name, detail, SystemClock.elapsedRealtime())
+        scope.launch(Dispatchers.IO) { runCatching { runEventLogger.record(event) } }
     }
 
     private fun startOrResumeFromUser() {
@@ -262,8 +289,28 @@ class FloatingBotOverlayService : Service() {
             return
         }
         when (BotControlRuntime.state.value) {
-            BotRunState.STOPPED -> BotControlRuntime.start()
-            BotRunState.PAUSED -> BotControlRuntime.resume()
+            BotRunState.STOPPED -> {
+                if (!ForegroundAppRuntime.pinCurrentAsTarget()) {
+                    BotControlRuntime.publishDiagnostic(
+                        "Не вижу активное внешнее приложение. Открой игру и повтори Старт",
+                    )
+                    refreshControls()
+                    return
+                }
+                val target = ForegroundAppRuntime.targetPackage.value ?: "неизвестно"
+                BotControlRuntime.publishDiagnostic("Целевое приложение: $target. Запуск по команде пользователя")
+                BotControlRuntime.start()
+            }
+            BotRunState.PAUSED -> {
+                if (!ForegroundAppRuntime.isTargetForeground.value) {
+                    BotControlRuntime.publishDiagnostic(
+                        "Продолжение заблокировано: вернись в целевое приложение",
+                    )
+                    refreshControls()
+                    return
+                }
+                BotControlRuntime.resume()
+            }
             BotRunState.RUNNING -> Unit
         }
     }
@@ -271,18 +318,24 @@ class FloatingBotOverlayService : Service() {
     private fun refreshControls() {
         val captureReady = CaptureServiceRuntime.state.value == CaptureLifecycleState.CAPTURING
         val inputReady = BotAccessibilityService.isEnabled
+        val focusReady = ForegroundAppRuntime.isTargetForeground.value
+        val hasForegroundPackage = ForegroundAppRuntime.latestExternalPackage.value != null
         val state = BotControlRuntime.state.value
         val label = when {
             state == BotRunState.RUNNING -> "● РАБОТАЕТ"
+            state == BotRunState.PAUSED && !focusReady -> "Ⅱ ПАУЗА — вернись в игру"
             state == BotRunState.PAUSED -> "Ⅱ ПАУЗА"
             !captureReady -> "■ ОЖИДАЕТ ЗАХВАТА"
             !inputReady -> "⚠ НЕТ ACCESSIBILITY"
+            !hasForegroundPackage -> "⚠ ОТКРОЙ ИГРУ ДЛЯ СТАРТА"
             else -> "○ ГОТОВ К ЗАПУСКУ"
         }
         statusText?.text = "$label\n${BotControlRuntime.diagnostic.value}"
         pauseButton?.isEnabled = captureReady && state == BotRunState.RUNNING
         resumeButton?.text = if (state == BotRunState.PAUSED) "Продолжить" else "Старт"
-        resumeButton?.isEnabled = captureReady && inputReady && state != BotRunState.RUNNING
+        val canStart = state == BotRunState.STOPPED && hasForegroundPackage
+        val canResume = state == BotRunState.PAUSED && focusReady
+        resumeButton?.isEnabled = captureReady && inputReady && (canStart || canResume)
     }
 
     private fun observeFrames() {
@@ -345,6 +398,7 @@ class FloatingBotOverlayService : Service() {
     private fun stopBot() {
         analysisJob?.cancel()
         engineStarted = false
+        ForegroundAppRuntime.clearSession()
         BotControlRuntime.stop()
         scope.launch {
             automationEngine.stop("Остановлен пользователем")
