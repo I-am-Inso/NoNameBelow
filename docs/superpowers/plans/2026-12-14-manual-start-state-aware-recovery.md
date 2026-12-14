@@ -38,10 +38,10 @@
 - Preserve `GameAutomationEngine.start()`, `process(ScreenFrame)`, and `AutomationResult`.
 - Add no parallel state-machine component.
 
-- [ ] Add tests: `initialScreenIsClassifiedBeforeFirstTap`, `failedTransitionIsReobservedAndRetriedAtMostTwice`, `differentRecognizedScreenSupersedesPendingTransition`.
+- [x] Add tests: `initialScreenIsClassifiedBeforeFirstTap`, `failedTransitionIsReobservedAndRetriedAtMostTwice`, `differentRecognizedScreenSupersedesPendingTransition`.
 - [ ] Run the focused CI/unit test and confirm the new behavior fails before implementation.
-- [ ] Add initial classification event and require a second same-state frame before the first tap.
-- [ ] Track source state for UI transition taps; on timeout retry only while the current recognized state remains the source state.
+- [x] Add initial classification event and require a second same-state frame before the first entry-control tap.
+- [x] Track source state for UI transition taps; on timeout retry only while the current recognized state remains the source state.
 - [ ] Verify the three tests and full Android unit-test suite.
 
 ### Task 2: Explicit manual start after capture preparation
@@ -54,10 +54,10 @@
 - MainActivity starts capture and sends ACTION_SHOW only.
 - Floating overlay's Start control is the only user action that calls BotControlRuntime.start()/resume().
 
-- [ ] Remove BotControlRuntime.start()/ACTION_START from the MediaProjection success callback.
-- [ ] When capture is already active, show the overlay without starting/resuming the bot.
-- [ ] Gate the overlay Start control on CAPTURING + enabled Accessibility; update its label/status for STOPPED, PAUSED and RUNNING.
-- [ ] Verify by code review that no permission callback or ACTION_SHOW path starts BotControlRuntime.
+- [x] Remove BotControlRuntime.start()/ACTION_START from the MediaProjection success callback.
+- [x] When capture is already active, show the overlay without starting/resuming the bot.
+- [x] Gate the overlay Start control on CAPTURING + enabled Accessibility; update its label/status for STOPPED, PAUSED and RUNNING.
+- [x] Verify by code review that no permission callback or ACTION_SHOW path starts BotControlRuntime.
 
 ### Task 3: Project memory, CI and release
 
@@ -65,9 +65,9 @@
 - Modify: `docs/PROJECT_ROADMAP.md`
 - Modify: `docs/superpowers/plans/2026-12-14-manual-start-state-aware-recovery.md`
 
-- [ ] Record exact code commit, PR, CI runs, APK/release and SHA-256.
-- [ ] Record that phone/game verification is still pending.
-- [ ] Review the final diff and inspect all CI jobs.
+- [ ] Record final successful CI run, APK/release and SHA-256 (pending CI #465).
+- [x] Record that phone/game verification is still pending.
+- [ ] Review the final diff and inspect all CI jobs after CI #465 completes.
 - [ ] Keep PR #10 OPEN/DRAFT and do not merge.
 
 ## Verification
