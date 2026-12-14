@@ -50,8 +50,41 @@ class FloatingBotOverlayService : Service() {
             if (BotControlRuntime.state.value != BotRunState.RUNNING) {
                 return InputResult.Failed("Управление приостановлено до отправки касания")
             }
-            return rawInputController.tap(normalizedX, normalizedY)
+
+            // The overlay can sit directly over a valid game-field tap point. Temporarily
+            // make its window non-touchable so the Accessibility gesture reaches the game.
+            val view = overlay
+            val manager = windowManager
+            val params = view?.layoutParams as? WindowManager.LayoutParams
+            if (view == null || manager == null || params == null) {
+                return rawInputController.tap(normalizedX, normalizedY)
+            }
+
+            val originalFlags = params.flags
+            val prepared = withContext(Dispatchers.Main.immediate) {
+                try {
+                    params.flags = originalFlags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                    manager.updateViewLayout(view, params)
+                    true
+                } catch (_: Exception) {
+                    params.flags = originalFlags
+                    false
+                }
+            }
+            if (!prepared) {
+                return InputResult.Failed("Не удалось пропустить касание через плавающее окно; действие отменено")
+            }
+
+            return try {
+                rawInputController.tap(normalizedX, normalizedY)
+            } finally {
+                withContext(Dispatchers.Main.immediate) {
+                    params.flags = originalFlags
+                    runCatching { manager.updateViewLayout(view, params) }
+                }
+            }
         }
+        override suspend fun cancelPendingAction() = rawInputController.cancelPendingAction()
         override suspend fun stop() = rawInputController.stop()
     }
     private val automationEngine = GameAutomationEngine(
