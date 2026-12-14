@@ -3,13 +3,13 @@
 ## Latest changes — notification controls and local log export
 
 - **Working branch:** `fix/dungeon-entry-loading-and-overlay-safety`.
-- **Current branch HEAD:** `eefae92a4475fcdb98b33521fcff11416a0e6c87` (documentation commit; source changes are recorded below).
+- **Current branch HEAD:** `c636e794417a5774132a1f0ba9b32bb0d093a8df` (latest code commit).
 - **Notification controls implemented in code:** the MediaProjection foreground notification exposes Pause while RUNNING, Resume only when capture + Accessibility + target-app focus are ready, and Stop all. Text/actions refresh when bot state or foreground focus changes; Resume prerequisites are re-checked when the action is invoked.
 - **Local log export implemented in code:** a main-screen action uses Android's document picker to export the previous and active bounded JSONL journals in chronological order. No storage permission, ADB, cloud service, or screenshot export is involved.
 - **Code files:** `BotNotificationPolicy.kt`, `MediaProjectionCaptureService.kt`, `RunEventLogExporter.kt`, `MainActivity.kt`; tests: `BotNotificationPolicyTest.kt`, `RunEventLogExporterTest.kt`.
 - **Specs/plans:** `docs/superpowers/specs/2026-12-14-foreground-notification-controls-design.md`, `docs/superpowers/plans/2026-12-14-foreground-notification-controls.md`, `docs/superpowers/specs/2026-12-14-local-run-log-export-design.md`, `docs/superpowers/plans/2026-12-14-local-run-log-export.md`.
-- **Latest code commit:** `14f9a40686cd1e9841d439ea519d64b4ef9844c0`; preceding feature commits add notification policy, service actions, and exporter tests.
-- **CI:** push run [#529](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49298198974) and PR run [#530](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49298211679) are pending for the current HEAD. Earlier runs were superseded by later documentation commits. No CI PASS is claimed yet for the final HEAD.
+- **Latest code commit:** `c636e794417a5774132a1f0ba9b32bb0d093a8df`; it also removes the floating overlay when Stop all is invoked from the notification. Earlier commits add the notification policy and local log exporter/tests.
+- **CI:** push run [#533](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49298431395) and PR run [#534](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49298440462) are pending for this code commit. No CI PASS is claimed yet.
 - **Last published APK remains:** [ci-build-492-1](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-492-1/app-debug.apk), SHA-256 `8f41d4e33bafc607224852089fbefa5cc21f3226161a6aa7e8660baeaa111f12`. It does **not** include notification controls or log export.
 - **Device/game verification:** not tested. Notification actions and document-picker export require physical-device checks after CI and APK publication.
 - **Next step:** complete CI for the current branch HEAD, use the resulting APK, then test Pause / focus-loss / manual Resume / Stop all and export the journal from Android.
