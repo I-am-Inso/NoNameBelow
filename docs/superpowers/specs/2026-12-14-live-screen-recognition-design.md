@@ -1,7 +1,7 @@
 # Live screen recognition and fresh-frame diagnostics
 
 Date: 2026-12-14
-Status: Design approved; implementation pending
+Status: Design approved; implementation in progress
 
 ## Intent
 
@@ -25,7 +25,8 @@ Therefore this exact frame must not be classified as HOME, but the current entry
 - Recognize the supplied entry-menu screen as DUNGEON_ENTRY_MENU and expose only DESCEND_DUNGEON as its actionable target.
 - Keep HOME detection from overriding stronger, distinct known screen classifications.
 - Add a real-frame regression fixture derived from the supplied screenshot, kept in this private repository and processed locally.
-- Make the overlay diagnostics distinguish received and analyzed frames and display the last analyzed frame age/timestamp so stale status is visible.
+- Make the overlay diagnostics distinguish received and analyzed frames and display the last analyzed frame age so stale status is visible.
+- Reduce the floating overlay's footprint, text size and button height while preserving readable status and emergency controls.
 - Reduce the fixed analysis throttle from 1000 ms to a responsive bounded interval while retaining one in-flight analysis and stale-frame fail-safe behavior.
 - Ensure a processed UNKNOWN/stale result replaces the previous displayed state rather than leaving a misleading old HOME label.
 
@@ -46,8 +47,8 @@ Therefore this exact frame must not be classified as HOME, but the current entry
 
 - Evaluate the dedicated structural screen states (entry menu, loading, combat, combat result) before HOME so a HOME heuristic cannot mask a more specific recognized state.
 - Calibrate the descend-button threshold against the measured real frame, retaining the independent title, back-button and minimap checks. The regression test must assert both the classified state and the exact normalized descend target.
-- Keep a test-only JPEG fixture derived from the supplied screenshot. Decode it in JVM unit tests and convert it to the same RGBA ScreenFrame used by production recognition. The fixture is private project test data; no network transfer is added.
-- In FloatingBotOverlayService, count received frames separately from completed analyses, show the last analyzed frame timestamp/age and last observation, and make the analysis throttle 250 ms. Keep the existing single in-flight analysis guard and GameAutomationEngine stale-frame check.
+- Keep a compact test-only fixture derived from the supplied screenshot. It stores the exact RGB pixels sampled by the four menu ROIs, compressed locally, and reconstructs a ScreenFrame in JVM tests. The full screenshot is not copied into the repository; no network transfer is added.
+- In FloatingBotOverlayService, count received frames separately from completed analyses, show the last analyzed frame age and current observation, and make the analysis throttle 250 ms. Keep the existing single in-flight analysis guard and GameAutomationEngine stale-frame check. Compact the overlay using smaller padding, typography and 40 dp controls without removing Pause/Resume/Stop.
 - Keep all decision logic on-device. No action is authorized by diagnostic telemetry alone.
 
 ## Constraints
@@ -60,6 +61,6 @@ Kotlin/Android, package com.nonamebelow.bot; MediaProjection + AccessibilityServ
 2. The screenshot is never classified as HOME.
 3. The recognized menu exposes DESCEND_DUNGEON at normalized (0.50, 0.928); no unrelated tap target is exposed.
 4. Overlay telemetry reports received-frame count, analyzed-frame count and age of the last analyzed frame; stale/unknown observations visibly replace prior state.
-5. Focused and full Android unit tests plus assembleDebug pass on the exact commit.
-6. CI passes for the exact commit before an APK is offered.
+5. Focused and full Android unit tests pass on the exact commit. APK packaging is intentionally skipped for commits marked [no-apk].
+6. CI passes for the exact commit; no APK is generated or published during this code-review phase.
 7. Physical-device/game verification is explicitly recorded separately.

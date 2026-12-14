@@ -5,6 +5,10 @@ import com.nonamebelow.bot.platform.NormalizedPoint
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import java.io.ByteArrayInputStream
+import java.io.DataInputStream
+import java.util.Base64
+import java.util.zip.InflaterInputStream
 
 class CombatScreenAnalyzerTest {
     private val analyzer = CombatScreenAnalyzer()
@@ -126,6 +130,76 @@ class CombatScreenAnalyzerTest {
         )
         assertEquals(CombatVisualState.DUNGEON_ENTRY, analyzer.classify(frame))
         assertEquals(GameState.DUNGEON_ENTRY, runBlocking { DungeonScreenRecognizer().recognize(frame) }.state)
+    }
+
+    @Test
+    fun realDungeonEntryMenuScreenshotIsRecognizedAndOnlyExposesDescendTarget() = runBlocking {
+        val frame = screenshotMenuFixtureFrame()
+
+        assertEquals(CombatVisualState.DUNGEON_ENTRY_MENU, analyzer.classify(frame))
+        val observation = DungeonScreenRecognizer().recognize(frame)
+        assertEquals(GameState.DUNGEON_ENTRY_MENU, observation.state)
+        assertEquals(listOf(GameTarget.DESCEND_DUNGEON), observation.targets.map { it.kind })
+        assertEquals(
+            NormalizedPoint(0.50f, 0.928f),
+            observation.target(GameTarget.DESCEND_DUNGEON, 0.95f)?.point,
+        )
+    }
+
+    private data class FixtureRoi(
+        val left: Float,
+        val top: Float,
+        val right: Float,
+        val bottom: Float,
+    )
+
+    /**
+     * Rebuilds the exact RGB sample points consumed by the four menu ROIs from the supplied
+     * 691x1536 gameplay screenshot. The fixture stores only sampled pixels, not the full frame.
+     */
+    private fun screenshotMenuFixtureFrame(): ScreenFrame {
+        val encoded = requireNotNull(
+            javaClass.getResourceAsStream("/fixtures/dungeon-entry-menu-2026-12-14.samples.gz.b64"),
+        ).bufferedReader(Charsets.US_ASCII).use { it.readText().trim() }
+        val compressed = Base64.getDecoder().decode(encoded)
+        val input = DataInputStream(InflaterInputStream(ByteArrayInputStream(compressed)))
+        val width = input.readUnsignedShort()
+        val height = input.readUnsignedShort()
+        val expectedSampleCount = input.readInt()
+        val rois = listOf(
+            FixtureRoi(0.15f, 0.05f, 0.85f, 0.13f),
+            FixtureRoi(0.05f, 0.895f, 0.95f, 0.935f),
+            FixtureRoi(0.05f, 0.94f, 0.95f, 0.98f),
+            FixtureRoi(0.049f, 0.734f, 0.246f, 0.830f),
+        )
+        val coordinates = sortedSetOf(compareBy<Pair<Int, Int>>({ it.second }, { it.first }))
+        rois.forEach { roi ->
+            val left = (width * roi.left).toInt().coerceIn(0, width - 1)
+            val top = (height * roi.top).toInt().coerceIn(0, height - 1)
+            val right = (width * roi.right).toInt().coerceIn(left + 1, width)
+            val bottom = (height * roi.bottom).toInt().coerceIn(top + 1, height)
+            var y = top
+            while (y < bottom) {
+                var x = left
+                while (x < right) {
+                    coordinates.add(x to y)
+                    x += 4
+                }
+                y += 4
+            }
+        }
+        assertEquals(expectedSampleCount, coordinates.size)
+        val pixels = ByteArray(width * height * ScreenFrame.BYTES_PER_PIXEL)
+        coordinates.forEach { (x, y) ->
+            val offset = (y * width + x) * ScreenFrame.BYTES_PER_PIXEL
+            pixels[offset] = input.readUnsignedByte().toByte()
+            pixels[offset + 1] = input.readUnsignedByte().toByte()
+            pixels[offset + 2] = input.readUnsignedByte().toByte()
+            pixels[offset + 3] = 0xFF.toByte()
+        }
+        assertEquals(-1, input.read())
+        input.close()
+        return ScreenFrame(width, height, 1_000L, pixels)
     }
 
 }

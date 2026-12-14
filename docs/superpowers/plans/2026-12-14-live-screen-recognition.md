@@ -31,7 +31,7 @@
 ### Task 1: Screenshot-backed dungeon-entry recognition regression
 
 **Files:**
-- Create: `app/src/test/resources/fixtures/dungeon-entry-menu-2026-12-14.jpg.b64`
+- Create: `app/src/test/resources/fixtures/dungeon-entry-menu-2026-12-14.samples.gz.b64`
 - Modify: `app/src/test/java/com/nonamebelow/bot/automation/CombatScreenAnalyzerTest.kt`
 - Modify: `app/src/main/java/com/nonamebelow/bot/automation/DungeonScreenRecognizer.kt` (only if state precedence needs adjustment)
 - Modify: `app/src/main/java/com/nonamebelow/bot/automation/CombatScreenAnalyzer.kt`
@@ -41,7 +41,7 @@
 - Preserve `DungeonScreenRecognizer.recognize(ScreenFrame): GameObservation`.
 - Preserve the existing DESCEND_DUNGEON normalized point (0.50, 0.928).
 
-- [ ] Add a JVM test that decodes the supplied screenshot fixture into a real ScreenFrame and asserts DUNGEON_ENTRY_MENU, not HOME.
+- [ ] Add a JVM test that reconstructs a real ScreenFrame from the exact sampled RGB pixels of the supplied screenshot and asserts DUNGEON_ENTRY_MENU, not HOME.
 - [ ] Assert the resulting GameObservation exposes DESCEND_DUNGEON at (0.50, 0.928) and no other actionable target.
 - [ ] Run the focused test and verify RED: the current 4.5% descend threshold rejects the real 3.926% frame.
 - [ ] Change only the necessary threshold/precedence so the real screenshot passes while the other structural anchors remain required.
@@ -52,7 +52,8 @@
 
 **Files:**
 - Modify: `app/src/main/java/com/nonamebelow/bot/platform/FloatingBotOverlayService.kt`
-- Test: add focused pure Kotlin tests only if the frame diagnostic formatter or cadence policy is extracted into a pure helper; do not create a new service/architecture layer.
+- Create: `app/src/main/java/com/nonamebelow/bot/platform/OverlayFrameDiagnostics.kt` (small immutable formatter/state helper only).
+- Test: `app/src/test/java/com/nonamebelow/bot/platform/OverlayFrameDiagnosticsTest.kt`.
 
 **Interfaces:**
 - Preserve `CaptureServiceRuntime.frames` and `GameAutomationEngine.process(ScreenFrame)`.
@@ -64,13 +65,22 @@
 - [ ] Ensure an analysis result with null observation (including stale-frame rejection) replaces the previous screen label with an explicit unavailable/stale label.
 - [ ] Reduce `ANALYSIS_INTERVAL_MS` from 1000 ms to 250 ms; retain the single in-flight guard.
 - [ ] Verify no old observation is retained after a completed null/stale result and no concurrent analysis can start.
-- [ ] Run the full Android unit-test suite and assembleDebug; inspect the diff and CI result for the exact commit.
-- [ ] Update `docs/PROJECT_ROADMAP.md` with commit, CI, APK/SHA if published, device/game status and next step.
+- [ ] Add compact overlay sizing: tighter padding, smaller status/header text, 40 dp buttons and narrower minimum width while preserving Pause/Resume/Stop.
+- [ ] Run the full Android unit-test suite; inspect the diff and CI result for the exact commit. Do not run assembleDebug or publish an APK in this phase.
+- [ ] Update `docs/PROJECT_ROADMAP.md` with commit, CI, explicit no-APK status, device/game status and next step.
+
+## Task 3: Compact floating overlay
+
+**Files:**
+- Modify: `app/src/main/java/com/nonamebelow/bot/platform/FloatingBotOverlayService.kt`
+
+- [ ] Reduce overlay padding, header/status font sizes, minimum width and button height without changing button actions or input safety.
+- [ ] Keep the emergency Stop and Pause/Resume controls visible and legible.
 
 ## Verification
 
 - Focused test: `./gradlew testDebugUnitTest --tests 'com.nonamebelow.bot.automation.CombatScreenAnalyzerTest'`
 - Full unit tests: `./gradlew testDebugUnitTest`
-- Build: `./gradlew assembleDebug`
+- APK build: intentionally skipped for this phase (`[no-apk]` commit policy).
 - GitHub Actions must pass for the exact final source commit before sharing an APK.
 - Phone/game behavior remains unverified until the user installs that exact APK and observes HOME → dungeon-entry menu → descend → loading → floor map.

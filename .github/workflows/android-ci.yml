@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   build-and-test:
-    name: Unit tests and debug APK
+    name: Unit tests and optional debug APK
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -48,11 +48,21 @@ jobs:
       - name: Run Android unit tests
         run: gradle --no-daemon testDebugUnitTest
 
+      - name: Decide whether this commit should create an APK
+        id: apk_policy
+        run: |
+          if git log -1 --format=%B | grep -Fq '[no-apk]'; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Build debug APK
+        if: steps.apk_policy.outputs.enabled == 'true'
         run: gradle --no-daemon assembleDebug
 
       - name: Publish APK directly as a GitHub pre-release asset
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && steps.apk_policy.outputs.enabled == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
