@@ -12,7 +12,7 @@ Canonical source files (unchanged originals, all JPEG 1220×2712):
 - [x] Keep full-resolution screenshots out of Android app assets/APK; compile only generated compact features.
 - [x] Remove the stale manually embedded template bank and add a regression test for generated template counts and sizes.
 - [x] Run Kotlin core checks for current head 0132cada (PASS in push #589 and PR #590).
-- [ ] Diagnose and fix Android unit-test failure (push #589 and PR #590 currently FAIL at this step).
+- [ ] Diagnose and fix Android unit-test failure (push #589 / PR #590 for app-code commit 0132cada and docs-only push #599 / PR #600 all FAIL at this step).
 - [ ] After both CI runs PASS, build the debug APK from that exact verified commit.
 - [ ] Install the APK and verify both open menus and the locked menu on a real phone/game screen.
 
