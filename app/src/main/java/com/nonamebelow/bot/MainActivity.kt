@@ -66,6 +66,10 @@ class MainActivity : ComponentActivity() {
     private var emergencyButtonClickSeen = false
     private var lastPreviewUpdateMillis = 0L
     private var lastBitmap: android.graphics.Bitmap? = null
+    private var startFlowPending = false
+    private var pendingSettingsStep: StartSettingsStep? = null
+
+    private enum class StartSettingsStep { ACCESSIBILITY, OVERLAY }
 
     private val capturePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -123,6 +127,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         viewModel.setInputReady(BotAccessibilityService.isEnabled)
+        resumeStartFlowAfterSettings()
         if (CaptureServiceRuntime.state.value == CaptureLifecycleState.CAPTURING &&
             Settings.canDrawOverlays(this)
         ) startFloatingOverlay(FloatingBotOverlayService.ACTION_SHOW)
@@ -165,43 +170,26 @@ class MainActivity : ComponentActivity() {
         root.addView(diagnosticStatus)
 
         root.addView(Button(this).apply {
-            text = "1. Разрешить захват экрана"
-            setOnClickListener {
-                val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-                capturePermissionLauncher.launch(manager.createScreenCaptureIntent())
-            }
+            text = "ЗАПУСТИТЬ БОТА"
+            textSize = 18f
+            setOnClickListener { beginStartFlow() }
         }, matchWidth())
 
-        root.addView(Button(this).apply {
-            text = "Разрешить / показать плавающее окно"
-            setOnClickListener {
-                if (!Settings.canDrawOverlays(this@MainActivity)) {
-                    val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
-                    startActivity(intent)
-                } else if (CaptureServiceRuntime.state.value == CaptureLifecycleState.CAPTURING) {
-                    startFloatingOverlay(FloatingBotOverlayService.ACTION_START)
-                } else {
-                    lastActionStatus.text = "Сначала запусти захват экрана — затем появится плавающее окно."
-                }
-            }
-        }, matchWidth())
-
-        root.addView(Button(this).apply {
-            text = "2. Включить службу касаний"
-            setOnClickListener {
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-            }
-        }, matchWidth())
+        root.addView(TextView(this).apply {
+            text = "Первый запуск: Android последовательно попросит включить службу касаний, разрешить плавающее окно и подтвердить захват экрана. После настройки запуск будет одной кнопкой; подтверждение захвата Android может запрашивать при каждом новом сеансе."
+            textSize = 12f
+            setPadding(0, dp(6), 0, dp(10))
+        })
 
         testTapButton = Button(this).apply {
-            text = "3. Выполнить одно тестовое касание"
+            text = "Диагностика: одно тестовое касание"
             isEnabled = false
             setOnClickListener { showTestTapDialog() }
         }
         root.addView(testTapButton, matchWidth())
 
         delayedGameTapButton = Button(this).apply {
-            text = "4. Отправить касание в игру (через 5 секунд)"
+            text = "Диагностика: касание в игру через 5 секунд"
             isEnabled = false
             setOnClickListener { showDelayedGameTapDialog() }
         }
@@ -233,7 +221,7 @@ class MainActivity : ComponentActivity() {
         root.addView(emergencyStopButton, matchWidth())
 
         coordinateTestButton = Button(this).apply {
-            text = "4. Проверить касание аварийной кнопки автоматически"
+            text = "Диагностика: проверить координаты аварийной кнопки"
             isEnabled = false
             setOnClickListener { runEmergencyButtonCoordinateTest() }
         }
@@ -298,6 +286,68 @@ class MainActivity : ComponentActivity() {
                 viewModel.state.collect(::renderState)
             }
         }
+    }
+
+    private fun beginStartFlow() {
+        startFlowPending = true
+        pendingSettingsStep = null
+        continueStartFlow()
+    }
+
+    private fun continueStartFlow() {
+        if (!BotAccessibilityService.isEnabled) {
+            pendingSettingsStep = StartSettingsStep.ACCESSIBILITY
+            lastActionStatus.text = "Включи службу No Name Below Bot в настройках специальных возможностей, затем вернись сюда."
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            return
+        }
+        if (!Settings.canDrawOverlays(this)) {
+            pendingSettingsStep = StartSettingsStep.OVERLAY
+            lastActionStatus.text = "Разреши отображение No Name Below Bot поверх других окон, затем вернись сюда."
+            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            startActivity(intent)
+            return
+        }
+
+        startFlowPending = false
+        pendingSettingsStep = null
+        if (CaptureServiceRuntime.state.value == CaptureLifecycleState.CAPTURING) {
+            inputController.resetEmergencyStop()
+            viewModel.resumeAfterExplicitUserStart()
+            BotControlRuntime.start()
+            startFloatingOverlay(FloatingBotOverlayService.ACTION_START)
+            lastActionStatus.text = "Бот запущен. Захват экрана уже активен."
+            return
+        }
+
+        val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        lastActionStatus.text = "Подтверди системный запрос Android на захват экрана."
+        capturePermissionLauncher.launch(manager.createScreenCaptureIntent())
+    }
+
+    private fun resumeStartFlowAfterSettings() {
+        if (!startFlowPending || pendingSettingsStep == null) return
+        when (pendingSettingsStep) {
+            StartSettingsStep.ACCESSIBILITY -> {
+                if (!BotAccessibilityService.isEnabled) {
+                    startFlowPending = false
+                    pendingSettingsStep = null
+                    lastActionStatus.text = "Служба касаний не включена. Нажми «ЗАПУСТИТЬ БОТА» после её включения."
+                    return
+                }
+            }
+            StartSettingsStep.OVERLAY -> {
+                if (!Settings.canDrawOverlays(this)) {
+                    startFlowPending = false
+                    pendingSettingsStep = null
+                    lastActionStatus.text = "Разрешение плавающего окна не выдано. Нажми «ЗАПУСТИТЬ БОТА» после разрешения."
+                    return
+                }
+            }
+            null -> return
+        }
+        pendingSettingsStep = null
+        continueStartFlow()
     }
 
     private fun startFloatingOverlay(action: String) {
