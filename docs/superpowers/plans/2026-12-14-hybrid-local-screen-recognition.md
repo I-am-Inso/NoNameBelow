@@ -30,9 +30,11 @@
 ### Task 1: Test OCR evidence contracts
 **Files:** modify `FloorHudOcrInterpreterTest.kt`; create `DungeonEntryOcrInterpreterTest.kt`; modify `CombatScreenAnalyzerTest.kt`.
 **Interfaces:** `HudOcrLine(text, top, bottom, confidence)`; `DungeonEntryOcrEvidence(descendLabelConfidence, backLabelConfidence)`; `DungeonEntryOcrInterpreter.interpret(descendText, descendConfidence, backText, backConfidence)`.
-- [ ] Test Cyrillic descriptor, line-confidence propagation and malformed/low-confidence input.
+- [x] Test Cyrillic descriptor, line-confidence propagation and malformed/low-confidence input.
+- [x] Test that cached floor OCR timestamps do not count as independent confirmations.
 - [ ] Test Russian descend/back labels, OCR noise and low confidence.
-- [ ] Test OCR cannot resolve a menu without independent panel/action/back geometry.
+- [x] Test OCR cannot resolve a menu without independent panel/action/back geometry.
+- [x] Test stale OCR evidence is rejected and OCR-assisted menu confidence remains above the policy safety threshold.
 - [ ] Run focused tests and observe expected RED before implementation.
 
 ### Task 2: Add bundled local Russian OCR runtime
@@ -49,7 +51,7 @@
 **Files:** modify `CombatScreenAnalyzer.kt`, `DungeonScreenRecognizer.kt`, `FloatingBotOverlayService.kt`.
 - [ ] Invoke OCR only for structurally ambiguous entry-menu candidates.
 - [ ] Require expected button labels plus independent geometric panel/action/back anchors and agreeing transforms.
-- [ ] Keep descend coordinate from the template matcher only.
+- [x] Keep descend coordinate from the template matcher only.
 - [ ] Pass one OCR reader to floor-HUD and entry-menu paths.
 - [ ] Initialize the Android-dependent reader after service attachment and close it safely.
 

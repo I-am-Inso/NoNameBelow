@@ -387,6 +387,7 @@ class CombatScreenAnalyzerTest {
     fun staleEntryMenuOcrEvidenceCannotAuthorizeAVisibleMenu() = runBlocking {
         val original = canonicalReferenceFrame("Вход в подземелье.jpg")
         val laterFrame = ScreenFrame(original.width, original.height, 3_000L, original.pixels)
+        fillRegion(laterFrame, 0.15f, 0.05f, 0.85f, 0.13f, 0, 0, 0)
         val staleEvidence = requireNotNull(
             DungeonEntryOcrInterpreter.interpret("СПУСТИТЬСЯ", 0.94f, "НАЗАД", 0.92f),
         ).copy(sourceFrameTimestampMillis = 1_000L)
@@ -397,6 +398,7 @@ class CombatScreenAnalyzerTest {
 
         assertEquals(GameState.UNKNOWN, observation.state)
         assertTrue(observation.targets.isEmpty())
+        assertTrue(observation.recognitionDiagnostics?.contains("ocr=stale") == true)
     }
 
 }

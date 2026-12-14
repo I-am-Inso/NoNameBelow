@@ -25,7 +25,7 @@ Improve recognition reliability without replacing the Kotlin/Android observe-dec
 - Read floor-HUD descriptor/layer/total from the existing badge ROI. Preserve the strict parser and two-frame floor identity tracker; propagate OCR confidence.
 - When structural entry-menu analysis returns an ambiguous menu candidate, OCR only the known descend and back button ROIs. `СПУСТИТЬСЯ` and `НАЗАД` may corroborate an open menu only when panel/action/back geometric anchors also pass minimum checks and estimated transforms agree.
 - OCR alone, text outside expected ROIs, low-confidence OCR, or disagreement with geometry returns UNKNOWN/WAIT. OCR never supplies tap coordinates; the matcher remains the only source of the descend point.
-- Keep the existing two-frame first-action confirmation and postcondition checks in `GameAutomationEngine`.
+- Reuse a positive entry-menu OCR result for at most 900 ms while rechecking structural geometry on every new frame. Keep the existing two-frame first-action confirmation and postcondition checks in `GameAutomationEngine`; OCR cache reuse is not a substitute for the second geometric frame.
 - Keep all processing on-device. No screenshot or OCR text is uploaded.
 
 ## Constraints and non-goals
