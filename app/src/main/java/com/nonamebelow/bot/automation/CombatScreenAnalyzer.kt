@@ -64,12 +64,9 @@ class CombatScreenAnalyzer(
         val title = ratio(frame, ENTRY_TITLE_ROI, ::isLightNeutralPixel)
         val layerLabel = ratio(frame, ENTRY_LAYER_ROI, ::isWarmGoldPixel)
         val floorBadge = ratio(frame, FLOOR_BADGE_ROI, ::isLightNeutralPixel)
-        val minimap = ratio(frame, MINIMAP_ROI, ::isWarmGoldPixel)
-
         return title >= MIN_ENTRY_TITLE_RATIO &&
             layerLabel >= MIN_ENTRY_LAYER_GOLD_RATIO &&
-            floorBadge < MAX_ENTRY_FLOOR_BADGE_RATIO &&
-            minimap < MAX_ENTRY_MINIMAP_GOLD_RATIO
+            floorBadge < MAX_ENTRY_FLOOR_BADGE_RATIO
     }
 
     private fun ratio(
@@ -142,7 +139,6 @@ class CombatScreenAnalyzer(
         val RESULT_BANNER_ROI = Roi(0.30f, 0.20f, 0.70f, 0.30f)
         val ENTRY_TITLE_ROI = Roi(0.35f, 0.62f, 0.65f, 0.71f)
         val ENTRY_LAYER_ROI = Roi(0.35f, 0.72f, 0.65f, 0.79f)
-        val MINIMAP_ROI = Roi(0.00f, 0.70f, 0.28f, 0.91f)
 
         const val MIN_ENEMY_RED_RATIO = 0.035f
         const val MIN_ENEMY_GREEN_RATIO = 0.025f
@@ -154,6 +150,5 @@ class CombatScreenAnalyzer(
         const val MIN_ENTRY_TITLE_RATIO = 0.020f
         const val MIN_ENTRY_LAYER_GOLD_RATIO = 0.003f
         const val MAX_ENTRY_FLOOR_BADGE_RATIO = 0.004f
-        const val MAX_ENTRY_MINIMAP_GOLD_RATIO = 0.020f
     }
 }
