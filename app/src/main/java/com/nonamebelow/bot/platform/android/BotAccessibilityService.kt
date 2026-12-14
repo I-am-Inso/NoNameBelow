@@ -8,6 +8,7 @@ import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import com.nonamebelow.bot.platform.DisplayCoordinateMapper
+import com.nonamebelow.bot.platform.ForegroundAppRuntime
 import com.nonamebelow.bot.platform.FramePixelPoint
 import com.nonamebelow.bot.platform.InputController
 import com.nonamebelow.bot.platform.InputResult
@@ -26,7 +27,10 @@ class BotAccessibilityService : AccessibilityService() {
         activeService = this
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        ForegroundAppRuntime.onWindowPackageChanged(event.packageName?.toString())
+    }
 
     override fun onInterrupt() = Unit
 
