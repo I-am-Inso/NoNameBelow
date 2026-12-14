@@ -34,6 +34,12 @@ object ForegroundAppRuntime {
         publishTrackerState()
     }
 
+    @Synchronized
+    fun resetObservation() {
+        tracker.resetObservation()
+        publishTrackerState()
+    }
+
     private fun publishTrackerState() {
         mutableLatestPackage.value = tracker.latestExternalPackage
         mutableTargetPackage.value = tracker.targetPackage
