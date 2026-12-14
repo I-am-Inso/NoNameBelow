@@ -1,4 +1,8 @@
+import java.io.ByteArrayOutputStream
+import java.io.DataOutputStream
+import java.io.File
 import java.util.Base64
+import java.util.zip.GZIPOutputStream
 import javax.imageio.ImageIO
 
 plugins {
@@ -62,10 +66,12 @@ val generatedDungeonEntrySourceDir = layout.buildDirectory.dir("generated/source
 val generatedDungeonEntrySourceFile = generatedDungeonEntrySourceDir.map {
     it.file("com/nonamebelow/bot/automation/DungeonEntryTemplateBank.kt")
 }
+val generatedDungeonEntryTestResourcesDir = layout.buildDirectory.dir("generated/testResources/dungeonEntryReferences")
 
 val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplates") {
     inputs.files(dungeonEntryReferenceFiles)
     outputs.file(generatedDungeonEntrySourceFile)
+    outputs.dir(generatedDungeonEntryTestResourcesDir)
 
     doLast {
         val images = dungeonEntryReferenceFiles.map { file ->
@@ -141,10 +147,32 @@ val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplate
         val output = generatedDungeonEntrySourceFile.get().asFile
         output.parentFile.mkdirs()
         output.writeText(source.toString())
+
+        // Test-only fixtures are generated from the exact original JPEG pixels.
+        // They are placed on the JVM unit-test classpath, never in the APK.
+        val testResourcesDir = generatedDungeonEntryTestResourcesDir.get().asFile
+        testResourcesDir.mkdirs()
+        images.forEachIndexed { index, image ->
+            val compressed = ByteArrayOutputStream()
+            DataOutputStream(GZIPOutputStream(compressed)).use { data ->
+                data.writeInt(image.width)
+                data.writeInt(image.height)
+                for (y in 0 until image.height) for (x in 0 until image.width) {
+                    val argb = image.getRGB(x, y)
+                    data.writeByte((argb ushr 16) and 0xFF)
+                    data.writeByte((argb ushr 8) and 0xFF)
+                    data.writeByte(argb and 0xFF)
+                    data.writeByte((argb ushr 24) and 0xFF)
+                }
+            }
+            File(testResourcesDir, "entry-reference-$index.rgba.gz.b64")
+                .writeText(Base64.getEncoder().encodeToString(compressed.toByteArray()))
+        }
     }
 }
 
 android.sourceSets.getByName("main").java.srcDir(generatedDungeonEntrySourceDir)
+android.sourceSets.getByName("test").resources.srcDir(generatedDungeonEntryTestResourcesDir)
 tasks.named("preBuild").configure {
     dependsOn(generateDungeonEntryTemplates)
 }

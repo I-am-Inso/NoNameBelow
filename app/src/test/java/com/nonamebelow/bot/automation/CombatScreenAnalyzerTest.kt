@@ -7,8 +7,10 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
-import java.io.File
-import javax.imageio.ImageIO
+import java.io.ByteArrayInputStream
+import java.io.DataInputStream
+import java.util.Base64
+import java.util.zip.GZIPInputStream
 
 class CombatScreenAnalyzerTest {
     private val analyzer = CombatScreenAnalyzer()
@@ -123,30 +125,25 @@ class CombatScreenAnalyzerTest {
     }
 
     private fun canonicalReferenceFrame(fileName: String): ScreenFrame {
-        var directory = File(System.getProperty("user.dir")).absoluteFile
-        var reference: File? = null
-        repeat(7) {
-            val candidate = File(directory, "docs/assets/reference/$fileName")
-            if (candidate.isFile) {
-                reference = candidate
-                return@repeat
-            }
-            directory = directory.parentFile ?: return@repeat
+        val fixtureIndex = when (fileName) {
+            "Вход в подземелье.jpg" -> 0
+            "Вход в подземелье 2.jpg" -> 1
+            "Вход в подземелье 3 (закрыто).jpg" -> 2
+            else -> error("Unknown canonical reference: $fileName")
         }
-        val file = requireNotNull(reference) {
-            "Canonical reference image not found from ${System.getProperty("user.dir")}: $fileName"
-        }
-        val image = requireNotNull(ImageIO.read(file)) { "Unreadable reference image: ${file.absolutePath}" }
-        val pixels = ByteArray(image.width * image.height * ScreenFrame.BYTES_PER_PIXEL)
-        for (y in 0 until image.height) for (x in 0 until image.width) {
-            val argb = image.getRGB(x, y)
-            val offset = (y * image.width + x) * ScreenFrame.BYTES_PER_PIXEL
-            pixels[offset] = ((argb ushr 16) and 0xFF).toByte()
-            pixels[offset + 1] = ((argb ushr 8) and 0xFF).toByte()
-            pixels[offset + 2] = (argb and 0xFF).toByte()
-            pixels[offset + 3] = ((argb ushr 24) and 0xFF).toByte()
-        }
-        return ScreenFrame(image.width, image.height, 1_000L, pixels)
+        val encoded = requireNotNull(
+            javaClass.getResourceAsStream("/entry-reference-$fixtureIndex.rgba.gz.b64"),
+        ).bufferedReader(Charsets.US_ASCII).use { it.readText().trim() }
+        val input = DataInputStream(
+            GZIPInputStream(ByteArrayInputStream(Base64.getDecoder().decode(encoded))),
+        )
+        val width = input.readInt()
+        val height = input.readInt()
+        val pixels = ByteArray(width * height * ScreenFrame.BYTES_PER_PIXEL)
+        input.readFully(pixels)
+        check(input.read() == -1) { "Unexpected trailing bytes in reference fixture: $fileName" }
+        input.close()
+        return ScreenFrame(width, height, 1_000L, pixels)
     }
 
     private data class Paint(
