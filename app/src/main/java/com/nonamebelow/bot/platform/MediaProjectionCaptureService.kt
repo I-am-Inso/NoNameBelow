@@ -3,6 +3,7 @@ package com.nonamebelow.bot.platform
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -23,6 +24,13 @@ import android.view.Display
 import android.view.WindowManager
 import android.graphics.PixelFormat
 import androidx.core.app.NotificationCompat
+import com.nonamebelow.bot.platform.android.BotAccessibilityService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 
 /** Lifecycle-safe screen capture service. It never issues game input. */
 class MediaProjectionCaptureService : Service() {
@@ -40,6 +48,7 @@ class MediaProjectionCaptureService : Service() {
     private var displayListener: DisplayManager.DisplayListener? = null
     @Volatile private var pendingCaptureResize: Pair<Int, Int>? = null
     private val resourceLock = Any()
+    private val notificationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     override fun onCreate() {
         super.onCreate()
@@ -47,12 +56,46 @@ class MediaProjectionCaptureService : Service() {
         imageThread = HandlerThread("NoNameBelowScreenCapture").also { it.start() }
         imageHandler = Handler(imageThread!!.looper)
         registerDisplayListener()
+        notificationScope.launch {
+            BotControlRuntime.state.collect { refreshNotification() }
+        }
+        notificationScope.launch {
+            ForegroundAppRuntime.isTargetForeground.collect { refreshNotification() }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            stopCapture()
-            return START_NOT_STICKY
+        when (intent?.action) {
+            ACTION_PAUSE_BOT -> {
+                if (BotControlRuntime.state.value == BotRunState.RUNNING) BotControlRuntime.pause()
+                refreshNotification()
+                return START_NOT_STICKY
+            }
+            ACTION_RESUME_BOT -> {
+                val canResume = policy.state == CaptureLifecycleState.CAPTURING &&
+                    BotControlRuntime.state.value == BotRunState.PAUSED &&
+                    BotAccessibilityService.isEnabled &&
+                    ForegroundAppRuntime.isTargetForeground.value
+                if (canResume) {
+                    BotControlRuntime.resume()
+                } else {
+                    BotControlRuntime.publishDiagnostic(
+                        "Продолжение из уведомления заблокировано: проверь захват, Accessibility и фокус игры",
+                    )
+                }
+                refreshNotification()
+                return START_NOT_STICKY
+            }
+            ACTION_STOP_ALL -> {
+                BotControlRuntime.stop()
+                ForegroundAppRuntime.clearSession()
+                stopCapture()
+                return START_NOT_STICKY
+            }
+            ACTION_STOP -> {
+                stopCapture()
+                return START_NOT_STICKY
+            }
         }
 
         if (policy.state == CaptureLifecycleState.STARTING || policy.state == CaptureLifecycleState.CAPTURING) {
@@ -144,6 +187,7 @@ class MediaProjectionCaptureService : Service() {
         imageThread?.quitSafely()
         imageThread = null
         imageHandler = null
+        notificationScope.cancel()
         super.onDestroy()
     }
 
@@ -171,13 +215,65 @@ class MediaProjectionCaptureService : Service() {
         }
     }
 
-    private fun buildNotification(): Notification = NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
-        .setSmallIcon(android.R.drawable.ic_menu_view)
-        .setContentTitle("No Name Below Bot")
-        .setContentText("Захват экрана активен по вашему разрешению")
-        .setOngoing(true)
-        .setCategory(NotificationCompat.CATEGORY_SERVICE)
-        .build()
+    private fun buildNotification(): Notification {
+        val state = BotControlRuntime.state.value
+        val focused = ForegroundAppRuntime.isTargetForeground.value
+        val status = when (state) {
+            BotRunState.RUNNING -> "Бот работает · экран захватывается"
+            BotRunState.PAUSED -> if (focused) {
+                "Бот на паузе · можно продолжить"
+            } else {
+                "Пауза · вернись в игру для продолжения"
+            }
+            BotRunState.STOPPED -> "Захват экрана активен · бот не запущен"
+        }
+        return NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_menu_view)
+            .setContentTitle("No Name Below Bot")
+            .setContentText(status)
+            .setOnlyAlertOnce(true)
+            .setOngoing(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .apply {
+                when (state) {
+                    BotRunState.RUNNING -> addAction(
+                        android.R.drawable.ic_media_pause,
+                        "Пауза",
+                        serviceAction(ACTION_PAUSE_BOT, REQUEST_PAUSE),
+                    )
+                    BotRunState.PAUSED -> if (focused && BotAccessibilityService.isEnabled) {
+                        addAction(
+                            android.R.drawable.ic_media_play,
+                            "Продолжить",
+                            serviceAction(ACTION_RESUME_BOT, REQUEST_RESUME),
+                        )
+                    }
+                    BotRunState.STOPPED -> Unit
+                }
+                addAction(
+                    android.R.drawable.ic_menu_close_clear_cancel,
+                    "Остановить всё",
+                    serviceAction(ACTION_STOP_ALL, REQUEST_STOP_ALL),
+                )
+            }
+            .build()
+    }
+
+    private fun serviceAction(action: String, requestCode: Int): PendingIntent =
+        PendingIntent.getService(
+            this,
+            requestCode,
+            Intent(this, MediaProjectionCaptureService::class.java).setAction(action),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+    private fun refreshNotification() {
+        if (policy.state != CaptureLifecycleState.CAPTURING &&
+            policy.state != CaptureLifecycleState.STARTING
+        ) return
+        getSystemService(NotificationManager::class.java)
+            .notify(NOTIFICATION_ID, buildNotification())
+    }
 
     private fun registerDisplayListener() {
         val manager = getSystemService(Context.DISPLAY_SERVICE) as DisplayManager
@@ -362,10 +458,16 @@ class MediaProjectionCaptureService : Service() {
 
     companion object {
         const val ACTION_STOP = "com.nonamebelow.bot.action.STOP_CAPTURE"
+        const val ACTION_PAUSE_BOT = "com.nonamebelow.bot.action.PAUSE_BOT"
+        const val ACTION_RESUME_BOT = "com.nonamebelow.bot.action.RESUME_BOT"
+        const val ACTION_STOP_ALL = "com.nonamebelow.bot.action.STOP_ALL"
         const val EXTRA_RESULT_CODE = "capture_result_code"
         const val EXTRA_RESULT_DATA = "capture_result_data"
         private const val NOTIFICATION_ID = 4201
         private const val NOTIFICATION_CHANNEL_ID = "screen_capture"
+        private const val REQUEST_PAUSE = 4202
+        private const val REQUEST_RESUME = 4203
+        private const val REQUEST_STOP_ALL = 4204
         private const val VIRTUAL_DISPLAY_NAME = "NoNameBelowCapture"
         private const val MIN_FRAME_INTERVAL_MS = 100L
     }
