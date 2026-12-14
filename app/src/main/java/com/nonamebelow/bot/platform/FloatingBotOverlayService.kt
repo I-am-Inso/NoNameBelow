@@ -61,13 +61,18 @@ class FloatingBotOverlayService : Service() {
             }
 
             val originalFlags = params.flags
+            val originalAlpha = params.alpha
             val prepared = withContext(Dispatchers.Main.immediate) {
                 try {
                     params.flags = originalFlags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                    // Android 12+ only passes through an untrusted application overlay when
+                    // it is fully transparent (or below the platform opacity threshold).
+                    params.alpha = 0f
                     manager.updateViewLayout(view, params)
                     true
                 } catch (_: Exception) {
                     params.flags = originalFlags
+                    params.alpha = originalAlpha
                     false
                 }
             }
@@ -80,6 +85,7 @@ class FloatingBotOverlayService : Service() {
             } finally {
                 withContext(Dispatchers.Main.immediate) {
                     params.flags = originalFlags
+                    params.alpha = originalAlpha
                     runCatching { manager.updateViewLayout(view, params) }
                 }
             }
