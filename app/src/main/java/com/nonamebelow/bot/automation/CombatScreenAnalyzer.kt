@@ -52,6 +52,7 @@ class CombatScreenAnalyzer(
         entryMenuOcrEvidence: DungeonEntryOcrEvidence?,
     ): CombatScreenRecognition? {
         val title = ratio(frame, ENTRY_MENU_TITLE_ROI, ::isLightNeutralPixel)
+        val titleConfirmed = title >= MIN_ENTRY_MENU_TITLE_RATIO
         val minimap = ratio(frame, ENTRY_MENU_MINIMAP_ROI, ::isWarmGoldPixel)
         if (minimap >= MAX_ENTRY_MENU_MINIMAP_GOLD_RATIO) return null
 
@@ -257,6 +258,7 @@ class CombatScreenAnalyzer(
         const val MIN_FLOOR_BADGE_TEXT_RATIO = 0.004f
         const val MIN_RESULT_BANNER_RATIO = 0.045f
         const val MAX_RESULT_PANEL_DARK_RATIO = 0.08f
+        const val MIN_ENTRY_MENU_TITLE_RATIO = 0.060f
         const val MIN_ENTRY_STRONG_TEMPLATE_SCORE = 0.95f
         const val MIN_ENTRY_PANEL_OPEN_TEMPLATE_SCORE = 0.82f
         const val MIN_ENTRY_PANEL_LOCKED_TEMPLATE_SCORE = 0.90f
