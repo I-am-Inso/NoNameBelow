@@ -52,8 +52,8 @@ class CombatScreenAnalyzerTest {
     @Test
     fun dungeonEntryLoadingScreenIsRecognizedWithoutMovementEvidence() {
         val frame = syntheticFrame(
-            Paint(0.35f, 0.62f, 0.65f, 0.71f, 230, 230, 230),
-            Paint(0.35f, 0.72f, 0.65f, 0.79f, 210, 145, 55),
+            Paint(0.30f, 0.05f, 0.70f, 0.13f, 230, 230, 230),
+            Paint(0.30f, 0.10f, 0.70f, 0.18f, 210, 145, 55),
         )
 
         assertEquals(CombatVisualState.DUNGEON_ENTRY, analyzer.classify(frame))
