@@ -13,6 +13,17 @@ Before doing any work in this repository, every AI agent MUST:
 
 The roadmap is the project's canonical high-level source of truth. Do not rely on chat history alone.
 
+## Current active development line (2026-12-14)
+
+- **Use this branch for all new project work:** `fix/dungeon-entry-loading-and-overlay-safety`.
+- **Current verified head:** `c2cda2eb8f09dfbb5ff56b739a10f80f36ff3233` (PR #10).
+- Do not start new work from older feature/fix branches or switch to another branch unless the user explicitly requests it. Continue from the current head of this branch and re-check it before each write.
+- PR #9 / `feature/minimap-navigation-reliability` is the predecessor/base layer of PR #10, not the active work target. Its commits are already in the ancestry of the current integration branch; preserve it as history.
+- Other old branches, commits, and releases are historical snapshots. Do not delete, rewrite, cherry-pick from, or treat them as current without a specific reason and user approval.
+- Keep PR #10 OPEN/DRAFT; do not merge or close it without explicit user approval.
+- The GitHub repository's configured default branch is still `work/android-capture-input-spike`. That hosting setting is distinct from the project's active development branch above; do not silently change repository settings.
+- The authoritative current build is release `ci-build-492-1`, built from the exact verified head above. Older APKs do not contain all current changes.
+
 ## Avoid duplicate work
 
 - Search the codebase, tests, roadmap, specifications, plans, PRs, and commit history before creating a new module or repeating a task.
