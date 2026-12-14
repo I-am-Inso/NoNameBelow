@@ -8,8 +8,8 @@ import kotlin.test.assertIs
 class GameAutomationPolicyTest {
     private val policy = GameAutomationPolicy()
 
-    @Test fun unknownStateAlwaysPauses() {
-        assertIs<BotCommand.Pause>(policy.decide(observation(GameState.UNKNOWN, 1f)))
+    @Test fun unknownStateWaitsWithoutAuthorizingInput() {
+        assertIs<BotCommand.Wait>(policy.decide(observation(GameState.UNKNOWN, 1f)))
     }
 
     @Test fun homeWithoutDetectedEnterButtonDoesNotTap() {
