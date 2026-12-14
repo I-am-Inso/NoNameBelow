@@ -177,6 +177,43 @@ class CombatScreenAnalyzerTest {
         return ScreenFrame(frame.width, frame.height, frame.capturedAtMillis + 1L, pixels)
     }
 
+    @Test
+    fun partialEntryMenuSignatureCannotBeOverriddenByHomeHeuristic() = runBlocking {
+        val frame = canonicalReferenceFrame("Вход в подземелье.jpg")
+        fillRegion(frame, 78f / 691f, 1400f / 1536f, 616f / 691f, 1458f / 1536f, 0, 0, 0)
+        fillRegion(frame, 0.22f, 0.24f, 0.75f, 0.30f, 210, 150, 55)
+        fillRegion(frame, 0.76f, 0.27f, 0.95f, 0.37f, 210, 150, 55)
+
+        val observation = DungeonScreenRecognizer().recognize(frame)
+        assertEquals(GameState.UNKNOWN, observation.state)
+        assertTrue(observation.targets.isEmpty())
+        assertTrue(observation.recognitionDiagnostics?.contains("entry-menu=ambiguous") == true)
+        assertIs<BotCommand.Wait>(GameAutomationPolicy().decide(observation))
+    }
+
+    private fun fillRegion(
+        frame: ScreenFrame,
+        leftRatio: Float,
+        topRatio: Float,
+        rightRatio: Float,
+        bottomRatio: Float,
+        red: Int,
+        green: Int,
+        blue: Int,
+    ) {
+        val left = (frame.width * leftRatio).toInt().coerceIn(0, frame.width - 1)
+        val top = (frame.height * topRatio).toInt().coerceIn(0, frame.height - 1)
+        val right = (frame.width * rightRatio).toInt().coerceIn(left + 1, frame.width)
+        val bottom = (frame.height * bottomRatio).toInt().coerceIn(top + 1, frame.height)
+        for (y in top until bottom) for (x in left until right) {
+            val offset = (y * frame.width + x) * ScreenFrame.BYTES_PER_PIXEL
+            frame.pixels[offset] = red.toByte()
+            frame.pixels[offset + 1] = green.toByte()
+            frame.pixels[offset + 2] = blue.toByte()
+            frame.pixels[offset + 3] = 0xFF.toByte()
+        }
+    }
+
     private data class Paint(
         val left: Float,
         val top: Float,
@@ -220,7 +257,13 @@ class CombatScreenAnalyzerTest {
         assertEquals(CombatVisualState.DUNGEON_ENTRY_MENU, analyzer.classify(frame))
         val observation = runBlocking { DungeonScreenRecognizer().recognize(frame) }
         assertEquals(GameState.DUNGEON_ENTRY_MENU, observation.state)
-        assertEquals(NormalizedPoint(0.50f, 0.928f), observation.target(GameTarget.DESCEND_DUNGEON, 0.95f)?.point)
+        assertEquals(
+            NormalizedPoint(
+                (78f + 616f) / (2f * 691f),
+                (1400f + 1458f) / (2f * 1536f),
+            ),
+            observation.target(GameTarget.DESCEND_DUNGEON, 0.95f)?.point,
+        )
     }
 
     @Test
