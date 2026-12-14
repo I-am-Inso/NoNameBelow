@@ -188,7 +188,7 @@ class CombatScreenAnalyzerTest {
         assertEquals(GameState.UNKNOWN, observation.state)
         assertTrue(observation.targets.isEmpty())
         assertTrue(observation.recognitionDiagnostics?.contains("entry-menu=ambiguous") == true)
-        assertIs<BotCommand.Wait>(GameAutomationPolicy().decide(observation))
+        assertTrue(GameAutomationPolicy().decide(observation) is BotCommand.Wait)
     }
 
     private fun fillRegion(
