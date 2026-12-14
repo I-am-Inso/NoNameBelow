@@ -10,6 +10,9 @@ class CombatScreenAnalyzerTest {
     @Test
     fun activeCombatRequiresEnemyHealthBarsAndBattleLogPanel() {
         val frame = syntheticFrame(
+            Paint(0.015f, 0.015f, 0.19f, 0.13f, 230, 230, 230),
+            Paint(0.70f, 0.08f, 0.85f, 0.21f, 210, 150, 55),
+            Paint(0.85f, 0.08f, 0.99f, 0.21f, 210, 150, 55),
             Paint(0.58f, 0.48f, 0.72f, 0.53f, 220, 25, 25),
             Paint(0.72f, 0.48f, 0.86f, 0.53f, 35, 190, 45),
             Paint(0.02f, 0.82f, 0.98f, 0.995f, 18, 18, 18),
@@ -21,6 +24,9 @@ class CombatScreenAnalyzerTest {
     @Test
     fun victoryResultRequiresCenteredBannerAndLightBattlePanel() {
         val frame = syntheticFrame(
+            Paint(0.015f, 0.015f, 0.19f, 0.13f, 230, 230, 230),
+            Paint(0.70f, 0.08f, 0.85f, 0.21f, 210, 150, 55),
+            Paint(0.85f, 0.08f, 0.99f, 0.21f, 210, 150, 55),
             Paint(0.30f, 0.20f, 0.70f, 0.30f, 235, 225, 205),
             Paint(0.02f, 0.82f, 0.98f, 0.995f, 190, 190, 190),
         )
@@ -41,6 +47,7 @@ class CombatScreenAnalyzerTest {
     @Test
     fun roomNamedBattleRoomIsNotMistakenForActiveCombat() {
         val frame = syntheticFrame(
+            Paint(0.015f, 0.015f, 0.19f, 0.13f, 230, 230, 230),
             Paint(0.20f, 0.015f, 0.80f, 0.11f, 210, 150, 65),
             Paint(0.02f, 0.70f, 0.28f, 0.90f, 185, 130, 60),
             Paint(0.00f, 0.88f, 1.00f, 0.999f, 180, 130, 55),
