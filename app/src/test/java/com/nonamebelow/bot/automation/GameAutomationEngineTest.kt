@@ -2,6 +2,7 @@ package com.nonamebelow.bot.automation
 
 import com.nonamebelow.bot.platform.InputController
 import com.nonamebelow.bot.platform.InputResult
+import com.nonamebelow.bot.platform.FramePixelPoint
 import com.nonamebelow.bot.platform.NormalizedPoint
 import com.nonamebelow.bot.platform.ScreenFrame
 import kotlinx.coroutines.runBlocking
@@ -106,7 +107,7 @@ class GameAutomationEngineTest {
         val second = engine.process(frame(now))
         assertIs<BotCommand.Tap>(second.command)
         assertEquals(2, input.points.size)
-        assertEquals(NormalizedPoint(0.30f, 0.70f), input.points.last())
+        assertEquals(FramePixelPoint(30, 69, 100, 100), input.points.last())
     }
 
     @Test
@@ -210,7 +211,7 @@ class GameAutomationEngineTest {
 
         val first = engine.process(frame(now))
         assertIs<BotCommand.Tap>(first.command)
-        assertEquals(NormalizedPoint(0.20f, 0.70f), input.points.single())
+        assertEquals(FramePixelPoint(20, 69, 100, 100), input.points.single())
 
         now = 17_000L
         assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
@@ -219,7 +220,7 @@ class GameAutomationEngineTest {
         now = 19_000L
         val replanned = engine.process(frame(now))
         assertIs<BotCommand.Tap>(replanned.command)
-        assertEquals(NormalizedPoint(0.30f, 0.70f), input.points.last())
+        assertEquals(FramePixelPoint(30, 69, 100, 100), input.points.last())
         assertEquals(2, input.points.size)
         assertTrue(NavigationEdge(start, blocked) in receivedFailedEdges)
     }
@@ -429,12 +430,15 @@ class GameAutomationEngineTest {
     private fun frame(timestamp: Long) = ScreenFrame(2, 2, timestamp, ByteArray(16))
 
     private class RecordingInput : InputController {
-        val points = mutableListOf<NormalizedPoint>()
+        val points = mutableListOf<FramePixelPoint>()
         var stopCalls = 0
         var cancelCalls = 0
         override suspend fun cancelPendingAction() { cancelCalls++ }
-        override suspend fun tap(normalizedX: Float, normalizedY: Float): InputResult {
-            points += NormalizedPoint(normalizedX, normalizedY)
+        override suspend fun tap(normalizedX: Float, normalizedY: Float): InputResult =
+            error("Automation must dispatch using captured-frame pixel coordinates")
+
+        override suspend fun tapFramePixel(point: FramePixelPoint): InputResult {
+            points += point
             return InputResult.Dispatched
         }
         override suspend fun stop() { stopCalls++ }
@@ -482,7 +486,7 @@ class GameAutomationEngineTest {
         val descend = assertIs<BotCommand.Tap>(engine.process(frame(now)).command)
         assertEquals(GameTarget.DESCEND_DUNGEON, descend.target)
         assertEquals(2, input.points.size)
-        assertEquals(NormalizedPoint(0.50f, 0.928f), input.points.last())
+        assertEquals(FramePixelPoint(610, 2516, 1220, 2712), input.points.last())
 
         now = 5_000L
         current = GameObservation(
