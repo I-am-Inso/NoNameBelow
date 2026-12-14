@@ -174,7 +174,7 @@ class CombatScreenAnalyzerTest {
     @Test
     fun goldOnlyRectanglesWithoutMatchingTemplatesAreRejected() {
         val frame = syntheticFrame(
-            Paint(0.15f, 0.05f, 0.85f, 0.13f, 230, 220, 205),
+            Paint(0.15f, 0.05f, 0.25f, 0.13f, 230, 220, 205),
             Paint(0.05f, 0.895f, 0.95f, 0.935f, 210, 150, 55),
             Paint(0.05f, 0.94f, 0.95f, 0.98f, 210, 150, 55),
         )
