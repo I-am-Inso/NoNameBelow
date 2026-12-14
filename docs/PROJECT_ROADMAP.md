@@ -9,10 +9,10 @@
 - **Code files:** `BotNotificationPolicy.kt`, `MediaProjectionCaptureService.kt`, `RunEventLogExporter.kt`, `MainActivity.kt`; tests: `BotNotificationPolicyTest.kt`, `RunEventLogExporterTest.kt`.
 - **Specs/plans:** `docs/superpowers/specs/2026-12-14-foreground-notification-controls-design.md`, `docs/superpowers/plans/2026-12-14-foreground-notification-controls.md`, `docs/superpowers/specs/2026-12-14-local-run-log-export-design.md`, `docs/superpowers/plans/2026-12-14-local-run-log-export.md`.
 - **Latest code commit:** `c636e794417a5774132a1f0ba9b32bb0d093a8df`; it also removes the floating overlay when Stop all is invoked from the notification. Earlier commits add the notification policy and local log exporter/tests.
-- **CI:** CI runs for this source tree are being restarted as documentation is refreshed; the latest push/PR runs are tracked in GitHub Actions. No CI PASS is claimed yet for this code change.
-- **Last published APK remains:** [ci-build-492-1](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-492-1/app-debug.apk), SHA-256 `8f41d4e33bafc607224852089fbefa5cc21f3226161a6aa7e8660baeaa111f12`. It does **not** include notification controls or log export.
-- **Device/game verification:** not tested. Notification actions and document-picker export require physical-device checks after CI and APK publication.
-- **Next step:** complete CI for the current branch HEAD, use the resulting APK, then test Pause / focus-loss / manual Resume / Stop all and export the journal from Android.
+- **CI:** push run [#542](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49299484053) and PR run [#543](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49299496632) both **PASS** for exact source commit `09a7761f10211b780267a1533cc5fdb535c3466a`. Kotlin core checks, Android unit tests, and debug APK build passed.
+- **Latest published APK:** [ci-build-542-1](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-542-1/app-debug.apk), source commit `09a7761f10211b780267a1533cc5fdb535c3466a`, SHA-256 `3537dc73a5c0eb36eb90ebe298db77d320001af72e0e02dc5200e55a87ef444e` (47,100,566 bytes). Includes notification controls and local log export.
+- **Device/game verification:** not tested. Notification actions and document-picker export require physical-device checks. The user has not yet installed this APK.
+- **Next step:** install `ci-build-542-1`, verify Pause / focus-loss / manual Resume / Stop all and export the journal from Android; then proceed to dungeon-entry and first movement validation.
 
 # No Name Below Bot — Project Roadmap & Development Log
 
