@@ -7,13 +7,17 @@ class GameAutomationPolicy(
 ) {
     private companion object { const val MINIMAP_TRAVEL_MIN_STEPS = 4 }
     fun decide(observation: GameObservation): BotCommand {
-        if (observation.state == GameState.UNKNOWN ||
-            observation.stateConfidence < minimumStateConfidence
-        ) return BotCommand.Pause("Состояние игры не распознано с достаточной уверенностью")
+        if (observation.state == GameState.UNKNOWN) {
+            return BotCommand.Wait("Экран переходный или не распознан; ожидаю следующий кадр без касаний")
+        }
+        if (observation.stateConfidence < minimumStateConfidence) {
+            return BotCommand.Pause("Состояние игры распознано с недостаточной уверенностью")
+        }
 
         return when (observation.state) {
             // The supplied home-screen screenshot and previously confirmed tap both identify this target.
             GameState.HOME -> tap(observation, GameTarget.ENTER_DUNGEON, GameState.FLOOR_MAP)
+            GameState.DUNGEON_ENTRY_MENU -> tap(observation, GameTarget.DESCEND_DUNGEON, GameState.FLOOR_MAP)
             GameState.MINIMAP_CLOSED -> tap(observation, GameTarget.MINIMAP_TOGGLE, GameState.FLOOR_MAP)
             GameState.CHEST_REWARD -> tap(observation, GameTarget.REWARD_CONTINUE, GameState.FLOOR_MAP)
             GameState.FLOOR_EXIT -> tap(observation, GameTarget.FLOOR_EXIT, GameState.ROUTE_SELECTION)
@@ -29,7 +33,7 @@ class GameAutomationPolicy(
             GameState.MOVING, GameState.CHEST_APPROACH, GameState.RETREAT_CONFIRMATION,
             GameState.FLOOR_MAP -> navigationDecision(observation)
             GameState.ERROR_RECOVERY -> BotCommand.Wait("Ожидание следующего подтверждённого состояния")
-            GameState.UNKNOWN -> BotCommand.Pause("Неизвестное состояние")
+            GameState.UNKNOWN -> BotCommand.Wait("Ожидание распознавания следующего экрана")
         }
     }
 
