@@ -74,7 +74,7 @@ val downloadRussianTesseractModel = tasks.register("downloadRussianTesseractMode
 
         fun gitBlobSha1(file: File): String {
             val digest = MessageDigest.getInstance("SHA-1")
-            digest.update("blob ${file.length()}\\u0000".toByteArray(Charsets.UTF_8))
+            digest.update("blob ${file.length()}\u0000".toByteArray(Charsets.UTF_8))
             file.inputStream().use { input ->
                 val buffer = ByteArray(64 * 1024)
                 while (true) {
@@ -90,7 +90,11 @@ val downloadRussianTesseractModel = tasks.register("downloadRussianTesseractMode
 
         target.parentFile.mkdirs()
         val temporary = File(target.parentFile, "rus.traineddata.part")
-        URL(RUSSIAN_MODEL_URL).openStream().use { input ->
+        val connection = URL(RUSSIAN_MODEL_URL).openConnection().apply {
+            connectTimeout = 15_000
+            readTimeout = 60_000
+        }
+        connection.getInputStream().use { input ->
             temporary.outputStream().use { output -> input.copyTo(output) }
         }
         val actualSha = gitBlobSha1(temporary)
