@@ -150,6 +150,59 @@ class GameAutomationEngine(
             }
         }
         events.record(AutomationEvent("OBSERVATION", "${observation.state} confidence=${observation.stateConfidence}", now))
+
+        if (observation.state == GameState.COMBAT || observation.state == GameState.COMBAT_RESULT) {
+            val hasPendingAction = pendingPlayerCell != null || pendingExpectedState != null
+            if (hasPendingAction) {
+                val source = pendingSourcePlayerCell
+                val destination = pendingPlayerCell
+                if (lastTarget == GameTarget.MAP_FRONTIER && source != null && destination != null) {
+                    // Combat interrupts the gesture; it is not evidence that this corridor is blocked.
+                    navigationTracker.cancelExpectedTransition(source, destination)
+                }
+                input.stop()
+                pendingExpectedState = null
+                pendingPlayerCell = null
+                pendingSourcePlayerCell = null
+                pendingVerifyIntermediateProgress = false
+                pendingActionStartedAtMillis = null
+                pendingSinceMillis = null
+                lastTarget = null
+                lastTargetPoint = null
+                lastTargetActionAtMillis = null
+                lastSourcePlayerCell = null
+                events.record(
+                    AutomationEvent(
+                        "COMBAT_INTERRUPTED_ACTION",
+                        "Ожидающее перемещение отменено; навигационная память этажа сохранена",
+                        now,
+                    ),
+                )
+            }
+            val reason = if (observation.state == GameState.COMBAT) {
+                "Идёт автоматический бой; бот ждёт и не отправляет касания"
+            } else {
+                "Бой завершён; ожидаю возврата карты подземелья"
+            }
+            return AutomationResult(observation, BotCommand.Wait(reason))
+        }
+
+        if (observation.state == GameState.DUNGEON_ENTRY) {
+            val started = pendingSinceMillis
+            if (pendingExpectedState != null && started != null &&
+                now - started >= MAX_DUNGEON_ENTRY_WAIT_MILLIS
+            ) {
+                halted = true
+                val reason = "Вход в подземелье не подтвердился за отведённое время; бот остановлен"
+                events.record(AutomationEvent("DUNGEON_ENTRY_TIMEOUT", reason, now))
+                return AutomationResult(observation, BotCommand.Pause(reason))
+            }
+            return AutomationResult(
+                observation,
+                BotCommand.Wait("Ожидание завершения загрузки подземелья"),
+            )
+        }
+
         var failedEdgeThisFrame = false
 
         val expectedCell = pendingPlayerCell
@@ -305,5 +358,8 @@ class GameAutomationEngine(
         return AutomationResult(observation, command, result)
     }
 
-    private companion object { const val MAXIMUM_PROGRESS_ACTION_DURATION_MILLIS = 60_000L }
+    private companion object {
+        const val MAXIMUM_PROGRESS_ACTION_DURATION_MILLIS = 60_000L
+        const val MAX_DUNGEON_ENTRY_WAIT_MILLIS = 45_000L
+    }
 }
