@@ -7,7 +7,7 @@
 - [x] Implement local normalized-correlation matching with a small offset search.
 - [x] Add a separate locked-menu state with no actionable target.
 - [x] Add regression tests for both open examples, locked example and gold-only false positives.
-- [ ] Run focused/full Android unit tests in CI for the exact commit.
+- [ ] Run focused/full Android unit tests in CI for exact implementation commit `69deec48193a2a70039d2d9ed8109615ade12259` (push run `49325738566`, PR run `49325757343` in progress).
 - [ ] Verify the open and locked menu behavior on the phone after APK generation is approved.
 
 Constraints: Kotlin-only; no new dependency; normalized frame coordinates; local processing; no APK in this code-review phase; keep PR #10 OPEN/DRAFT.
