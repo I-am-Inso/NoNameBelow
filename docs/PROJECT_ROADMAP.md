@@ -1,15 +1,17 @@
-## 2026-12-14 — Foreground app focus guard (Focus Watch)
+# CURRENT PROJECT STATE — 2026-12-14
 
-- **Base preserved:** implementation was added on top of the latest manual-start/loading-recovery code commit `c0be7d535827d81f844fb8d5bea12bdf870c1c88` on `fix/dungeon-entry-loading-and-overlay-safety`; the spec-only commit `e11670f5d40647e0bd7f7cd4892f4245dbb4cf6b` and implementation plan are in the same branch history. No rollback to older `427a09e` or earlier APK source.
-- **Current implementation commit:** `4de790ea1440348d0fa1a6c234fb3eb0301134ba` (branch head at this update); PR #10 remains OPEN/DRAFT and is not merged.
-- **Implemented in code:** added pure Kotlin `ForegroundAppTracker` and process-local `ForegroundAppRuntime`; AccessibilityService now observes only `TYPE_WINDOW_STATE_CHANGED` package names. The bot's own package and null/blank package events are ignored. No accessibility node/text retrieval, new permission, game package hard-code, or external transmission was added.
-- **Safety behavior:** explicit Start pins the most recently observed external package; unknown package refuses Start. A different foreground package causes pause; returning to the pinned package does not auto-resume. Resume requires focus confirmation. Stop clears the pinned target. Accessibility disconnect resets observations and fails closed.
-- **Input race guard:** the existing `GuardedInputController` readiness predicate now requires both RUNNING and confirmed target focus; the existing second check immediately before Accessibility dispatch remains in place.
-- **Diagnostics:** focus loss is published to the overlay and written to the existing bounded JSONL event log as `FOCUS_LOST`.
-- **Tests added:** `ForegroundAppTrackerTest` covers unknown, pinning, app switch/return, own package, null/blank events and clearing; `GuardedInputControllerTest.focusLossAfterOverlayPreparationBlocksTheTap` covers the dispatch race.
-- **CI:** push run #490 is queued for exact commit `4de790e`; no PASS claim or new APK until the run completes. The previous APK `ci-build-470-1` does NOT contain Focus Watch and must not be used as its verification build.
-- **Device/game verification:** NOT TESTED. Need install the APK built from the successful CI run for this implementation, then verify game → another app/notification shade pauses, return to game remains paused, and manual Resume works. OEM event behavior remains a risk.
-- **Next step:** wait for CI #490, inspect all jobs and exact commit association, fix any failures, then provide the exact APK URL and SHA-256 only if CI publishes it.
+> **Единственная активная ветка разработки:** `fix/dungeon-entry-loading-and-overlay-safety`. Все новые изменения продолжать от её актуального HEAD. Не переключаться на старые ветки и не создавать параллельные feature-ветки без отдельной необходимости и согласования.
+
+- **Последний проверенный кодовый коммит:** [`c2cda2eb8f09dfbb5ff56b739a10f80f36ff3233`](https://github.com/I-am-Inso/NoNameBelowBot/commit/c2cda2eb8f09dfbb5ff56b739a10f80f36ff3233).
+- **Активный интеграционный PR:** [#10 — Fix dungeon entry and loading recovery](https://github.com/I-am-Inso/NoNameBelowBot/pull/10), ветка `fix/dungeon-entry-loading-and-overlay-safety`, base `feature/minimap-navigation-reliability`. PR остаётся OPEN/DRAFT; не сливать и не закрывать без явного разрешения.
+- **Родительский слой:** PR [#9](https://github.com/I-am-Inso/NoNameBelowBot/pull/9) / `feature/minimap-navigation-reliability` — предшествующая навигационная основа, уже включённая в историю текущей интеграционной ветки. Это не отдельная ветка для дальнейшей разработки.
+- **CI точного кодового коммита c2cda2e:** push run [#492](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49294681240) — PASS; PR run [#493](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49294696363) — PASS. Kotlin core checks, Android unit tests и debug APK build завершились успешно.
+- **Последняя актуальная сборка:** [APK ci-build-492-1](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-492-1/app-debug.apk), источник — точно коммит `c2cda2eb8f09dfbb5ff56b739a10f80f36ff3233`, SHA-256: `8f41d4e33bafc607224852089fbefa5cc21f3226161a6aa7e8660baeaa111f12`. Все более ранние APK — старые сборки; для текущей проверки использовать только эту.
+- **Focus Watch:** реализован в коде и покрыт unit-тестами. При смене foreground-приложения бот ставится на паузу; возврат в игру не возобновляет его автоматически; касание блокируется при потере фокуса. AccessibilityService получает только `TYPE_WINDOW_STATE_CHANGED`, `canRetrieveWindowContent=false`.
+- **Проверка на телефоне / в игре:** текущий APK пока НЕ проверен на устройстве. Смена приложения, системная шторка, возврат и ручное продолжение требуют проверки на реальном телефоне. Полный игровой забег не подтверждён.
+- **Следующий шаг:** установить именно `ci-build-492-1` и выполнить короткую проверку Focus Watch, затем продолжить практическую проверку входа и навигации.
+
+**Правило актуальности веток:** остальные ветки, старые коммиты и старые APK сохраняются только как история/резерв/предшествующие слои. Не продолжать работу в них и не удалять их ради «чистоты». PR #9 сохраняется как родительская основа PR #10. Настройка default branch самого GitHub-репозитория пока остаётся `work/android-capture-input-spike`; это не меняет указанную выше активную ветку разработки.
 
 ---
 
@@ -17,21 +19,17 @@
 
 ## 2026-12-14 — Manual start and state-aware recovery
 
-- **Code commit:** `c0be7d535827d81f844fb8d5bea12bdf870c1c88` (current feature branch head at this update).
+- **Implementation commit at that stage:** `c0be7d535827d81f844fb8d5bea12bdf870c1c88` (historical baseline; later extended by Focus Watch in `c2cda2e`).
 - **PR:** [#10](https://github.com/I-am-Inso/NoNameBelowBot/pull/10), remains OPEN/DRAFT; not merged.
 - **Implemented in code:** MediaProjection permission now prepares capture only and leaves `BotControlRuntime` STOPPED; overlay `ACTION_SHOW` no longer starts automation; the floating Start control is enabled only when capture and Accessibility are ready; only its explicit click starts/resumes the engine. The overlay resets the input emergency latch before a new STOPPED→RUNNING session and serializes engine stop before restart.
 - **State-driven behavior:** the engine classifies the first recognized screen and logs `INITIAL_SCREEN_CLASSIFIED`; HOME and dungeon-entry controls require a consistent follow-up frame before the first tap. Failed screen transitions are re-observed; at most two retries are allowed only while the source screen remains recognized. A different recognized state supersedes the stale transition. UNKNOWN, combat and loading remain wait/interrupt states.
 - **Tests added/updated:** `initialScreenIsClassifiedBeforeFirstTap`, `failedTransitionIsReobservedAndRetriedAtMostTwice`, `differentRecognizedScreenSupersedesPendingTransition`, and frame-pixel dispatch now verifies the startup confirmation frame.
-- **CI:** run #463 failed on two test assertions; run #464 exposed a coroutine receiver/context compile error, fixed in `c0be7d5`. Run #465 is currently IN_PROGRESS for that exact commit. No APK is published for this change until CI succeeds.
+- **CI:** the later integrated source tree was verified by push run #492 and PR run #493 (both PASS) for `c2cda2e`; see the current-state block above.
 - **Physical verification:** not yet installed or tested on a phone. No claims of successful in-game behavior. Next step after CI: install the exact CI APK and test manual start from HOME, entry menu, loading, FLOOR_MAP and COMBAT.
 
-**Последнее обновление:** 2026-12-14  
-**Текущая ветка интеграции:** `fix/dungeon-entry-loading-and-overlay-safety` (PR #10; базовая ветка — `feature/minimap-navigation-reliability`)  
-**Текущий интеграционный PR:** [#10 — Fix dungeon entry and loading recovery](https://github.com/I-am-Inso/NoNameBelowBot/pull/10)  
-**Зависимый PR:** [#9 — Hybrid navigation reliability and floor coverage gate](https://github.com/I-am-Inso/NoNameBelowBot/pull/9)  
-**Статус:** PR #10 OPEN/DRAFT, base `feature/minimap-navigation-reliability`, проверенный кодовый head `bb3fe42ee495fb499ad2c21179e9bbd8b7cf70c9`. Push CI #441 и PR CI #442 завершились SUCCESS: Kotlin core checks, Android unit tests, debug APK build — PASS. APK [ci-build-441-1](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-441-1/app-debug.apk) собран из этого кода; SHA-256 `659af3598d883fc948f2a4fe809f066e1c79d086d1c9cd254b47eb48c61a88ee`. Проверка этого APK на физическом Android-устройстве ещё не выполнена; полный игровой забег не подтверждён. Сундуки, двери/ключи, лестницы и полная зачистка не подтверждены.
+## Исторический статус до Focus Watch (устаревший снимок)
 
-> **Это главный навигационный документ проекта.** Перед любой новой задачей в новом или текущем чате сначала прочитать этот файл, затем открыть связанные спецификации/планы и проверить актуальное состояние GitHub. Не начинать реализацию, пока не проверено, не существует ли уже нужный функционал.
+Ниже ранее записанные ветки, коммиты и сборки отражают состояние проекта на момент соответствующих дат. Они сохранены для истории и не являются текущей точкой разработки. Текущая ветка, актуальный коммит, CI и APK указаны в блоке CURRENT PROJECT STATE в начале файла.
 
 ---
 
