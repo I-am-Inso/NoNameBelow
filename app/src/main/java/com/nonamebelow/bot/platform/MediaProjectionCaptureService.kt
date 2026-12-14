@@ -217,38 +217,33 @@ class MediaProjectionCaptureService : Service() {
 
     private fun buildNotification(): Notification {
         val state = BotControlRuntime.state.value
-        val focused = ForegroundAppRuntime.isTargetForeground.value
-        val status = when (state) {
-            BotRunState.RUNNING -> "Бот работает · экран захватывается"
-            BotRunState.PAUSED -> if (focused) {
-                "Бот на паузе · можно продолжить"
-            } else {
-                "Пауза · вернись в игру для продолжения"
-            }
-            BotRunState.STOPPED -> "Захват экрана активен · бот не запущен"
-        }
+        val presentation = BotNotificationPolicy.derive(
+            state = state,
+            captureActive = policy.state == CaptureLifecycleState.CAPTURING,
+            accessibilityEnabled = BotAccessibilityService.isEnabled,
+            targetForeground = ForegroundAppRuntime.isTargetForeground.value,
+        )
         return NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_menu_view)
             .setContentTitle("No Name Below Bot")
-            .setContentText(status)
+            .setContentText(presentation.statusText)
             .setOnlyAlertOnce(true)
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .apply {
-                when (state) {
-                    BotRunState.RUNNING -> addAction(
+                if (presentation.showPauseAction) {
+                    addAction(
                         android.R.drawable.ic_media_pause,
                         "Пауза",
                         serviceAction(ACTION_PAUSE_BOT, REQUEST_PAUSE),
                     )
-                    BotRunState.PAUSED -> if (focused && BotAccessibilityService.isEnabled) {
-                        addAction(
-                            android.R.drawable.ic_media_play,
-                            "Продолжить",
-                            serviceAction(ACTION_RESUME_BOT, REQUEST_RESUME),
-                        )
-                    }
-                    BotRunState.STOPPED -> Unit
+                }
+                if (presentation.showResumeAction) {
+                    addAction(
+                        android.R.drawable.ic_media_play,
+                        "Продолжить",
+                        serviceAction(ACTION_RESUME_BOT, REQUEST_RESUME),
+                    )
                 }
                 addAction(
                     android.R.drawable.ic_menu_close_clear_cancel,
