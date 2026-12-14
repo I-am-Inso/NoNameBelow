@@ -1,6 +1,7 @@
 package com.nonamebelow.bot.automation
 
 import com.nonamebelow.bot.platform.ScreenFrame
+import com.nonamebelow.bot.platform.NormalizedPoint
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -112,7 +113,9 @@ class CombatScreenAnalyzerTest {
             Paint(0.05f, 0.94f, 0.95f, 0.98f, 210, 150, 55),
         )
         assertEquals(CombatVisualState.DUNGEON_ENTRY_MENU, analyzer.classify(frame))
-        assertEquals(GameState.DUNGEON_ENTRY_MENU, runBlocking { DungeonScreenRecognizer().recognize(frame) }.state)
+        val observation = runBlocking { DungeonScreenRecognizer().recognize(frame) }
+        assertEquals(GameState.DUNGEON_ENTRY_MENU, observation.state)
+        assertEquals(NormalizedPoint(0.50f, 0.928f), observation.target(GameTarget.DESCEND_DUNGEON, 0.95f)?.point)
     }
 
     @Test
