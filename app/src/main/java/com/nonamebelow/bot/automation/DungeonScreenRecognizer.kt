@@ -9,6 +9,7 @@ import com.nonamebelow.bot.platform.ScreenFrame
 class DungeonScreenRecognizer(
     private val minimapAnalyzer: MinimapFrameAnalyzer = MinimapFrameAnalyzer(),
     private val floorHudReader: FloorHudFrameReader? = null,
+    private val combatScreenAnalyzer: CombatScreenAnalyzer = CombatScreenAnalyzer(),
 ) : GameScreenRecognizer, NavigationMemoryAwareRecognizer {
     private var externalVisitedCells: Set<GridPoint> = emptySet()
     private var externalFailedEdges: Set<NavigationEdge> = emptySet()
@@ -52,6 +53,25 @@ class DungeonScreenRecognizer(
                 frameWidth = frame.width,
                 frameHeight = frame.height,
             )
+        }
+
+        when (combatScreenAnalyzer.classify(frame)) {
+            CombatVisualState.DUNGEON_ENTRY -> {
+                previousPlayerCell = null
+                stablePlayerFrames = 0
+                return observation(frame, GameState.DUNGEON_ENTRY, ENTRY_CONFIDENCE)
+            }
+            CombatVisualState.COMBAT -> {
+                previousPlayerCell = null
+                stablePlayerFrames = 0
+                return observation(frame, GameState.COMBAT, COMBAT_CONFIDENCE)
+            }
+            CombatVisualState.COMBAT_RESULT -> {
+                previousPlayerCell = null
+                stablePlayerFrames = 0
+                return observation(frame, GameState.COMBAT_RESULT, COMBAT_RESULT_CONFIDENCE)
+            }
+            CombatVisualState.NONE -> Unit
         }
 
         val recognized = features.floorBadgeTextLikeRatio >= FLOOR_BADGE_TEXT_MIN &&
@@ -219,6 +239,9 @@ class DungeonScreenRecognizer(
         const val HUD_GOLD_MIN = 0.015f
         const val FIELD_VARIATION_MIN = 0.12f
         const val RECOGNIZED_CONFIDENCE = 0.91f
+        const val ENTRY_CONFIDENCE = 0.93f
+        const val COMBAT_CONFIDENCE = 0.96f
+        const val COMBAT_RESULT_CONFIDENCE = 0.96f
         const val HOME_CONFIDENCE = 0.96f
         const val HOME_TARGET_CONFIDENCE = 0.96f
         const val HOME_ENTER_TEXT_MIN = 0.020f
