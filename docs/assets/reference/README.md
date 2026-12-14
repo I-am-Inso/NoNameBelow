@@ -1,21 +1,27 @@
-# Dungeon-entry reference screenshots
+# Эталонные изображения меню входа в подземелье
 
-## Canonical reference set
+Все три оригинальных JPEG находятся в этой директории. Их содержимое, формат и разрешение проверены.
 
-- **Primary open-menu reference:** Вход в подземелье.jpg
-- **Second open-menu example:** Вход в подземелье 2.jpg
-- **Locked-menu example:** Вход в подземелье 3 (закрыто).jpg
-
-All three original images are present in this directory, readable, and have been visually inspected. Each is a JPEG at **1220×2712 pixels**:
-
-| File | Size | Visual role |
+| Файл | Размер | Роль |
 |---|---:|---|
-| Вход в подземелье.jpg | 1,944,753 bytes | Open menu; primary canonical reference |
-| Вход в подземелье 2.jpg | 2,183,918 bytes | Open menu; different dungeon/title/background/enemy portraits |
-| Вход в подземелье 3 (закрыто).jpg | 1,679,184 bytes | Locked menu; dimmed encounter panel and ЗАКРЫТО control |
+| `Вход в подземелье.jpg` | 1 944 753 байта | Открытое меню «ВХОД В СКЛЕП — СТУПЕНЬ 2» |
+| `Вход в подземелье 2.jpg` | 2 183 918 байта | Открытое меню «КРЫСИНЫЕ ТУННЕЛИ — СТУПЕНЬ 1» |
+| `Вход в подземелье 3 (закрыто).jpg` | 1 679 184 байта | Закрытое меню «ЗАТОПЛЕННЫЕ КАТАКОМБЫ» |
 
-The primary image clearly shows the open ВХОД В СКЛЕП — СТУПЕНЬ 2 menu. The second image shows КРЫСИНЫЕ ТУННЕЛИ — СТУПЕНЬ 1. The third shows the locked ЗАТОПЛЕННЫЕ КАТАКОМБЫ menu. These provide useful variation in title, background, enemy/boss portraits and open/locked state.
+Все изображения — JPEG, 1220×2712 пикселей. Исходные файлы сохраняются без обрезки, изменения размера, перекодирования и аннотаций.
 
-**Important:** These are documentation/reference assets. The runtime matcher still uses compact templates derived from the earlier three 691×1536 samples. The new 1220×2712 images have not yet been incorporated into or regression-tested against the runtime matcher. Do not replace existing templates until that comparison is complete.
+## Что меняется и что остаётся стабильным
 
-Keep original dimensions; do not resize, crop, recompress or annotate the source images. Do not put these screenshots in Android app assets or ship them in the APK.
+Между подземельями меняются название, описание, фон, монстры и портрет босса. Эти области не используются как обязательные шаблонные признаки.
+
+Распознаватель сопоставляет стабильные нормализованные области: верхнюю панель встречи, нижнюю кнопку действия и кнопку «НАЗАД». В двух открытых меню действие называется «СПУСТИТЬСЯ». В третьем меню спуск недоступен: вместо него отображается «ЗАКРЫТО»; кнопка «НАЗАД» остаётся.
+
+## Как изображения используются ботом
+
+Задача `generateDungeonEntryTemplates` в `app/build.gradle.kts` читает эти три оригинала во время сборки, проверяет разрешение и автоматически извлекает компактные grayscale-шаблоны 64×8 для стабильных областей. Сгенерированный Kotlin-файл размещается только в `app/build/generated/` и компилируется в приложение.
+
+Полные JPEG не копируются в Android assets и не упаковываются в APK. Во время игры бот сравнивает компактные признаки с текущим захваченным кадром, используя нормализованные координаты и фактические размеры кадра. Это локальная генерация шаблонов, а не обучение облачной модели и не передача игровых изображений наружу.
+
+Третий образец должен распознаваться как закрытое меню и никогда не выдавать цель касания «СПУСТИТЬСЯ». Сходство шаблонов — оценка визуального совпадения, а не вероятность.
+
+Автоматические тесты/CI не заменяют проверку на реальном телефоне и в игре.

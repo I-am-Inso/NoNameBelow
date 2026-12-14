@@ -1,3 +1,6 @@
+import java.util.Base64
+import javax.imageio.ImageIO
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -46,4 +49,102 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(kotlin("test"))
+}
+
+// Generate compact runtime templates from the original high-resolution references.
+// Full JPEGs stay in docs/ and are never packaged into the APK.
+val dungeonEntryReferenceFiles = listOf(
+    rootProject.file("docs/assets/reference/Вход в подземелье.jpg"),
+    rootProject.file("docs/assets/reference/Вход в подземелье 2.jpg"),
+    rootProject.file("docs/assets/reference/Вход в подземелье 3 (закрыто).jpg"),
+)
+val generatedDungeonEntrySourceDir = layout.buildDirectory.dir("generated/source/dungeonEntryTemplates/main")
+val generatedDungeonEntrySourceFile = generatedDungeonEntrySourceDir.map {
+    it.file("com/nonamebelow/bot/automation/DungeonEntryTemplateBank.kt")
+}
+
+val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplates") {
+    inputs.files(dungeonEntryReferenceFiles)
+    outputs.file(generatedDungeonEntrySourceFile)
+
+    doLast {
+        val images = dungeonEntryReferenceFiles.map { file ->
+            check(file.isFile) { "Missing dungeon-entry reference screenshot: ${file.path}" }
+            val image = ImageIO.read(file)
+                ?: error("Unsupported or unreadable dungeon-entry reference: ${file.path}")
+            require(image.width == 1220 && image.height == 2712) {
+                "Unexpected reference dimensions for ${file.name}: ${image.width}x${image.height}"
+            }
+            image
+        }
+
+        // Normalized ROIs; no phone model, display density or physical screen size is assumed.
+        val panelRoi = floatArrayOf(15f / 691f, 250f / 1536f, 676f / 691f, 315f / 1536f)
+        val descendRoi = floatArrayOf(78f / 691f, 1400f / 1536f, 616f / 691f, 1458f / 1536f)
+        val backRoi = floatArrayOf(78f / 691f, 1460f / 1536f, 616f / 691f, 1515f / 1536f)
+
+        fun sample(image: java.awt.image.BufferedImage, roi: FloatArray): ByteArray {
+            val left = (image.width * roi[0]).toInt().coerceIn(0, image.width - 1)
+            val top = (image.height * roi[1]).toInt().coerceIn(0, image.height - 1)
+            val right = (image.width * roi[2]).toInt().coerceIn(left + 1, image.width)
+            val bottom = (image.height * roi[3]).toInt().coerceIn(top + 1, image.height)
+            return ByteArray(512) { index ->
+                val row = index / 64
+                val column = index % 64
+                val y = (top + (row + 0.5f) * (bottom - top) / 8).toInt().coerceIn(top, bottom - 1)
+                val x = (left + (column + 0.5f) * (right - left) / 64).toInt().coerceIn(left, right - 1)
+                val rgb = image.getRGB(x, y)
+                val red = (rgb ushr 16) and 0xFF
+                val green = (rgb ushr 8) and 0xFF
+                val blue = rgb and 0xFF
+                ((red * 299 + green * 587 + blue * 114) / 1000).toByte()
+            }
+        }
+
+        val openPanel = listOf(sample(images[0], panelRoi), sample(images[1], panelRoi))
+        val lockedPanel = listOf(sample(images[2], panelRoi))
+        val openDescend = listOf(sample(images[0], descendRoi), sample(images[1], descendRoi))
+        val lockedDescend = listOf(sample(images[2], descendRoi))
+        val backButtons = images.map { sample(it, backRoi) }
+
+        fun appendTemplates(source: StringBuilder, name: String, values: List<ByteArray>) {
+            source.appendLine("    val $name: List<ByteArray> = listOf(")
+            values.forEach { value ->
+                source.appendLine("        decode(\"${Base64.getEncoder().encodeToString(value)}\"),")
+            }
+            source.appendLine("    )")
+        }
+
+        val source = StringBuilder()
+        source.appendLine("package com.nonamebelow.bot.automation")
+        source.appendLine()
+        source.appendLine("import java.util.Base64")
+        source.appendLine()
+        source.appendLine("/** Generated from docs/assets/reference; do not edit by hand. */")
+        source.appendLine("internal object DungeonEntryTemplateBank {")
+        source.appendLine("    const val SOURCE_WIDTH = 1220")
+        source.appendLine("    const val SOURCE_HEIGHT = 2712")
+        source.appendLine("    const val SOURCE_IMAGE_COUNT = 3")
+        source.appendLine("    private fun decode(value: String): ByteArray = Base64.getDecoder().decode(value)")
+        source.appendLine()
+        appendTemplates(source, "openPanel", openPanel)
+        source.appendLine()
+        appendTemplates(source, "lockedPanel", lockedPanel)
+        source.appendLine()
+        appendTemplates(source, "openDescend", openDescend)
+        source.appendLine()
+        appendTemplates(source, "lockedDescend", lockedDescend)
+        source.appendLine()
+        appendTemplates(source, "backButtons", backButtons)
+        source.appendLine("}")
+
+        val output = generatedDungeonEntrySourceFile.get().asFile
+        output.parentFile.mkdirs()
+        output.writeText(source.toString())
+    }
+}
+
+android.sourceSets.getByName("main").java.srcDir(generatedDungeonEntrySourceDir)
+tasks.named("preBuild").configure {
+    dependsOn(generateDungeonEntryTemplates)
 }

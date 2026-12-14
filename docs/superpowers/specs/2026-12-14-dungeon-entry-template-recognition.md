@@ -1,47 +1,49 @@
-# Dungeon-entry recognition and reference assets
+# Dungeon-entry recognition and high-resolution reference assets
 
 Date: 2026-12-14
-Status: Existing matcher implemented; three high-resolution references inspected; matcher comparison and device verification pending
+Status: Three 1220×2712 references verified; build-time template generation implemented in source; CI and device verification pending for this change
 
-## Samples and stable/variable regions
+## Canonical source images
 
-The private Library folder `Бот для игры No Name Below` contains:
-- `Вход в подземелье.jpg` — open dungeon.
-- `Вход в подземелье 2.jpg` — another open dungeon.
-- `Вход в подземелье 3 (закрыто).jpg` — locked dungeon.
+The canonical reference set is stored in `docs/assets/reference/`:
 
-All are 691×1536. Dungeon title, description, background and monster/boss portraits vary. The encounter-panel header/layout and bottom buttons remain in stable normalized positions. The locked sample dims the encounter panel and replaces the descend label with “ЗАКРЫТО”.
+- `Вход в подземелье.jpg` — open menu, «ВХОД В СКЛЕП — СТУПЕНЬ 2» (1,944,753 bytes).
+- `Вход в подземелье 2.jpg` — open menu, «КРЫСИНЫЕ ТУННЕЛИ — СТУПЕНЬ 1» (2,183,918 bytes).
+- `Вход в подземелье 3 (закрыто).jpg` — locked menu, «ЗАТОПЛЕННЫЕ КАТАКОМБЫ» (1,679,184 bytes).
 
-## High-resolution repository references uploaded on 2026-12-14
+All three files were read from the active GitHub branch and visually inspected. Their JPEG dimensions were independently parsed as 1220×2712. Do not resize, crop, recompress, annotate or replace these canonical originals.
 
-The directory docs/assets/reference/ now contains three original JPEGs, all 1220×2712 and visually readable:
-- Вход в подземелье.jpg — primary open-menu reference (1,944,753 bytes).
-- Вход в подземелье 2.jpg — second open-menu example with different title, background and portraits (2,183,918 bytes).
-- Вход в подземелье 3 (закрыто).jpg — locked-menu example with dimmed enemy panel and ЗАКРЫТО control (1,679,184 bytes).
+## Visual invariants and variations
 
-The first image is the canonical high-resolution reference for the open dungeon-entry screen. The second and third are supporting examples. These assets are documentation/reference inputs only: the compact runtime template bank still comes from the earlier three 691×1536 samples. The new images have not yet been tested by the matcher; do not replace templates or claim runtime recognition coverage until a normalized-region comparison and regression tests are complete.
+Variable regions: dungeon name, stage number, description, background art, monster portraits and boss portrait. These must not be used as required identity anchors.
 
-## Design
+Stable regions: encounter-panel header/layout, lower action-button region and «НАЗАД» button. The first two screenshots expose «СПУСТИТЬСЯ». The third is locked: its action region says «ЗАКРЫТО» and must never expose a descend target; «НАЗАД» remains available.
 
-- A Kotlin-only matcher compares 64×8 grayscale templates using normalized cross-correlation.
-- The template bank includes two open examples and one locked example for the panel header and descend button, plus all three back-button examples.
-- Each region is checked in a small normalized offset window. The title and absence of minimap remain contextual anchors.
-- Gold-pixel ratios are no longer the sole evidence for the descend/back controls.
-- Open menu maps to `DUNGEON_ENTRY_MENU` and alone exposes `DESCEND_DUNGEON`.
-- Locked menu maps to `DUNGEON_ENTRY_LOCKED`, exposes no targets and policy waits.
-- Similarity scores are not probabilities. The runtime template bank stores only compact feature samples. Full-resolution reference images may be kept under docs/assets/reference/ for inspection and future regression fixtures, but must not be packaged as Android app assets.
+## Build-time template generation
 
-No OpenCV, OCR, ML model, cloud service or new dependency is added. All processing remains local.
+`app/build.gradle.kts` defines `generateDungeonEntryTemplates`. It reads the three high-resolution JPEGs with JDK ImageIO, checks that each is 1220×2712, and samples normalized ROIs into 64×8 grayscale feature arrays:
 
-## Evidence
+- panel header: two open templates and one locked template;
+- action button: two open descend templates and one locked/closed template;
+- back button: all three examples.
 
-The second open screenshot's back-button warm-gold ratio is about 2.04%, below the former 2.5% gate. The locked screenshot's back-button ratio is about 0.72%. The two open descend templates correlate at about 0.999; the open and locked descend templates correlate at about 0.24. The panel header template also distinguishes the open and dimmed locked layouts.
+The task generates `DungeonEntryTemplateBank.kt` under `app/build/generated/source/dungeonEntryTemplates/main/`; Android compilation depends on this task. The old manually embedded feature bank is removed. The full-resolution JPEGs remain documentation/build inputs and are not packaged into APK assets.
+
+Runtime matching remains Kotlin-only, local and dependency-free. It compares the compact generated templates against normalized regions in the current `ScreenFrame`, so it works with captured frame dimensions rather than assuming the reference image dimensions are the phone's display dimensions. Correlation scores are similarity measures, not probabilities.
+
+## State and safety contract
+
+- Two open examples classify as `DUNGEON_ENTRY_MENU` and expose only `DESCEND_DUNGEON`.
+- The locked example classifies as `DUNGEON_ENTRY_MENU_CLOSED` / `DUNGEON_ENTRY_LOCKED`, exposes no descend target and results in WAIT.
+- The «НАЗАД» template is checked independently from the changing dungeon art.
+- Partial or ambiguous matches remain UNKNOWN; they must not authorize a tap.
+
+No OpenCV, OCR, cloud service, external frame transfer or new runtime dependency is introduced.
 
 ## Acceptance
 
-1. Both open examples classify as an open entry menu and expose only the normalized descend target.
-2. The locked example is recognized as locked and can never expose a descend tap.
-3. Gold rectangles without matching templates are rejected.
-4. Existing HOME/loading/combat/floor-map tests remain green.
-5. CI passes for the exact commit; APK is not generated in this phase.
-6. Device/game verification remains separate.
+1. The build generator reads all three exact files and rejects missing, unreadable or incorrectly sized inputs.
+2. Generated bank contains 2 open panel, 1 locked panel, 2 open descend, 1 locked action and 3 back-button templates; each is 512 bytes.
+3. Existing open, locked, gold-only false-positive, HOME, loading, combat and floor-map regression tests pass.
+4. Push and PR CI pass for the exact source commit; any APK must be built from that tested commit.
+5. Open/locked behavior is then checked on a physical Android device and in the game. CI alone is not device/game verification.

@@ -16,6 +16,23 @@ class CombatScreenAnalyzerTest {
     private val analyzer = CombatScreenAnalyzer()
 
     @Test
+    fun generatedTemplateBankUsesAllThreeHighResolutionReferences() {
+        assertEquals(1220, DungeonEntryTemplateBank.SOURCE_WIDTH)
+        assertEquals(2712, DungeonEntryTemplateBank.SOURCE_HEIGHT)
+        assertEquals(3, DungeonEntryTemplateBank.SOURCE_IMAGE_COUNT)
+        assertEquals(2, DungeonEntryTemplateBank.openPanel.size)
+        assertEquals(2, DungeonEntryTemplateBank.openDescend.size)
+        assertEquals(1, DungeonEntryTemplateBank.lockedPanel.size)
+        assertEquals(1, DungeonEntryTemplateBank.lockedDescend.size)
+        assertEquals(3, DungeonEntryTemplateBank.backButtons.size)
+        assertTrue(
+            (DungeonEntryTemplateBank.openPanel + DungeonEntryTemplateBank.lockedPanel +
+                DungeonEntryTemplateBank.openDescend + DungeonEntryTemplateBank.lockedDescend +
+                DungeonEntryTemplateBank.backButtons).all { it.size == 512 },
+        )
+    }
+
+    @Test
     fun activeCombatRequiresEnemyHealthBarsAndBattleLogPanel() {
         val frame = syntheticFrame(
             Paint(0.015f, 0.015f, 0.19f, 0.13f, 230, 230, 230),

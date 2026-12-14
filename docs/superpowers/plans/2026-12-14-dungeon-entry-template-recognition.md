@@ -1,15 +1,14 @@
-# Plan: dungeon-entry screenshot templates
+# Plan: use the three high-resolution dungeon-entry references
 
-- [x] Find and inspect all three original Library screenshots.
-- [x] Upload and visually inspect all three 1220×2712 repository references (two open, one locked).
-- [ ] Compare stable normalized regions in the high-resolution references against the existing compact template bank; retain existing templates until regression coverage is updated.
-- [x] Identify stable panel/button regions and variable title/background/portrait regions.
-- [x] Confirm the old back-button color threshold rejects a valid open screenshot.
-- [x] Add compact grayscale templates from both open examples and the locked example.
-- [x] Implement local normalized-correlation matching with a small offset search.
-- [x] Add a separate locked-menu state with no actionable target.
-- [x] Add regression tests for both open examples, locked example and gold-only false positives.
-- [ ] Run focused/full Android unit tests in CI for exact implementation commit `69deec48193a2a70039d2d9ed8109615ade12259` (push run `49325738566`, PR run `49325757343` in progress).
-- [ ] Verify the open and locked menu behavior on the phone after APK generation is approved.
+- [x] Locate all three canonical JPEGs in `docs/assets/reference/`.
+- [x] Inspect all three images and verify JPEG dimensions 1220×2712 and file sizes.
+- [x] Identify variable artwork/text and stable panel/action/back-button regions.
+- [x] Add a Gradle build task that derives compact 64×8 grayscale templates directly from the high-resolution originals.
+- [x] Keep full-resolution screenshots out of Android app assets/APK; compile only generated compact features.
+- [x] Remove the stale manually embedded template bank and add a regression test for generated template counts and sizes.
+- [ ] Run Kotlin core checks, full Android unit tests and debug APK build in CI for the exact commit.
+- [ ] Install the APK and verify both open menus and the locked menu on a real phone/game screen.
 
-Constraints: Kotlin-only; no new dependency; normalized frame coordinates; local processing; no APK in this code-review phase; keep PR #10 OPEN/DRAFT.
+Acceptance: both open examples expose only the descend target; the locked example exposes no descend target and waits. Background, title, description and monster portraits may vary without changing the state. Unknown or low-confidence frames remain fail-safe.
+
+No cloud inference, image upload, OpenCV dependency or fixed phone-resolution assumption is introduced.
