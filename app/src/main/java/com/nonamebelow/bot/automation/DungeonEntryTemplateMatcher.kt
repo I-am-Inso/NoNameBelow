@@ -6,7 +6,7 @@ import java.util.zip.InflaterInputStream
 import kotlin.math.sqrt
 
 /** Local screenshot-derived template matching. Correlation scores are similarity, not probability. */
-internal class DungeonEntryTemplateMatcher {
+class DungeonEntryTemplateMatcher {
     data class Scores(val openPanel:Float,val lockedPanel:Float,val openDescend:Float,val lockedDescend:Float,val backButton:Float)
     fun scores(frame:ScreenFrame)=Scores(
         best(frame,PANEL,DungeonEntryTemplateBank.openPanel),
