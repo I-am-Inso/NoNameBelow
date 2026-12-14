@@ -258,6 +258,8 @@ class GameAutomationEngineTest {
         val combat = engine.process(frame(now))
         assertIs<BotCommand.Wait>(combat.command)
         assertTrue((combat.command as BotCommand.Wait).reason.contains("бой", ignoreCase = true))
+        assertEquals(0, input.stopCalls)
+        assertEquals(1, input.cancelCalls)
 
         now = 20_000L
         current = current.copy(
