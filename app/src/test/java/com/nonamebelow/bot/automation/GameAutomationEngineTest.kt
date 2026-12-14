@@ -267,7 +267,7 @@ class GameAutomationEngineTest {
         val combatResult = engine.process(frame(now))
         assertIs<BotCommand.Wait>(combatResult.command)
         assertTrue((combatResult.command as BotCommand.Wait).reason.contains("бой", ignoreCase = true))
-        assertEquals("Combat must never dispatch movement taps", 1, input.points.size)
+        assertEquals(1, input.points.size)
     }
 
     @Test
