@@ -44,55 +44,51 @@ class FloatingBotOverlayService : Service() {
     private val floorHudOcrReader = LocalFloorHudOcrReader()
     private val runEventLogger by lazy { RunEventLogger(File(filesDir, "diagnostics")) }
     @Volatile private var latestEngineEvent: String? = null
-    // Re-check the run state at the last possible moment so a pause/stop cancels queued taps.
-    private val inputController = object : InputController {
-        override suspend fun tap(normalizedX: Float, normalizedY: Float): InputResult {
-            if (BotControlRuntime.state.value != BotRunState.RUNNING) {
-                return InputResult.Failed("Управление приостановлено до отправки касания")
-            }
-
+    private val inputController = GuardedInputController(
+        delegate = rawInputController,
+        isReady = { BotControlRuntime.state.value == BotRunState.RUNNING },
+        withTapAccess = { dispatch ->
             // The overlay can sit directly over a valid game-field tap point. Temporarily
             // make its window non-touchable so the Accessibility gesture reaches the game.
             val view = overlay
             val manager = windowManager
             val params = view?.layoutParams as? WindowManager.LayoutParams
             if (view == null || manager == null || params == null) {
-                return rawInputController.tap(normalizedX, normalizedY)
-            }
-
-            val originalFlags = params.flags
-            val originalAlpha = params.alpha
-            val prepared = withContext(Dispatchers.Main.immediate) {
-                try {
-                    params.flags = originalFlags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-                    // Android 12+ only passes through an untrusted application overlay when
-                    // it is fully transparent (or below the platform opacity threshold).
-                    params.alpha = 0f
-                    manager.updateViewLayout(view, params)
-                    true
-                } catch (_: Exception) {
-                    params.flags = originalFlags
-                    params.alpha = originalAlpha
-                    false
+                dispatch()
+            } else {
+                val originalFlags = params.flags
+                val originalAlpha = params.alpha
+                val prepared = withContext(Dispatchers.Main.immediate) {
+                    try {
+                        params.flags = originalFlags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                        // Android 12+ only passes through an untrusted application overlay when
+                        // it is fully transparent (or below the platform opacity threshold).
+                        params.alpha = 0f
+                        manager.updateViewLayout(view, params)
+                        true
+                    } catch (_: Exception) {
+                        params.flags = originalFlags
+                        params.alpha = originalAlpha
+                        false
+                    }
+                }
+                if (!prepared) {
+                    InputResult.Failed("Не удалось пропустить касание через плавающее окно; действие отменено")
+                } else {
+                    try {
+                        dispatch()
+                    } finally {
+                        withContext(Dispatchers.Main.immediate) {
+                            params.flags = originalFlags
+                            params.alpha = originalAlpha
+                            runCatching { manager.updateViewLayout(view, params) }
+                        }
+                    }
                 }
             }
-            if (!prepared) {
-                return InputResult.Failed("Не удалось пропустить касание через плавающее окно; действие отменено")
-            }
-
-            return try {
-                rawInputController.tap(normalizedX, normalizedY)
-            } finally {
-                withContext(Dispatchers.Main.immediate) {
-                    params.flags = originalFlags
-                    params.alpha = originalAlpha
-                    runCatching { manager.updateViewLayout(view, params) }
-                }
-            }
-        }
-        override suspend fun cancelPendingAction() = rawInputController.cancelPendingAction()
-        override suspend fun stop() = rawInputController.stop()
-    }
+        },
+        unavailableReason = "Управление приостановлено до отправки касания",
+    )
     private val automationEngine = GameAutomationEngine(
         recognizer = DungeonScreenRecognizer(floorHudReader = floorHudOcrReader),
         policy = GameAutomationPolicy(),
