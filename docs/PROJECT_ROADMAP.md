@@ -1,5 +1,15 @@
 # No Name Below Bot — Project Roadmap & Development Log
 
+## 2026-12-14 — Manual start and state-aware recovery
+
+- **Code commit:** `c0be7d535827d81f844fb8d5bea12bdf870c1c88` (current feature branch head at this update).
+- **PR:** [#10](https://github.com/I-am-Inso/NoNameBelowBot/pull/10), remains OPEN/DRAFT; not merged.
+- **Implemented in code:** MediaProjection permission now prepares capture only and leaves `BotControlRuntime` STOPPED; overlay `ACTION_SHOW` no longer starts automation; the floating Start control is enabled only when capture and Accessibility are ready; only its explicit click starts/resumes the engine. The overlay resets the input emergency latch before a new STOPPED→RUNNING session and serializes engine stop before restart.
+- **State-driven behavior:** the engine classifies the first recognized screen and logs `INITIAL_SCREEN_CLASSIFIED`; HOME and dungeon-entry controls require a consistent follow-up frame before the first tap. Failed screen transitions are re-observed; at most two retries are allowed only while the source screen remains recognized. A different recognized state supersedes the stale transition. UNKNOWN, combat and loading remain wait/interrupt states.
+- **Tests added/updated:** `initialScreenIsClassifiedBeforeFirstTap`, `failedTransitionIsReobservedAndRetriedAtMostTwice`, `differentRecognizedScreenSupersedesPendingTransition`, and frame-pixel dispatch now verifies the startup confirmation frame.
+- **CI:** run #463 failed on two test assertions; run #464 exposed a coroutine receiver/context compile error, fixed in `c0be7d5`. Run #465 is currently IN_PROGRESS for that exact commit. No APK is published for this change until CI succeeds.
+- **Physical verification:** not yet installed or tested on a phone. No claims of successful in-game behavior. Next step after CI: install the exact CI APK and test manual start from HOME, entry menu, loading, FLOOR_MAP and COMBAT.
+
 **Последнее обновление:** 2026-12-14  
 **Текущая ветка интеграции:** `fix/dungeon-entry-loading-and-overlay-safety` (PR #10; базовая ветка — `feature/minimap-navigation-reliability`)  
 **Текущий интеграционный PR:** [#10 — Fix dungeon entry and loading recovery](https://github.com/I-am-Inso/NoNameBelowBot/pull/10)  
