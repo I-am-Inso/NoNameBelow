@@ -89,6 +89,7 @@ class MainActivity : ComponentActivity() {
                 com.nonamebelow.bot.platform.CaptureStartResult.Started -> {
                     viewModel.onCaptureState(CaptureServiceRuntime.state.value)
                     BotControlRuntime.stop()
+                    BotControlRuntime.publishDiagnostic("Захват готов; ожидаю ручного запуска из плавающего окна")
                     if (Settings.canDrawOverlays(this@MainActivity)) {
                         startFloatingOverlay(FloatingBotOverlayService.ACTION_SHOW)
                         lastActionStatus.text = "Захват готов. Нажми «Старт» в плавающем окне, чтобы определить экран и запустить бота"
@@ -313,6 +314,9 @@ class MainActivity : ComponentActivity() {
         pendingSettingsStep = null
         if (CaptureServiceRuntime.state.value == CaptureLifecycleState.CAPTURING) {
             startFloatingOverlay(FloatingBotOverlayService.ACTION_SHOW)
+            if (BotControlRuntime.state.value == BotRunState.STOPPED) {
+                BotControlRuntime.publishDiagnostic("Захват активен; ожидаю ручного запуска из плавающего окна")
+            }
             lastActionStatus.text = "Захват уже активен. Бот не запущен — нажми «Старт» в плавающем окне."
             return
         }
@@ -329,7 +333,7 @@ class MainActivity : ComponentActivity() {
                 if (!BotAccessibilityService.isEnabled) {
                     startFlowPending = false
                     pendingSettingsStep = null
-                    lastActionStatus.text = "Служба касаний не включена. Нажми «ЗАПУСТИТЬ БОТА» после её включения."
+                    lastActionStatus.text = "Служба касаний не включена. Нажми «ПОДГОТОВИТЬ ЗАХВАТ» после её включения."
                     return
                 }
             }
@@ -337,7 +341,7 @@ class MainActivity : ComponentActivity() {
                 if (!Settings.canDrawOverlays(this)) {
                     startFlowPending = false
                     pendingSettingsStep = null
-                    lastActionStatus.text = "Разрешение плавающего окна не выдано. Нажми «ЗАПУСТИТЬ БОТА» после разрешения."
+                    lastActionStatus.text = "Разрешение плавающего окна не выдано. Нажми «ПОДГОТОВИТЬ ЗАХВАТ» после разрешения."
                     return
                 }
             }
