@@ -338,6 +338,49 @@ class GameAutomationEngineTest {
         assertEquals(1, input.points.size)
     }
 
+    @Test
+    fun confirmedCombatCancelsPendingMovementWithoutMarkingTheCorridorBlocked() = runBlocking {
+        var now = 1_000L
+        val start = GridPoint(1, 1)
+        val destination = GridPoint(2, 1)
+        var current = observation(start, destination, NormalizedPoint(0.2f, 0.7f))
+        val tracker = NavigationProgressTracker()
+        val input = RecordingInput()
+        val events = mutableListOf<AutomationEvent>()
+        val engine = GameAutomationEngine(
+            recognizer = GameScreenRecognizer { current.copy(capturedAtMillis = now) },
+            policy = GameAutomationPolicy(),
+            input = input,
+            events = AutomationEventSink { events += it },
+            clockMillis = { now },
+            navigationTracker = tracker,
+        )
+        engine.start()
+
+        assertIs<BotCommand.Tap>(engine.process(frame(now)).command)
+        assertEquals(1, input.points.size)
+
+        now = 1_500L
+        current = GameObservation(
+            state = GameState.COMBAT,
+            stateConfidence = 0.96f,
+            targets = emptyList(),
+            capturedAtMillis = now,
+            frameWidth = 100,
+            frameHeight = 100,
+        )
+        val combat = engine.process(frame(now))
+
+        assertIs<BotCommand.Wait>(combat.command)
+        assertEquals(1, input.points.size, "No movement tap may be sent during combat")
+        assertEquals(1, input.stopCalls, "Pending gesture must be stopped immediately")
+        assertTrue(events.any { it.name == "COMBAT_INTERRUPTED_ACTION" })
+        assertTrue(
+            tracker.expectTransition(start, GridPoint(1, 2), 1L),
+            "Combat interruption must cancel, not fail, the pending directed edge",
+        )
+    }
+
     private fun minimapObservation(start: GridPoint, goal: GridPoint, timestamp: Long) = GameObservation(
         state = GameState.FLOOR_MAP,
         stateConfidence = 0.95f,
@@ -384,10 +427,11 @@ class GameAutomationEngineTest {
 
     private class RecordingInput : InputController {
         val points = mutableListOf<NormalizedPoint>()
+        var stopCalls = 0
         override suspend fun tap(normalizedX: Float, normalizedY: Float): InputResult {
             points += NormalizedPoint(normalizedX, normalizedY)
             return InputResult.Dispatched
         }
-        override suspend fun stop() = Unit
+        override suspend fun stop() { stopCalls++ }
     }
 }
