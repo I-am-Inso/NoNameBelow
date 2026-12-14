@@ -2,7 +2,7 @@ name: Android CI
 
 on:
   push:
-    branches: ["main", "work/**", "feature/**"]
+    branches: ["main", "work/**", "feature/**", "fix/**"]
   pull_request:
   workflow_dispatch:
 
