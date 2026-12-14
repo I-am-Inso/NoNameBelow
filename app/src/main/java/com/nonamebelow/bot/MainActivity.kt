@@ -88,10 +88,10 @@ class MainActivity : ComponentActivity() {
             when (startResult) {
                 com.nonamebelow.bot.platform.CaptureStartResult.Started -> {
                     viewModel.onCaptureState(CaptureServiceRuntime.state.value)
-                    BotControlRuntime.start()
+                    BotControlRuntime.stop()
                     if (Settings.canDrawOverlays(this@MainActivity)) {
-                        startFloatingOverlay(FloatingBotOverlayService.ACTION_START)
-                        lastActionStatus.text = "Захват и плавающее управление запущены"
+                        startFloatingOverlay(FloatingBotOverlayService.ACTION_SHOW)
+                        lastActionStatus.text = "Захват готов. Нажми «Старт» в плавающем окне, чтобы определить экран и запустить бота"
                     } else {
                         lastActionStatus.text = "Захват запущен. Разреши отображение поверх окон для плавающего управления."
                     }
@@ -170,13 +170,13 @@ class MainActivity : ComponentActivity() {
         root.addView(diagnosticStatus)
 
         root.addView(Button(this).apply {
-            text = "ЗАПУСТИТЬ БОТА"
+            text = "ПОДГОТОВИТЬ ЗАХВАТ"
             textSize = 18f
             setOnClickListener { beginStartFlow() }
         }, matchWidth())
 
         root.addView(TextView(this).apply {
-            text = "Первый запуск: Android последовательно попросит включить службу касаний, разрешить плавающее окно и подтвердить захват экрана. После настройки запуск будет одной кнопкой; подтверждение захвата Android может запрашивать при каждом новом сеансе."
+            text = "Подготовка включает разрешения Android и захват экрана. Сам бот не запускается автоматически: после готовности нажми «Старт» в маленьком плавающем окне. Подтверждение захвата Android может запрашивать при каждом новом сеансе."
             textSize = 12f
             setPadding(0, dp(6), 0, dp(10))
         })
@@ -312,11 +312,8 @@ class MainActivity : ComponentActivity() {
         startFlowPending = false
         pendingSettingsStep = null
         if (CaptureServiceRuntime.state.value == CaptureLifecycleState.CAPTURING) {
-            inputController.resetEmergencyStop()
-            viewModel.resumeAfterExplicitUserStart()
-            BotControlRuntime.start()
-            startFloatingOverlay(FloatingBotOverlayService.ACTION_START)
-            lastActionStatus.text = "Бот запущен. Захват экрана уже активен."
+            startFloatingOverlay(FloatingBotOverlayService.ACTION_SHOW)
+            lastActionStatus.text = "Захват уже активен. Бот не запущен — нажми «Старт» в плавающем окне."
             return
         }
 
