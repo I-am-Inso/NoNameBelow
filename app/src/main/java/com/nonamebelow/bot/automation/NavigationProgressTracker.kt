@@ -37,6 +37,10 @@ class NavigationProgressTracker(
     val visitedCells: Set<GridPoint>
         get() = visited.toSet()
 
+    /** Immutable snapshot used by the live recognizer and route planner. */
+    val failedDirectedEdges: Set<NavigationEdge>
+        get() = failedEdges.toSet()
+
     val consecutiveNoProgressActions: Int
         get() = noProgressActions
 
@@ -102,6 +106,12 @@ class NavigationProgressTracker(
         }
     }
 
+    /** Cancel an expected transition when input dispatch itself fails; this is not evidence of a blocked edge. */
+    fun cancelExpectedTransition(from: GridPoint, to: GridPoint) {
+        val edge = NavigationEdge(from, to)
+        if (pendingEdge == edge) pendingEdge = null
+    }
+
     /** A later, fresh observation may prove that a previously failed edge works. */
     fun markEdgeTraversable(from: GridPoint, to: GridPoint, mapRevision: Long) {
         require(mapRevision >= 0L)
@@ -117,12 +127,21 @@ class NavigationProgressTracker(
         return NavigationEdge(from, to) in failedEdges
     }
 
-    private fun synchronizeRevision(mapRevision: Long) {
-        val prior = currentMapRevision
-        if (prior == mapRevision) return
-        currentMapRevision = mapRevision
+    /**
+     * A map revision is a visual-content version, not a floor identity. New reveals
+     * must not erase failed-edge evidence or the no-progress guard. Reset explicitly
+     * when a new floor/run is positively recognized.
+     */
+    fun resetForNewFloor() {
+        currentMapRevision = null
         pendingEdge = null
         failedEdges.clear()
+        visited.clear()
+        confirmedCell = null
         noProgressActions = 0
+    }
+
+    private fun synchronizeRevision(mapRevision: Long) {
+        currentMapRevision = mapRevision
     }
 }

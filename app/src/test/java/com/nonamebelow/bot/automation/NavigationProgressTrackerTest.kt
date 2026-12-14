@@ -22,7 +22,7 @@ class NavigationProgressTrackerTest {
     }
 
     @Test
-    fun failedTransitionIsBlockedUntilMapRevisionChangesOrTraversalIsConfirmed() {
+    fun failedTransitionRemainsBlockedAcrossIncrementalMapRevisions() {
         val tracker = NavigationProgressTracker()
         val start = GridPoint(1, 1)
         val blocked = GridPoint(2, 1)
@@ -33,8 +33,10 @@ class NavigationProgressTrackerTest {
         assertTrue(tracker.isEdgeBlocked(start, blocked, 7L))
         assertFalse(tracker.expectTransition(start, blocked, 7L))
 
-        assertFalse(tracker.isEdgeBlocked(start, blocked, 8L))
-        assertTrue(tracker.expectTransition(start, blocked, 8L))
+        assertTrue(tracker.isEdgeBlocked(start, blocked, 8L))
+        assertFalse(tracker.expectTransition(start, blocked, 8L))
+        // A failed A→B edge does not block the reverse B→A edge.
+        assertFalse(tracker.isEdgeBlocked(blocked, start, 8L))
     }
 
     @Test
@@ -76,17 +78,41 @@ class NavigationProgressTrackerTest {
     }
 
     @Test
-    fun newMapRevisionClearsFailedEdgesButKeepsVisitedHistory() {
+    fun incrementalMapRevealPreservesFailedEdgesAndVisitedHistory() {
         val tracker = NavigationProgressTracker()
         val start = GridPoint(0, 0)
         val blocked = GridPoint(1, 0)
 
+        tracker.observe(start, 3L)
+        assertTrue(tracker.expectTransition(start, blocked, 3L))
+        assertEquals(NavigationProgressDecision.NO_PROGRESS, tracker.observe(start, 3L))
+        assertTrue(start in tracker.visitedCells)
+        assertTrue(tracker.isEdgeBlocked(start, blocked, 3L))
+
+        // A newly revealed area changes mapRevision but does not mean a new floor.
+        tracker.observe(start, 4L)
+        assertTrue(tracker.isEdgeBlocked(start, blocked, 4L))
+        assertTrue(start in tracker.visitedCells)
+        assertFalse(tracker.expectTransition(start, blocked, 4L))
+    }
+
+    @Test
+    fun explicitNewFloorResetClearsVisitsAndFailedEdges() {
+        val tracker = NavigationProgressTracker()
+        val start = GridPoint(0, 0)
+        val blocked = GridPoint(1, 0)
+
+        tracker.observe(start, 3L)
         tracker.expectTransition(start, blocked, 3L)
         tracker.observe(start, 3L)
         assertTrue(start in tracker.visitedCells)
+        assertTrue(tracker.isEdgeBlocked(start, blocked, 3L))
 
-        tracker.observe(start, 4L)
-        assertFalse(tracker.isEdgeBlocked(start, blocked, 4L))
-        assertTrue(start in tracker.visitedCells)
+        tracker.resetForNewFloor()
+
+        assertTrue(tracker.visitedCells.isEmpty())
+        assertNull(tracker.lastConfirmedPlayerCell)
+        assertFalse(tracker.isEdgeBlocked(start, blocked, 3L))
+        assertEquals(0, tracker.consecutiveNoProgressActions)
     }
 }

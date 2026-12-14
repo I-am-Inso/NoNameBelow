@@ -8,19 +8,37 @@ import com.nonamebelow.bot.platform.ScreenFrame
  */
 class DungeonScreenRecognizer(
     private val minimapAnalyzer: MinimapFrameAnalyzer = MinimapFrameAnalyzer(),
-) : GameScreenRecognizer {
+    private val floorHudReader: FloorHudFrameReader? = null,
+    private val combatScreenAnalyzer: CombatScreenAnalyzer = CombatScreenAnalyzer(),
+) : GameScreenRecognizer, NavigationMemoryAwareRecognizer {
+    private var externalVisitedCells: Set<GridPoint> = emptySet()
+    private var externalFailedEdges: Set<NavigationEdge> = emptySet()
+
+    override fun updateNavigationMemory(visitedCells: Set<GridPoint>, failedEdges: Set<NavigationEdge>) {
+        externalVisitedCells = visitedCells.toSet()
+        externalFailedEdges = failedEdges.toSet()
+    }
+
+    override fun resetNavigationMemoryForNewFloor() {
+        externalVisitedCells = emptySet()
+        externalFailedEdges = emptySet()
+        previousPlayerCell = null
+        stablePlayerFrames = 0
+        visitedCells.clear()
+        frontierObjectiveTracker.reset()
+    }
+
     private var previousPlayerCell: GridPoint? = null
     private var stablePlayerFrames = 0
     private val visitedCells = linkedSetOf<GridPoint>()
-    private var trackedMapRevision: Long? = null
+    private val frontierObjectiveTracker = FrontierObjectiveTracker()
 
     override suspend fun recognize(frame: ScreenFrame): GameObservation {
         val features = extractFeatures(frame)
         val homeRecognized = features.homeEnterTextGoldRatio >= HOME_ENTER_TEXT_MIN &&
             features.homeEnterIconGoldRatio >= HOME_ENTER_ICON_MIN
         if (homeRecognized) {
-            previousPlayerCell = null
-            stablePlayerFrames = 0
+            resetNavigationMemoryForNewFloor()
             return GameObservation(
                 state = GameState.HOME,
                 stateConfidence = HOME_CONFIDENCE,
@@ -37,7 +55,26 @@ class DungeonScreenRecognizer(
             )
         }
 
-        val recognized = features.titleTextLikeRatio >= TITLE_MIN &&
+        when (combatScreenAnalyzer.classify(frame)) {
+            CombatVisualState.DUNGEON_ENTRY -> {
+                previousPlayerCell = null
+                stablePlayerFrames = 0
+                return observation(frame, GameState.DUNGEON_ENTRY, ENTRY_CONFIDENCE)
+            }
+            CombatVisualState.COMBAT -> {
+                previousPlayerCell = null
+                stablePlayerFrames = 0
+                return observation(frame, GameState.COMBAT, COMBAT_CONFIDENCE)
+            }
+            CombatVisualState.COMBAT_RESULT -> {
+                previousPlayerCell = null
+                stablePlayerFrames = 0
+                return observation(frame, GameState.COMBAT_RESULT, COMBAT_RESULT_CONFIDENCE)
+            }
+            CombatVisualState.NONE -> Unit
+        }
+
+        val recognized = features.floorBadgeTextLikeRatio >= FLOOR_BADGE_TEXT_MIN &&
             features.minimapGoldRatio >= MINIMAP_GOLD_MIN &&
             features.hudGoldRatio >= HUD_GOLD_MIN &&
             features.fieldVariationRatio >= FIELD_VARIATION_MIN
@@ -48,12 +85,12 @@ class DungeonScreenRecognizer(
             return observation(frame, GameState.UNKNOWN, UNKNOWN_CONFIDENCE)
         }
 
-        var minimap = try { minimapAnalyzer.analyze(frame, visitedCells) } catch (_: IllegalArgumentException) { null }
-        if (minimap != null && trackedMapRevision != minimap.grid.mapRevision) {
-            visitedCells.clear()
-            trackedMapRevision = minimap.grid.mapRevision
-            minimap = try { minimapAnalyzer.analyze(frame, visitedCells) } catch (_: IllegalArgumentException) { null }
-        }
+        // mapRevision changes as new territory is revealed. It is not a floor identity:
+        // preserve visited cells throughout incremental exploration of the same floor.
+        val combinedVisited = visitedCells + externalVisitedCells
+        val minimap = try {
+            minimapAnalyzer.analyze(frame, combinedVisited, externalFailedEdges)
+        } catch (_: IllegalArgumentException) { null }
         val cell = minimap?.playerCell
         if (cell == null) {
             previousPlayerCell = null
@@ -101,6 +138,14 @@ class DungeonScreenRecognizer(
             }
         } else null
 
+        val stableCell = cell?.takeIf { stablePlayerFrames >= REQUIRED_STABLE_PLAYER_FRAMES }
+        val selectedFrontier = if (stableCell != null &&
+            minimap != null && minimap.walkableCellCount >= MINIMUM_WALKABLE_CELLS
+        ) minimap.routeProposal?.goal else null
+        val floorEvidence = frontierObjectiveTracker.observe(stableCell, selectedFrontier)
+
+        val floorHudReading = floorHudReader?.read(frame)
+
         return GameObservation(
             state = GameState.FLOOR_MAP,
             stateConfidence = RECOGNIZED_CONFIDENCE,
@@ -109,6 +154,8 @@ class DungeonScreenRecognizer(
             frameWidth = frame.width,
             frameHeight = frame.height,
             navigationProposal = proposal,
+            floorHudReading = floorHudReading,
+            floorCoverageEvidence = floorEvidence,
         )
     }
 
@@ -137,7 +184,7 @@ class DungeonScreenRecognizer(
 
     internal fun extractFeatures(frame: ScreenFrame): DungeonVisualFeatures {
         return DungeonVisualFeatures(
-            titleTextLikeRatio = measure(frame, TITLE_ROI, ::isLightNeutral),
+            floorBadgeTextLikeRatio = measure(frame, FLOOR_BADGE_ROI, ::isLightNeutral),
             minimapGoldRatio = measure(frame, MINIMAP_ROI, ::isWarmGold),
             hudGoldRatio = measure(frame, HUD_ROI, ::isWarmGold),
             fieldVariationRatio = measure(frame, FIELD_ROI, ::isVisiblyLit),
@@ -187,11 +234,14 @@ class DungeonScreenRecognizer(
 
     private companion object {
         const val SAMPLE_STEP = 4
-        const val TITLE_MIN = 0.020f
+        const val FLOOR_BADGE_TEXT_MIN = 0.004f
         const val MINIMAP_GOLD_MIN = 0.025f
         const val HUD_GOLD_MIN = 0.015f
         const val FIELD_VARIATION_MIN = 0.12f
         const val RECOGNIZED_CONFIDENCE = 0.91f
+        const val ENTRY_CONFIDENCE = 0.93f
+        const val COMBAT_CONFIDENCE = 0.96f
+        const val COMBAT_RESULT_CONFIDENCE = 0.96f
         const val HOME_CONFIDENCE = 0.96f
         const val HOME_TARGET_CONFIDENCE = 0.96f
         const val HOME_ENTER_TEXT_MIN = 0.020f
@@ -210,7 +260,9 @@ class DungeonScreenRecognizer(
         const val GRID_WIDTH = 60
         const val GRID_HEIGHT = 65
         const val FIELD_DIRECTION_OFFSET = 0.18f
-        val TITLE_ROI = Roi(0.20f, 0.015f, 0.80f, 0.11f)
+        // The floor badge is a separate anchor from the room title; this only confirms
+        // that the HUD badge is visually present and does not pretend to OCR its text.
+        val FLOOR_BADGE_ROI = Roi(0.015f, 0.015f, 0.19f, 0.13f)
         val MINIMAP_ROI = Roi(0.00f, 0.70f, 0.28f, 0.91f)
         val HUD_ROI = Roi(0.00f, 0.88f, 1.00f, 0.999f)
         val FIELD_ROI = Roi(0.15f, 0.15f, 0.85f, 0.75f)
@@ -221,7 +273,7 @@ class DungeonScreenRecognizer(
 }
 
 internal data class DungeonVisualFeatures(
-    val titleTextLikeRatio: Float,
+    val floorBadgeTextLikeRatio: Float,
     val minimapGoldRatio: Float,
     val hudGoldRatio: Float,
     val fieldVariationRatio: Float,

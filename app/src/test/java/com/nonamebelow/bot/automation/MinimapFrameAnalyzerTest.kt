@@ -2,6 +2,7 @@ package com.nonamebelow.bot.automation
 
 import com.nonamebelow.bot.platform.ScreenFrame
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -15,6 +16,14 @@ class MinimapFrameAnalyzerTest {
         assertTrue("Player cell must be confirmed walkable", result.grid.isTraversable(player, 0.85f))
         assertNotNull("A reachable frontier should be proposed", result.routeProposal)
         assertTrue(requireNotNull(result.routeProposal).path.size >= 2)
+    }
+
+    @Test
+    fun violetPlayerMarkerIsAlsoLocated() {
+        val result = MinimapFrameAnalyzer().analyze(
+            syntheticDungeonFrame(1220, 2712, markerColor = Triple(180, 80, 210)),
+        )
+        assertNotNull("Violet player marker should be located", result.playerCell)
     }
 
     @Test
@@ -32,7 +41,20 @@ class MinimapFrameAnalyzerTest {
         assertTrue(kotlin.math.abs(requireNotNull(native.playerCell).y - requireNotNull(scaled.playerCell).y) <= 1)
     }
 
-    private fun syntheticDungeonFrame(width: Int, height: Int): ScreenFrame {
+    @Test
+    fun oneCellWallRemainsUnknownAndIsNeverPromotedToWalkable() {
+        val result = MinimapFrameAnalyzer().analyze(syntheticDungeonFrame(1220, 2712, withWall = true))
+        assertTrue(result.grid.isTraversable(GridPoint(20, 30), 0.85f))
+        assertTrue(result.grid.isTraversable(GridPoint(40, 30), 0.85f))
+        assertFalse("A thin wall must remain non-traversable", result.grid.isTraversable(GridPoint(30, 30), 0.85f))
+    }
+
+    private fun syntheticDungeonFrame(
+        width: Int,
+        height: Int,
+        withWall: Boolean = false,
+        markerColor: Triple<Int, Int, Int> = Triple(240, 220, 160),
+    ): ScreenFrame {
         val pixels = ByteArray(width * height * ScreenFrame.BYTES_PER_PIXEL)
         for (offset in 3 until pixels.size step 4) pixels[offset] = 0xFF.toByte()
         fun px(value: Int, sourceSize: Int, targetSize: Int) = (value.toFloat() / sourceSize * targetSize).toInt()
@@ -44,12 +66,23 @@ class MinimapFrameAnalyzerTest {
                 pixels[offset + 2] = 57
             }
         }
+        if (withWall) {
+            val wallX = px(180, 1220, width)
+            for (y in px(2020, 2712, height) until px(2180, 2712, height)) {
+                for (x in wallX until wallX + px(4, 1220, width).coerceAtLeast(1)) {
+                    val offset = (y * width + x) * 4
+                    pixels[offset] = 0
+                    pixels[offset + 1] = 0
+                    pixels[offset + 2] = 0
+                }
+            }
+        }
         for (y in px(2080, 2712, height) until px(2086, 2712, height)) {
             for (x in px(145, 1220, width) until px(151, 1220, width)) {
                 val offset = (y * width + x) * 4
-                pixels[offset] = 240.toByte()
-                pixels[offset + 1] = 220.toByte()
-                pixels[offset + 2] = 160.toByte()
+                pixels[offset] = markerColor.first.toByte()
+                pixels[offset + 1] = markerColor.second.toByte()
+                pixels[offset + 2] = markerColor.third.toByte()
             }
         }
         return ScreenFrame(width, height, 1_000L, pixels)

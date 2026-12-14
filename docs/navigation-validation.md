@@ -1,6 +1,6 @@
 # Navigation validation status
 
-Date: 2026-12-13
+Date: 2026-12-14
 
 ## Device feedback
 
@@ -24,7 +24,7 @@ The previous analyzer also used a fixed 4-pixel cell size. That changed the logi
 
 ## Navigation implementation in feature/navigation-rework-diagnostics
 
-Hybrid input selection is wired into the live policy (Build 127 CI passed; device verification pending):
+Hybrid input selection is wired into the live policy (code commit `ae9d13684dd368c1d3a0101c77e8d833036b11f8`; push CI #378 and PR CI #379 passed; device verification pending):
 - Route length of 4 or more grid steps selects a confirmed open minimap destination.
 - Shorter approaches select a directional point on the main game field.
 - The minimap tap coordinate is the normalized center of the selected walkable goal cell.
@@ -50,26 +50,34 @@ Automation events are appended to private app storage:
 
 The journal is bounded to approximately 512 KiB per active file, written asynchronously on the IO dispatcher, and contains timestamps, event names and compact details. It does not store screenshots or video and does not upload anything to GitHub. There is currently no in-app export/share control, so the journal is not yet conveniently accessible to the user.
 
-## Available source observations
+## Source observations and local media review
 
-1. Screenshot_2026-12-13-12-59-48-813_com.elsegate.nonamebelow.jpg — dungeon frame, 691×1536.
-2. 1000054099.mp4 — 82.9 seconds, 1220×2712; minimap/player observations around 00:38, 00:46 and 00:54.
-3. Screenshot_2026-12-13-12-49-16-124_com.elsegate.nonamebelow.jpg — Great Hall / home screen, 691×1536.
+The following user-provided media were available in the Library and inspected locally on 2026-12-14:
+1. `Screenshot_2026-12-13-12-59-48-813_com.elsegate.nonamebelow.jpg` — dungeon exploration frame, 691×1536.
+2. `1000054099.mp4` — 82.9 seconds, 1220×2712. Relevant local frames: around 00:25/00:50 (active battle), 00:35 (map in a room titled “БОЕВАЯ КОМНАТА”), 00:42 (victory/result overlay), and 00:70 (entry/loading title “Бой” and layer label).
+3. `Screenshot_2026-12-13-12-49-16-124_com.elsegate.nonamebelow.jpg` — Great Hall / home screen, 691×1536.
 
-The original media files were not available for fresh pixel-level inspection in this development session. Historical player-marker measurements are preliminary and are not an acceptance test.
+The media were examined in the local analysis environment only. No raw screenshot/video, crops, or frame data were committed to GitHub or uploaded to an external vision service. Pixel measurements are observations from these specific captures, not a device acceptance test.
 
 ## Latest automated verification
 
-- Source commit: `ad2aafa2dce6e60c3e92211b3a4ae3fc0af10598`.
-- Build 127 push CI: PASS — Kotlin core checks, Android unit tests, assembleDebug, APK release publication.
-- Build 128 pull-request CI: PASS.
-- APK release: [ci-build-127-1](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-127-1).
-- SHA-256: `4e067b7d34fb953d85355ac9ac6c1f611a701df740bfd935bfce94ee2763f1e8`.
-- Device verification: not yet performed.
+- Implementation commit: `ae9d13684dd368c1d3a0101c77e8d833036b11f8`.
+- Push CI #378: PASS — Kotlin core checks, Android unit tests, assembleDebug and APK release publication.
+- PR CI #379: PASS — Kotlin core checks, Android unit tests and assembleDebug.
+- APK release: [ci-build-378-1](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-378-1).
+- Direct APK: [app-debug.apk](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-378-1/app-debug.apk).
+- SHA-256: `df7221485c845ebd14bc72943eeb8a8f41ef83702107e4ee74bd52f216a508c1`.
+- Device/game verification: not yet performed.
 
-## Known implementation risk found during review
+## Navigation-memory integration status
 
-`DungeonScreenRecognizer` clears `visitedCells` whenever the minimap fingerprint changes. Opening new map cells changes that fingerprint, so the visit history may be lost during exploration and loop avoidance is not yet reliable. This needs a separate fix before longer autonomous runs. `NavigationProgressTracker` exists and has tests, but must be verified as integrated into the live decision path before claiming failed-edge avoidance.
+Resolved in the current code:
+- `DungeonScreenRecognizer` no longer clears visited cells when an incremental minimap reveal changes `mapRevision`.
+- `NavigationProgressTracker` is connected to the live `GameAutomationEngine`; visited cells and failed directed edges are passed to the recognizer before frame analysis.
+- A failed frontier action is tracked directionally and excluded from the next route proposal; an interruption caused by combat is cancelled, not recorded as a failed corridor.
+- Floor memory is preserved through combat and pause/resume, and reset only on an explicit new run/home boundary or confirmed HUD layer transition.
+
+Automated coverage is present, but this behavior still requires live-device confirmation.
 
 ## Automated checks planned for this revision
 
@@ -85,3 +93,13 @@ The original media files were not available for fresh pixel-level inspection in 
 ## Acceptance gate
 
 Do not mark M2/M3 complete until the new APK demonstrates both: (1) a successful long-distance tap to an already open minimap destination and (2) a successful game-field tap that reveals/approaches unexplored space. Each action must be visually verified.
+
+## 2026-12-14 — Automatic combat wait loop
+
+- The supplied local media show distinct exploration, active combat, victory/result, and entry/loading screens. The room title “БОЕВАЯ КОМНАТА” can appear while the minimap is still visible; it is not sufficient evidence of active combat.
+- Current detector uses normalized ROIs: enemy health area `(0.55,0.455)-(0.89,0.555)`; battle log panel `(0.02,0.82)-(0.98,0.995)`; two battle controls near the upper-right; floor badge upper-left. Active combat requires the dark battle panel, both controls and floor badge, plus red/green enemy bars or an even stronger dark-panel signature during a short bar transition.
+- Victory/result requires a bright centered banner, a lightened battle panel, both battle controls and floor badge.
+- Entry/loading requires the centered title and gold layer label, with no recognized floor badge. The minimap-gold absence check was deliberately removed because the bright environment in the transition frame triggered it.
+- These thresholds are tuned against the available local capture only. They must be verified on the live device and revalidated for different aspect ratios, game viewport sizes and cutouts.
+- Code commit `ae9d13684dd368c1d3a0101c77e8d833036b11f8`: push CI #378 and PR CI #379 PASS; APK release [ci-build-378-1](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-378-1); SHA-256 `df7221485c845ebd14bc72943eeb8a8f41ef83702107e4ee74bd52f216a508c1`.
+- Device/game verification: not performed. Next test is HOME → DUNGEON_ENTRY → FLOOR_MAP → automatic COMBAT/COMBAT_RESULT wait → return to FLOOR_MAP → one visually verified frontier move.

@@ -1,0 +1,105 @@
+package com.nonamebelow.bot.automation
+
+import com.nonamebelow.bot.platform.ScreenFrame
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class CombatScreenAnalyzerTest {
+    private val analyzer = CombatScreenAnalyzer()
+
+    @Test
+    fun activeCombatRequiresEnemyHealthBarsAndBattleLogPanel() {
+        val frame = syntheticFrame(
+            Paint(0.015f, 0.015f, 0.19f, 0.13f, 230, 230, 230),
+            Paint(0.70f, 0.08f, 0.85f, 0.21f, 210, 150, 55),
+            Paint(0.85f, 0.08f, 0.99f, 0.21f, 210, 150, 55),
+            Paint(0.58f, 0.48f, 0.72f, 0.53f, 220, 25, 25),
+            Paint(0.72f, 0.48f, 0.86f, 0.53f, 35, 190, 45),
+            Paint(0.02f, 0.82f, 0.98f, 0.995f, 18, 18, 18),
+        )
+
+        assertEquals(CombatVisualState.COMBAT, analyzer.classify(frame))
+        assertEquals(GameState.COMBAT, runBlocking { DungeonScreenRecognizer().recognize(frame) }.state)
+    }
+
+    @Test
+    fun battleLayoutRemainsRecognizedDuringBriefHealthBarTransition() {
+        val frame = syntheticFrame(
+            Paint(0.015f, 0.015f, 0.19f, 0.13f, 230, 230, 230),
+            Paint(0.70f, 0.08f, 0.85f, 0.21f, 210, 150, 55),
+            Paint(0.85f, 0.08f, 0.99f, 0.21f, 210, 150, 55),
+            Paint(0.02f, 0.82f, 0.98f, 0.995f, 18, 18, 18),
+        )
+
+        assertEquals(CombatVisualState.COMBAT, analyzer.classify(frame))
+    }
+
+    @Test
+    fun victoryResultRequiresCenteredBannerAndLightBattlePanel() {
+        val frame = syntheticFrame(
+            Paint(0.015f, 0.015f, 0.19f, 0.13f, 230, 230, 230),
+            Paint(0.70f, 0.08f, 0.85f, 0.21f, 210, 150, 55),
+            Paint(0.85f, 0.08f, 0.99f, 0.21f, 210, 150, 55),
+            Paint(0.30f, 0.20f, 0.70f, 0.30f, 235, 225, 205),
+            Paint(0.02f, 0.82f, 0.98f, 0.995f, 190, 190, 190),
+        )
+
+        assertEquals(CombatVisualState.COMBAT_RESULT, analyzer.classify(frame))
+        assertEquals(GameState.COMBAT_RESULT, runBlocking { DungeonScreenRecognizer().recognize(frame) }.state)
+    }
+
+    @Test
+    fun dungeonEntryLoadingScreenIsRecognizedWithoutMovementEvidence() {
+        val frame = syntheticFrame(
+            Paint(0.35f, 0.62f, 0.65f, 0.71f, 230, 230, 230),
+            Paint(0.35f, 0.72f, 0.65f, 0.79f, 210, 145, 55),
+        )
+
+        assertEquals(CombatVisualState.DUNGEON_ENTRY, analyzer.classify(frame))
+        assertEquals(GameState.DUNGEON_ENTRY, runBlocking { DungeonScreenRecognizer().recognize(frame) }.state)
+    }
+
+    @Test
+    fun roomNamedBattleRoomIsNotMistakenForActiveCombat() {
+        val frame = syntheticFrame(
+            Paint(0.015f, 0.015f, 0.19f, 0.13f, 230, 230, 230),
+            Paint(0.20f, 0.015f, 0.80f, 0.11f, 210, 150, 65),
+            Paint(0.02f, 0.70f, 0.28f, 0.90f, 185, 130, 60),
+            Paint(0.00f, 0.88f, 1.00f, 0.999f, 180, 130, 55),
+        )
+
+        assertEquals(CombatVisualState.NONE, analyzer.classify(frame))
+    }
+
+    private data class Paint(
+        val left: Float,
+        val top: Float,
+        val right: Float,
+        val bottom: Float,
+        val red: Int,
+        val green: Int,
+        val blue: Int,
+    )
+
+    private fun syntheticFrame(vararg paints: Paint): ScreenFrame {
+        val width = 400
+        val height = 800
+        val pixels = ByteArray(width * height * ScreenFrame.BYTES_PER_PIXEL)
+        for (index in 0 until width * height) pixels[index * 4 + 3] = 0xFF.toByte()
+
+        for (paint in paints) {
+            val left = (paint.left * width).toInt().coerceIn(0, width - 1)
+            val top = (paint.top * height).toInt().coerceIn(0, height - 1)
+            val right = (paint.right * width).toInt().coerceIn(left + 1, width)
+            val bottom = (paint.bottom * height).toInt().coerceIn(top + 1, height)
+            for (y in top until bottom) for (x in left until right) {
+                val offset = (y * width + x) * ScreenFrame.BYTES_PER_PIXEL
+                pixels[offset] = paint.red.toByte()
+                pixels[offset + 1] = paint.green.toByte()
+                pixels[offset + 2] = paint.blue.toByte()
+            }
+        }
+        return ScreenFrame(width, height, 1_000L, pixels)
+    }
+}

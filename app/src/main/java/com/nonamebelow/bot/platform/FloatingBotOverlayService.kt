@@ -20,6 +20,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.nonamebelow.bot.automation.AutomationEventSink
 import com.nonamebelow.bot.automation.DungeonScreenRecognizer
+import com.nonamebelow.bot.automation.LocalFloorHudOcrReader
 import com.nonamebelow.bot.automation.GameAutomationEngine
 import com.nonamebelow.bot.automation.GameAutomationPolicy
 import com.nonamebelow.bot.automation.BotCommand
@@ -40,7 +41,9 @@ import kotlinx.coroutines.withContext
 class FloatingBotOverlayService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val rawInputController = AccessibilityInputController()
+    private val floorHudOcrReader = LocalFloorHudOcrReader()
     private val runEventLogger by lazy { RunEventLogger(File(filesDir, "diagnostics")) }
+    @Volatile private var latestEngineEvent: String? = null
     // Re-check the run state at the last possible moment so a pause/stop cancels queued taps.
     private val inputController = object : InputController {
         override suspend fun tap(normalizedX: Float, normalizedY: Float): InputResult {
@@ -52,11 +55,12 @@ class FloatingBotOverlayService : Service() {
         override suspend fun stop() = rawInputController.stop()
     }
     private val automationEngine = GameAutomationEngine(
-        recognizer = DungeonScreenRecognizer(),
+        recognizer = DungeonScreenRecognizer(floorHudReader = floorHudOcrReader),
         policy = GameAutomationPolicy(),
         input = inputController,
         events = AutomationEventSink { event ->
-            BotControlRuntime.publishDiagnostic("${event.name}: ${event.detail}")
+            latestEngineEvent = "${event.name}: ${event.detail}"
+            BotControlRuntime.publishDiagnostic(latestEngineEvent ?: event.name)
             scope.launch(Dispatchers.IO) { runCatching { runEventLogger.record(event) } }
         },
         clockMillis = { SystemClock.elapsedRealtime() },
@@ -97,6 +101,7 @@ class FloatingBotOverlayService : Service() {
 
     override fun onDestroy() {
         analysisJob?.cancel()
+        floorHudOcrReader.close()
         if (engineStarted) scope.launch { automationEngine.stop("Служба управления закрыта") }
         scope.cancel()
         removeOverlay()
@@ -115,7 +120,7 @@ class FloatingBotOverlayService : Service() {
             elevation = dp(8).toFloat()
         }
         val header = TextView(this).apply {
-            text = "NO NAME BELOW  •  BOT"
+            text = "NO NAME BELOW  •  ТЕСТ НАВИГАЦИИ"
             setTextColor(Color.WHITE)
             textSize = 10f
             minHeight = dp(32)
@@ -126,9 +131,10 @@ class FloatingBotOverlayService : Service() {
         statusText = TextView(this).apply {
             text = "ОЖИДАНИЕ…"
             setTextColor(Color.WHITE)
-            textSize = 10f
-            maxLines = 2
-            setPadding(dp(5), 0, dp(5), dp(5))
+            textSize = 9f
+            maxLines = 6
+            minWidth = dp(240)
+            setPadding(dp(5), 0, dp(5), dp(7))
         }
         root.addView(statusText)
         val controls = LinearLayout(this).apply {
@@ -186,11 +192,12 @@ class FloatingBotOverlayService : Service() {
                 when (state) {
                     BotRunState.RUNNING -> {
                         if (!engineStarted) {
+                            latestEngineEvent = null
                             automationEngine.start()
                             engineStarted = true
                         } else if (lastObservedRunState == BotRunState.PAUSED) {
-                            // A manual or safety pause starts a fresh observation cycle on resume.
-                            automationEngine.start()
+                            // Resume the same floor session; do not erase visits/frontiers/failed edges.
+                            automationEngine.resume()
                         }
                     }
                     BotRunState.STOPPED -> if (engineStarted) {
@@ -227,17 +234,37 @@ class FloatingBotOverlayService : Service() {
                     try {
                         val result = withContext(Dispatchers.Default) { automationEngine.process(frame) }
                         val observation = result.observation
-                        val map = observation?.navigationProposal?.let {
-                            "карта цель ${it.goal}, игрок ${it.start}"
-                        } ?: "маршрут не подтверждён"
-                        val action = when (val command = result.command) {
-                            is BotCommand.Tap -> "касание ${command.target}"
-                            is BotCommand.Wait -> command.reason
-                            is BotCommand.Pause -> command.reason
+                        val proposal = observation?.navigationProposal
+                        val stateLine = observation?.let {
+                            "экран: ${it.state} · уверенность ${(it.stateConfidence * 100).toInt()}%"
+                        } ?: "экран: кадр не обработан"
+                        val mapLine = proposal?.let {
+                            "игрок ${it.start} · шаг ${it.nextStep ?: "—"} · цель ${it.goal}"
+                        } ?: "карта: игрок/маршрут пока не подтверждены"
+                        val routeLine = proposal?.let {
+                            "путь ${it.routeLength} кл. · карта ${(it.mapConfidence * 100).toInt()}% · игрок ${(it.playerConfidence * 100).toInt()}% · rev ${it.mapRevision}"
                         }
-                        BotControlRuntime.publishDiagnostic(
-                            "кадров $frameCount · ${observation?.state?.name ?: "нет кадра"} · $map · $action",
-                        )
+                        val actionLine = when (val command = result.command) {
+                            is BotCommand.Tap -> "решение: ${command.target} · ${command.point}"
+                            is BotCommand.Wait -> "ожидание: ${command.reason}"
+                            is BotCommand.Pause -> "защита: ${command.reason}"
+                        }
+                        val inputLine = when {
+                            result.inputResult == InputResult.Dispatched -> "ввод: касание отправлено"
+                            result.inputResult != null -> "ввод: ${result.inputResult}"
+                            else -> null
+                        }
+                        val eventLine = latestEngineEvent?.let { "событие: $it" }
+                        val details = listOfNotNull(
+                            "кадров: $frameCount",
+                            stateLine,
+                            mapLine,
+                            routeLine,
+                            actionLine,
+                            inputLine,
+                            eventLine,
+                        ).takeLast(6).joinToString("\n")
+                        BotControlRuntime.publishDiagnostic(details)
                         if (result.command is BotCommand.Pause && BotControlRuntime.state.value == BotRunState.RUNNING) {
                             BotControlRuntime.pause()
                         }

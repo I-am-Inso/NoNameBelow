@@ -8,8 +8,81 @@ import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 class GameAutomationEngineTest {
+    @Test
+    fun resumePreservesVisitedCellsAndFailedDirectedEdges() = runBlocking {
+        val tracker = NavigationProgressTracker()
+        val engine = GameAutomationEngine(
+            recognizer = GameScreenRecognizer { observation(GridPoint(1, 1), GridPoint(2, 1), NormalizedPoint(0.2f, 0.7f)) },
+            policy = GameAutomationPolicy(),
+            input = RecordingInput(),
+            events = AutomationEventSink {},
+            clockMillis = { 1_000L },
+            navigationTracker = tracker,
+        )
+        engine.start()
+        val start = GridPoint(1, 1)
+        val blocked = GridPoint(2, 1)
+        tracker.observe(start, 1L)
+        assertTrue(tracker.expectTransition(start, blocked, 1L))
+        assertEquals(NavigationProgressDecision.NO_PROGRESS, tracker.observe(start, 1L))
+
+        engine.resume()
+
+        assertTrue(start in tracker.visitedCells)
+        assertTrue(NavigationEdge(start, blocked) in tracker.failedDirectedEdges)
+    }
+
+    @Test
+    fun confirmedFloorChangeClearsAllFloorMemoryAndWaitsForFreshMap() = runBlocking {
+        var now = 1_000L
+        var reading = requireNotNull(FloorHudTextParser.parse("T2", "I", "/10", 0.95f))
+        var recognizerResets = 0
+        val tracker = NavigationProgressTracker()
+        val recognizer = object : GameScreenRecognizer, NavigationMemoryAwareRecognizer {
+            override fun updateNavigationMemory(visitedCells: Set<GridPoint>, failedEdges: Set<NavigationEdge>) = Unit
+            override fun resetNavigationMemoryForNewFloor() { recognizerResets++ }
+            override suspend fun recognize(frame: ScreenFrame) = GameObservation(
+                state = GameState.FLOOR_MAP,
+                stateConfidence = 0.95f,
+                targets = emptyList(),
+                capturedAtMillis = frame.capturedAtMillis,
+                frameWidth = 100,
+                frameHeight = 100,
+                floorHudReading = reading,
+            )
+        }
+        val input = RecordingInput()
+        val engine = GameAutomationEngine(
+            recognizer = recognizer,
+            policy = GameAutomationPolicy(),
+            input = input,
+            events = AutomationEventSink {},
+            clockMillis = { now },
+            navigationTracker = tracker,
+        )
+        engine.start()
+        tracker.observe(GridPoint(8, 8), 1L)
+        assertEquals(1, recognizerResets)
+
+        engine.process(frame(now))
+        now += 1_000L
+        engine.process(frame(now)) // initializes T2 / I / 10 after two stable readings
+        reading = requireNotNull(FloorHudTextParser.parse("T2", "II", "/10", 0.95f))
+        now += 1_000L
+        engine.process(frame(now)) // first candidate for the next floor
+        now += 1_000L
+        val transition = engine.process(frame(now))
+
+        assertIs<BotCommand.Wait>(transition.command)
+        assertTrue((transition.command as BotCommand.Wait).reason.contains("свежую мини-карту"))
+        assertEquals(2, recognizerResets)
+        assertTrue(tracker.visitedCells.isEmpty())
+        assertTrue(input.points.isEmpty())
+    }
+
     @Test
     fun reachingOneFrontierAllowsASecondDifferentFrontierTap() = runBlocking {
         var now = 1_000L
@@ -39,7 +112,7 @@ class GameAutomationEngineTest {
     @Test
     fun movementTimeoutHaltsFurtherInput() = runBlocking {
         var now = 1_000L
-        val current = observation(start = GridPoint(1, 1), goal = GridPoint(2, 1), point = NormalizedPoint(0.20f, 0.70f))
+        var current = observation(start = GridPoint(1, 1), goal = GridPoint(2, 1), point = NormalizedPoint(0.20f, 0.70f))
         val input = RecordingInput()
         val engine = GameAutomationEngine(
             recognizer = GameScreenRecognizer { current },
@@ -52,7 +125,11 @@ class GameAutomationEngineTest {
         assertIs<BotCommand.Tap>(engine.process(frame(now)).command)
 
         now = 16_000L
-        assertIs<BotCommand.Pause>(engine.process(frame(now)).command)
+        current = current.copy(capturedAtMillis = now)
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+
+        now = 18_000L
+        current = current.copy(capturedAtMillis = now)
         assertIs<BotCommand.Pause>(engine.process(frame(now)).command)
         assertEquals(1, input.points.size)
     }
@@ -88,6 +165,220 @@ class GameAutomationEngineTest {
         now = 21_000L
         assertIs<BotCommand.Pause>(engine.process(frame(now)).command)
         assertEquals(1, input.points.size)
+    }
+
+
+    @Test
+    fun failedGameFieldEdgeIsRememberedAndNextFrameReplansAroundIt() = runBlocking {
+        var now = 1_000L
+        val start = GridPoint(1, 1)
+        val blocked = GridPoint(2, 1)
+        val alternate = GridPoint(1, 2)
+        val input = RecordingInput()
+        var receivedFailedEdges = emptySet<NavigationEdge>()
+        val recognizer = object : GameScreenRecognizer, NavigationMemoryAwareRecognizer {
+            override fun updateNavigationMemory(visitedCells: Set<GridPoint>, failedEdges: Set<NavigationEdge>) {
+                receivedFailedEdges = failedEdges
+            }
+
+            override suspend fun recognize(frame: ScreenFrame): GameObservation {
+                val target = if (NavigationEdge(start, blocked) in receivedFailedEdges) alternate else blocked
+                val targetPoint = if (target == blocked) NormalizedPoint(0.20f, 0.70f) else NormalizedPoint(0.30f, 0.70f)
+                return observation(start, target, targetPoint).copy(
+                    navigationProposal = NavigationProposal(
+                        start = start,
+                        nextStep = target,
+                        goal = target,
+                        reachable = true,
+                        mapConfidence = 0.95f,
+                        playerConfidence = 0.95f,
+                        targetConfidence = 0.95f,
+                        mapRevision = 1L,
+                        targetPoint = targetPoint,
+                    ),
+                )
+            }
+        }
+        val engine = GameAutomationEngine(
+            recognizer = recognizer,
+            policy = GameAutomationPolicy(),
+            input = input,
+            events = AutomationEventSink {},
+            clockMillis = { now },
+        )
+        engine.start()
+
+        val first = engine.process(frame(now))
+        assertIs<BotCommand.Tap>(first.command)
+        assertEquals(NormalizedPoint(0.20f, 0.70f), input.points.single())
+
+        now = 17_000L
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        assertEquals(1, input.points.size)
+
+        now = 19_000L
+        val replanned = engine.process(frame(now))
+        assertIs<BotCommand.Tap>(replanned.command)
+        assertEquals(NormalizedPoint(0.30f, 0.70f), input.points.last())
+        assertEquals(2, input.points.size)
+        assertTrue(NavigationEdge(start, blocked) in receivedFailedEdges)
+    }
+
+    @Test
+    fun combatInterruptsPendingMovementAndWaitsWithoutMovementTimeout() = runBlocking {
+        var now = 1_000L
+        var current = observation(
+            start = GridPoint(1, 1),
+            goal = GridPoint(2, 1),
+            point = NormalizedPoint(0.20f, 0.70f),
+        )
+        val input = RecordingInput()
+        val engine = GameAutomationEngine(
+            recognizer = GameScreenRecognizer { current },
+            policy = GameAutomationPolicy(),
+            input = input,
+            events = AutomationEventSink {},
+            clockMillis = { now },
+            postconditionTimeoutMillis = 2_000L,
+        )
+        engine.start()
+
+        assertIs<BotCommand.Tap>(engine.process(frame(now)).command)
+        assertEquals(1, input.points.size)
+
+        now = 2_000L
+        current = GameObservation(
+            state = GameState.COMBAT,
+            stateConfidence = 0.96f,
+            targets = emptyList(),
+            capturedAtMillis = now,
+            frameWidth = 100,
+            frameHeight = 100,
+        )
+        val combat = engine.process(frame(now))
+        assertIs<BotCommand.Wait>(combat.command)
+        assertTrue((combat.command as BotCommand.Wait).reason.contains("бой", ignoreCase = true))
+
+        now = 20_000L
+        current = current.copy(
+            state = GameState.COMBAT_RESULT,
+            capturedAtMillis = now,
+        )
+        val combatResult = engine.process(frame(now))
+        assertIs<BotCommand.Wait>(combatResult.command)
+        assertTrue((combatResult.command as BotCommand.Wait).reason.contains("бой", ignoreCase = true))
+        assertEquals(1, input.points.size)
+    }
+
+    @Test
+    fun combatStatesNeverProduceNavigationTapsFromPolicy() {
+        val start = GridPoint(1, 1)
+        val goal = GridPoint(2, 1)
+        val base = observation(start, goal, NormalizedPoint(0.2f, 0.7f))
+        for (state in listOf(GameState.COMBAT, GameState.COMBAT_RESULT)) {
+            val command = GameAutomationPolicy().decide(base.copy(state = state))
+            assertIs<BotCommand.Wait>(command, "$state must wait for automatic combat")
+        }
+    }
+
+    @Test
+    fun floorExitIsBlockedWithoutCoverageEvidenceOrConfirmedStairs() = runBlocking {
+        var now = 1_000L
+        val input = RecordingInput()
+        val current = GameObservation(
+            state = GameState.FLOOR_EXIT,
+            stateConfidence = 0.99f,
+            targets = listOf(DetectedTarget(GameTarget.FLOOR_EXIT, NormalizedPoint(0.5f, 0.5f), 0.99f)),
+            capturedAtMillis = now,
+            frameWidth = 100,
+            frameHeight = 100,
+        )
+        val engine = GameAutomationEngine(
+            recognizer = GameScreenRecognizer { current.copy(capturedAtMillis = now) },
+            policy = GameAutomationPolicy(),
+            input = input,
+            events = AutomationEventSink {},
+            clockMillis = { now },
+        )
+        engine.start()
+        val result = engine.process(frame(now))
+        assertIs<BotCommand.Wait>(result.command)
+        assertEquals(0, input.points.size)
+    }
+
+    @Test
+    fun fullClearAllowsExitOnlyAfterExplicitCompleteEvidence() = runBlocking {
+        var now = 1_000L
+        val input = RecordingInput()
+        val evidence = FloorCoverageEvidence(
+            objectives = listOf(FloorObjective("room-a", FloorObjectiveKind.ROOM, GridPoint(1, 1), FloorObjectiveStatus.COMPLETED)),
+            frontierScanComplete = true,
+            stairsConfirmedReachable = true,
+        )
+        val current = GameObservation(
+            state = GameState.FLOOR_EXIT,
+            stateConfidence = 0.99f,
+            targets = listOf(DetectedTarget(GameTarget.FLOOR_EXIT, NormalizedPoint(0.5f, 0.5f), 0.99f)),
+            capturedAtMillis = now,
+            frameWidth = 100,
+            frameHeight = 100,
+            floorCoverageEvidence = evidence,
+        )
+        val engine = GameAutomationEngine(
+            recognizer = GameScreenRecognizer { current.copy(capturedAtMillis = now) },
+            policy = GameAutomationPolicy(),
+            input = input,
+            events = AutomationEventSink {},
+            clockMillis = { now },
+        )
+        engine.start()
+        val result = engine.process(frame(now))
+        val tap = assertIs<BotCommand.Tap>(result.command)
+        assertEquals(GameTarget.FLOOR_EXIT, tap.target)
+        assertEquals(1, input.points.size)
+    }
+
+    @Test
+    fun confirmedCombatCancelsPendingMovementWithoutMarkingTheCorridorBlocked() = runBlocking {
+        var now = 1_000L
+        val start = GridPoint(1, 1)
+        val destination = GridPoint(2, 1)
+        var current = observation(start, destination, NormalizedPoint(0.2f, 0.7f))
+        val tracker = NavigationProgressTracker()
+        val input = RecordingInput()
+        val events = mutableListOf<AutomationEvent>()
+        val engine = GameAutomationEngine(
+            recognizer = GameScreenRecognizer { current.copy(capturedAtMillis = now) },
+            policy = GameAutomationPolicy(),
+            input = input,
+            events = AutomationEventSink { events += it },
+            clockMillis = { now },
+            navigationTracker = tracker,
+        )
+        engine.start()
+
+        assertIs<BotCommand.Tap>(engine.process(frame(now)).command)
+        assertEquals(1, input.points.size)
+
+        now = 1_500L
+        current = GameObservation(
+            state = GameState.COMBAT,
+            stateConfidence = 0.96f,
+            targets = emptyList(),
+            capturedAtMillis = now,
+            frameWidth = 100,
+            frameHeight = 100,
+        )
+        val combat = engine.process(frame(now))
+
+        assertIs<BotCommand.Wait>(combat.command)
+        assertEquals(1, input.points.size)
+        assertEquals(1, input.stopCalls)
+        assertTrue(events.any { it.name == "COMBAT_INTERRUPTED_ACTION" })
+        assertTrue(
+            tracker.expectTransition(start, GridPoint(1, 2), 1L),
+            "Combat interruption must cancel, not fail, the pending directed edge",
+        )
     }
 
     private fun minimapObservation(start: GridPoint, goal: GridPoint, timestamp: Long) = GameObservation(
@@ -136,10 +427,11 @@ class GameAutomationEngineTest {
 
     private class RecordingInput : InputController {
         val points = mutableListOf<NormalizedPoint>()
+        var stopCalls = 0
         override suspend fun tap(normalizedX: Float, normalizedY: Float): InputResult {
             points += NormalizedPoint(normalizedX, normalizedY)
             return InputResult.Dispatched
         }
-        override suspend fun stop() = Unit
+        override suspend fun stop() { stopCalls++ }
     }
 }

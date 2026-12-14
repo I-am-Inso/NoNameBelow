@@ -8,6 +8,12 @@ fun interface GameScreenRecognizer {
     suspend fun recognize(frame: ScreenFrame): GameObservation
 }
 
+interface NavigationMemoryAwareRecognizer {
+    fun updateNavigationMemory(visitedCells: Set<GridPoint>, failedEdges: Set<NavigationEdge>)
+    /** Clear recognizer-local cell/frontier state only after a confirmed new floor or run. */
+    fun resetNavigationMemoryForNewFloor() = Unit
+}
+
 fun interface AutomationEventSink {
     fun record(event: AutomationEvent)
 }
@@ -30,6 +36,9 @@ class GameAutomationEngine(
     private val maximumFrameAgeMillis: Long = 1_500L,
     private val minimumActionIntervalMillis: Long = 1_200L,
     private val postconditionTimeoutMillis: Long = 15_000L,
+    private val navigationTracker: NavigationProgressTracker = NavigationProgressTracker(),
+    private val floorIdentityTracker: FloorHudIdentityTracker = FloorHudIdentityTracker(),
+    private val floorCoverageTracker: FloorCoverageTracker = FloorCoverageTracker(),
 ) {
     private var lastActionAtMillis: Long? = null
     private var pendingExpectedState: GameState? = null
@@ -54,7 +63,32 @@ class GameAutomationEngine(
         pendingVerifyIntermediateProgress = false
         pendingActionStartedAtMillis = null
         pendingSinceMillis = null
+        resetFloorSession(resetHudIdentity = true)
         events.record(AutomationEvent("BOT_STARTED", "Автономный цикл запущен", clockMillis()))
+    }
+
+    /** Resume after a user pause without discarding the current floor's exploration memory. */
+    fun resume() {
+        stopped = false
+        halted = false
+        val now = clockMillis()
+        if (pendingPlayerCell != null || pendingExpectedState != null) {
+            // Time spent paused must not count against the movement/postcondition timeout.
+            pendingSinceMillis = now
+            pendingActionStartedAtMillis = now
+        }
+        events.record(AutomationEvent("BOT_RESUMED", "Продолжение текущего этажа", now))
+    }
+
+    private fun resetFloorSession(resetHudIdentity: Boolean) {
+        navigationTracker.resetForNewFloor()
+        floorCoverageTracker.resetForNewFloor()
+        (recognizer as? NavigationMemoryAwareRecognizer)?.resetNavigationMemoryForNewFloor()
+        if (resetHudIdentity) floorIdentityTracker.reset()
+        lastTarget = null
+        lastTargetPoint = null
+        lastTargetActionAtMillis = null
+        lastSourcePlayerCell = null
     }
 
     suspend fun stop(reason: String = "Остановлен пользователем") {
@@ -83,8 +117,93 @@ class GameAutomationEngine(
             return AutomationResult(null, command)
         }
 
+        (recognizer as? NavigationMemoryAwareRecognizer)?.updateNavigationMemory(
+            navigationTracker.visitedCells,
+            navigationTracker.failedDirectedEdges,
+        )
         val observation = recognizer.recognize(frame)
+        observation.floorCoverageEvidence?.let(floorCoverageTracker::applyEvidence)
+        if (observation.state == GameState.HOME) {
+            resetFloorSession(resetHudIdentity = true)
+        } else {
+            when (floorIdentityTracker.observe(observation.floorHudReading)) {
+                FloorIdentityUpdate.INITIALIZED -> events.record(AutomationEvent("FLOOR_IDENTITY_INITIALIZED", floorIdentityTracker.currentIdentity.toString(), now))
+                FloorIdentityUpdate.TRANSITION_CONFIRMED -> {
+                    if (pendingPlayerCell != null || pendingExpectedState != null) {
+                        input.stop()
+                        pendingPlayerCell = null
+                        pendingSourcePlayerCell = null
+                        pendingVerifyIntermediateProgress = false
+                        pendingActionStartedAtMillis = null
+                        pendingSinceMillis = null
+                        pendingExpectedState = null
+                        events.record(AutomationEvent("FLOOR_CHANGE_INTERRUPTED_ACTION", "Остановлено ожидающее действие перед началом нового этажа", now))
+                    }
+                    resetFloorSession(resetHudIdentity = false)
+                    events.record(AutomationEvent("FLOOR_CHANGED", floorIdentityTracker.currentIdentity.toString(), now))
+                    return AutomationResult(
+                        observation,
+                        BotCommand.Wait("Новый этаж подтверждён; ожидаю свежую мини-карту"),
+                    )
+                }
+                FloorIdentityUpdate.UNKNOWN, FloorIdentityUpdate.UNCHANGED -> Unit
+            }
+        }
         events.record(AutomationEvent("OBSERVATION", "${observation.state} confidence=${observation.stateConfidence}", now))
+
+        if (observation.state == GameState.COMBAT || observation.state == GameState.COMBAT_RESULT) {
+            val hasPendingAction = pendingPlayerCell != null || pendingExpectedState != null
+            if (hasPendingAction) {
+                val source = pendingSourcePlayerCell
+                val destination = pendingPlayerCell
+                if (lastTarget == GameTarget.MAP_FRONTIER && source != null && destination != null) {
+                    // Combat interrupts the gesture; it is not evidence that this corridor is blocked.
+                    navigationTracker.cancelExpectedTransition(source, destination)
+                }
+                input.stop()
+                pendingExpectedState = null
+                pendingPlayerCell = null
+                pendingSourcePlayerCell = null
+                pendingVerifyIntermediateProgress = false
+                pendingActionStartedAtMillis = null
+                pendingSinceMillis = null
+                lastTarget = null
+                lastTargetPoint = null
+                lastTargetActionAtMillis = null
+                lastSourcePlayerCell = null
+                events.record(
+                    AutomationEvent(
+                        "COMBAT_INTERRUPTED_ACTION",
+                        "Ожидающее перемещение отменено; навигационная память этажа сохранена",
+                        now,
+                    ),
+                )
+            }
+            val reason = if (observation.state == GameState.COMBAT) {
+                "Идёт автоматический бой; бот ждёт и не отправляет касания"
+            } else {
+                "Бой завершён; ожидаю возврата карты подземелья"
+            }
+            return AutomationResult(observation, BotCommand.Wait(reason))
+        }
+
+        if (observation.state == GameState.DUNGEON_ENTRY) {
+            val started = pendingSinceMillis
+            if (pendingExpectedState != null && started != null &&
+                now - started >= MAX_DUNGEON_ENTRY_WAIT_MILLIS
+            ) {
+                halted = true
+                val reason = "Вход в подземелье не подтвердился за отведённое время; бот остановлен"
+                events.record(AutomationEvent("DUNGEON_ENTRY_TIMEOUT", reason, now))
+                return AutomationResult(observation, BotCommand.Pause(reason))
+            }
+            return AutomationResult(
+                observation,
+                BotCommand.Wait("Ожидание завершения загрузки подземелья"),
+            )
+        }
+
+        var failedEdgeThisFrame = false
 
         val expectedCell = pendingPlayerCell
         if (expectedCell != null) {
@@ -95,6 +214,14 @@ class GameAutomationEngine(
                 pendingVerifyIntermediateProgress = false
                 pendingActionStartedAtMillis = null
                 pendingSinceMillis = null
+                if (lastTarget == GameTarget.MAP_FRONTIER) {
+                    val revision = observation.navigationProposal?.mapRevision ?: 0L
+                    val decision = navigationTracker.observe(currentCell, revision)
+                    if (decision == NavigationProgressDecision.PAUSE) {
+                        halted = true
+                        return AutomationResult(observation, BotCommand.Pause("Не удалось подтвердить безопасное положение после движения"))
+                    }
+                }
                 events.record(AutomationEvent("MOVEMENT_CONFIRMED", "Игрок достиг ячейки $expectedCell", now))
             } else {
                 val sourceCell = pendingSourcePlayerCell
@@ -111,12 +238,33 @@ class GameAutomationEngine(
                 if (now - started >= postconditionTimeoutMillis ||
                     now - actionStarted >= MAXIMUM_PROGRESS_ACTION_DURATION_MILLIS
                 ) {
-                    halted = true
-                    val reason = "Перемещение к $expectedCell не подтверждено; бот остановлен"
-                    events.record(AutomationEvent("MOVEMENT_TIMEOUT", reason, now))
-                    return AutomationResult(observation, BotCommand.Pause(reason))
+                    if (lastTarget == GameTarget.MAP_FRONTIER && currentCell != null) {
+                        val revision = observation.navigationProposal?.mapRevision ?: 0L
+                        val failedSource = pendingSourcePlayerCell
+                        val decision = navigationTracker.observe(currentCell, revision)
+                        pendingPlayerCell = null
+                        pendingSourcePlayerCell = null
+                        pendingVerifyIntermediateProgress = false
+                        pendingActionStartedAtMillis = null
+                        pendingSinceMillis = null
+                        if (decision == NavigationProgressDecision.NO_PROGRESS) {
+                            failedEdgeThisFrame = true
+                            events.record(AutomationEvent("NAVIGATION_EDGE_FAILED", "Переход ${failedSource}→${expectedCell} исключён; перестраиваю маршрут", now))
+                        } else {
+                            halted = true
+                            val reason = "Нет безопасного подтверждения движения ($decision); бот остановлен"
+                            events.record(AutomationEvent("MOVEMENT_TIMEOUT", reason, now))
+                            return AutomationResult(observation, BotCommand.Pause(reason))
+                        }
+                    } else {
+                        halted = true
+                        val reason = "Перемещение к $expectedCell не подтверждено; бот остановлен"
+                        events.record(AutomationEvent("MOVEMENT_TIMEOUT", reason, now))
+                        return AutomationResult(observation, BotCommand.Pause(reason))
+                    }
+                } else {
+                    return AutomationResult(observation, BotCommand.Wait("Ожидание перемещения к $expectedCell"))
                 }
-                return AutomationResult(observation, BotCommand.Wait("Ожидание перемещения к $expectedCell"))
             }
         }
 
@@ -138,7 +286,27 @@ class GameAutomationEngine(
             }
         }
 
+        if (failedEdgeThisFrame) {
+            return AutomationResult(observation, BotCommand.Wait("Неудачный переход записан; перестраиваю маршрут по следующему кадру"))
+        }
+
+        val stableProposal = observation.navigationProposal
+        if (stableProposal != null && pendingPlayerCell == null) {
+            navigationTracker.observe(stableProposal.start, stableProposal.mapRevision)
+        }
         val command = policy.decide(observation)
+        if (command is BotCommand.Tap && command.target == GameTarget.FLOOR_EXIT) {
+            val stairsConfirmed = observation.floorCoverageEvidence?.stairsConfirmedReachable == true
+            if (!floorCoverageTracker.canDescend(stairsConfirmed)) {
+                val reason = if (!stairsConfirmed) {
+                    "Спуск запрещён: достижимость лестницы не подтверждена распознаванием"
+                } else {
+                    "Спуск отложен: в режиме ${floorCoverageTracker.mode} остаются неисследованные цели этажа"
+                }
+                events.record(AutomationEvent("FLOOR_EXIT_BLOCKED", reason, now))
+                return AutomationResult(observation, BotCommand.Wait(reason))
+            }
+        }
         if (command !is BotCommand.Tap) {
             if (command is BotCommand.Pause) events.record(AutomationEvent("SAFE_PAUSE", command.reason, now))
             return AutomationResult(observation, command)
@@ -157,6 +325,15 @@ class GameAutomationEngine(
             return AutomationResult(observation, BotCommand.Pause("Повтор той же точки заблокирован"))
         }
 
+        if (command.target == GameTarget.MAP_FRONTIER) {
+            val source = command.sourcePlayerCell
+            val destination = command.expectedPlayerCell
+            val revision = observation.navigationProposal?.mapRevision ?: 0L
+            if (source == null || destination == null || !navigationTracker.expectTransition(source, destination, revision)) {
+                halted = true
+                return AutomationResult(observation, BotCommand.Pause("Переход уже не разрешён навигационной памятью; бот остановлен"))
+            }
+        }
         val result = input.tap(command.point.x, command.point.y)
         if (result == InputResult.Dispatched) {
             lastActionAtMillis = now
@@ -172,11 +349,17 @@ class GameAutomationEngine(
             pendingSinceMillis = now
             events.record(AutomationEvent("ACTION_DISPATCHED", "${command.target} at ${command.point}", now))
         } else {
+            if (command.target == GameTarget.MAP_FRONTIER && command.sourcePlayerCell != null && command.expectedPlayerCell != null) {
+                navigationTracker.cancelExpectedTransition(command.sourcePlayerCell, command.expectedPlayerCell)
+            }
             halted = true
             events.record(AutomationEvent("ACTION_FAILED", result.toString(), now))
         }
         return AutomationResult(observation, command, result)
     }
 
-    private companion object { const val MAXIMUM_PROGRESS_ACTION_DURATION_MILLIS = 60_000L }
+    private companion object {
+        const val MAXIMUM_PROGRESS_ACTION_DURATION_MILLIS = 60_000L
+        const val MAX_DUNGEON_ENTRY_WAIT_MILLIS = 45_000L
+    }
 }

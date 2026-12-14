@@ -1,10 +1,10 @@
 # No Name Below Bot — Project Roadmap & Development Log
 
-**Последнее обновление:** 2026-12-13  
-**Текущая ветка реализации:** `feature/navigation-rework-diagnostics`  
-**Текущий интеграционный PR:** [#6 — Connect main-screen entry and autonomous minimap exploration](https://github.com/I-am-Inso/NoNameBelowBot/pull/6)  
+**Последнее обновление:** 2026-12-14  
+**Текущая ветка реализации:** `feature/minimap-navigation-reliability` (план надёжности навигации; базовая реализация — `feature/navigation-rework-diagnostics`)  
+**Текущий интеграционный PR:** [#9 — Hybrid navigation reliability and floor coverage gate](https://github.com/I-am-Inso/NoNameBelowBot/pull/9)  
 **Зависимый PR:** [#5 — Add floating controls for the running game bot](https://github.com/I-am-Inso/NoNameBelowBot/pull/5)  
-**Статус:** активная разработка; гибридная навигация и локальный JSONL-журнал реализованы в коде. Build 127 прошёл Kotlin checks, Android unit tests и assembleDebug; оба способа движения ещё требуют проверки на реальном телефоне.
+**Статус:** активная разработка в PR #9 (Draft). Последний проверенный кодовый коммит `ae9d13684dd368c1d3a0101c77e8d833036b11f8` прошёл push CI #378 и PR CI #379: Kotlin core checks, Android unit tests и debug APK build — PASS. APK `ci-build-378-1` опубликован. Распознавание входа, автоматического боя и результата боя реализовано в коде; проверка на телефоне и в реальной игре ещё не проводилась. Сундуки, двери/ключи и лестницы пока не распознаются, поэтому полная зачистка этажа не подтверждена.
 
 > **Это главный навигационный документ проекта.** Перед любой новой задачей в новом или текущем чате сначала прочитать этот файл, затем открыть связанные спецификации/планы и проверить актуальное состояние GitHub. Не начинать реализацию, пока не проверено, не существует ли уже нужный функционал.
 
@@ -43,7 +43,7 @@
 ## 2. Исходная точка и ограничения
 
 - Android-приложение на Kotlin; package/application ID: `com.nonamebelow.bot`.
-- Первое тестовое устройство: Redmi Note 10 Pro, экран 1220×2712.
+- Целевая платформа: универсальное Android-приложение для разных производителей, разрешений, плотностей и соотношений сторон. Первое тестовое устройство: Redmi Note 10 Pro, экран 1220×2712; это контрольная конфигурация, а не аппаратное ограничение.
 - Захват: Android MediaProjection с явным согласием пользователя.
 - Ввод: AccessibilityService `dispatchGesture()`; root не требуется и не планируется.
 - Обработка кадров и принятие решений выполняются локально на телефоне.
@@ -92,7 +92,11 @@
 - [x] Сетка мини-карты нормализована до 60×65 клеток для захватов 691×1536 и 1220×2712.
 - [x] Добавлена память посещённых клеток на текущей карте и ограниченный JSONL-журнал событий в приватном хранилище приложения.
 - [x] Гибридная навигация реализована в коде; CI run #127 и PR run #128 прошли успешно. Реальная игра ещё не проверена.
-- [ ] Память посещённых клеток требует дополнительной проверки: текущая реализация очищает её при изменении fingerprint мини-карты, а fingerprint может меняться при открытии новых клеток. Не считать защиту от циклов подтверждённой.
+- [x] Исправлено: `DungeonScreenRecognizer` больше не очищает visitedCells при изменении mapRevision; память сбрасывается при распознавании главного экрана перед новым забегом.
+- [ ] `NavigationProgressTracker` пока ещё не подключён к live `GameAutomationEngine`; его учёт failed edges пока не влияет на реальные решения.
+- [ ] `NavigationProgressTracker` существует, но ещё не подключён к live `GameAutomationEngine`; фиксация failed edges пока не влияет на реальные решения.
+- [x] Подготовлен проектный дизайн надёжного исследования мини-карты: сохранение памяти между инкрементальными раскрытиями, явные floor sessions, учёт неудачных направлений, статусы frontier и строгий жизненный цикл одного действия. См. [Minimap navigation reliability design](superpowers/specs/2026-12-13-minimap-navigation-reliability-design.md).
+- [x] Первый кодовый шаг: исправлено сохранение посещённых клеток при раскрытии новых областей; `NavigationProgressTracker` теперь сохраняет failed edges/счётчик no-progress при смене mapRevision и имеет явный `resetForNewFloor()`. Добавлены/обновлены unit-тесты; CI ожидает запуска/завершения.
 
 ### 3.3 Последняя подтверждённая сборка
 
@@ -123,9 +127,9 @@ Build 127 — тестовая версия гибридной навигаци�
 |---|---|---|
 | M0. Android foundation | Захват экрана, касание, аварийная остановка, CI и APK | Реализовано; базовые функции проверялись на устройстве |
 | M1. Observation & recognition | Распознавание главного экрана/подземелья, игрока и мини-карты | Реализовано в коде; автоматические тесты пройдены, требуется игровая проверка |
-| M2. First autonomous loop | Вход в подземелье, первое движение по направлению frontier и визуальная проверка | Частично: Build 127 с гибридным управлением собран и прошёл CI; проверка на телефоне ожидается |
+| M2. First autonomous loop | Вход в подземелье, первое движение по направлению frontier и визуальная проверка | Частично: распознавание HOME/DUNGEON_ENTRY/FLOOR_MAP, frontier planner и combat wait/resume реализованы; проверка движения на телефоне ожидается |
 | M3. Reliable exploration | Надёжное исследование комнаты/этажа, обнаружение тупиков и заблокированных проходов, восстановление после неудачного маршрута, защита от циклов | В работе: добавлена память посещённых клеток, требуется проверка на телефоне |
-| M4. Combat & chests | Распознавание боя, ожидание результата, обнаружение сундуков, открытие/подтверждение наград | Предстоит |
+| M4. Combat & chests | Распознавание боя, ожидание результата, обнаружение сундуков, открытие/подтверждение наград | Частично: вход/бой/результат и wait/resume реализованы в коде; сундуки и награды предстоят; device test pending |
 | M5. Floor transitions | Поиск выхода, переход на следующий этаж, распознавание выбора маршрута и выбор подходящего узла | Предстоит |
 | M6. Retreat & run policy | Многофакторная политика отступления и выбор повторного забега/убежища | Предстоит |
 | M7. Operations & observability | Компактные логи, сводка забега, настройки, watchdog, восстановление после ошибок | Частично: локальный ограниченный JSONL-журнал добавлен в код; экспорт ещё предстоит |
@@ -133,29 +137,37 @@ Build 127 — тестовая версия гибридной навигаци�
 
 ### Приоритеты
 
-1. **Текущий этап:** завершить CI и проверить на телефоне оба способа перемещения: дальнюю пробежку касанием по открытой точке мини-карты и исследование неизвестного направления касанием по основному полю.
-2. На следующей контрольной точке пользователь выполняет один короткий запуск; повторять уже проверенные разрешения и базовый ввод не нужно.
-3. После подтверждения движения завершить M3 — устойчивое исследование и обработка тупиков/неудачных проходов.
-4. Затем последовательно M4, M5 и M6; не смешивать все игровые механики в один большой непроверяемый шаг.
-5. M7 развивать параллельно только в объёме, который не ухудшает производительность телефона.
-6. M8 — обязательная контрольная точка перед заявлением о готовности v1.
+1. **Следующий шаг:** supervised-проверка APK `ci-build-378-1` на первом телефоне: автоматический вход, подтверждение карты, ожидание реального боя/победы и возобновление исследования с одним подтверждённым движением.
+2. Если распознавание или направление движения ошибочно — пауза/стоп и анализ локального диагностического кадра; не добавлять повторные касания вслепую.
+3. После проверки M2/M3 реализовать распознавание комнат, проходов, дверей/ключей, сундуков и лестниц и формирование `FloorCoverageEvidence`. До этого FULL_CLEAR остаётся fail-closed.
+4. Затем добавить подтверждённый переход между этажами и безопасную политику отступления/повторного забега.
+5. Проверить геометрию игрового viewport на дополнительных Android aspect ratio, ориентациях и системных inset/cutout.
+6. M8 — обязательная контрольная точка: полный игровой забег на реальном устройстве.
 
 ---
+ 
+## 5.---
 
 ## 5. Следующий конкретный шаг
 
-**Проверить Build 127 из feature/navigation-rework-diagnostics на телефоне.**
+**Проверить APK ci-build-378-1 на первом Android-телефоне.**
 
 Условия:
-1. Установить Build 127 поверх предыдущей версии.
-2. Открыть игру на главном экране и запустить бота с плавающей панели.
-3. В одном коротком запуске проверить оба режима, если игра позволяет: дальний переход нажатием на открытую точку мини-карты и движение к неизвестному проходу нажатием по игровому полю.
-4. Наблюдать, совпадает ли направление с выбранной целью; если нет или бот остановится — нажать «Стоп».
-5. Не запускать длительный забег до подтверждения обоих способов движения.
+1. Установить APK поверх текущей версии, не очищая данные приложения.
+2. Открыть игру на главном экране, запустить захват и бота через плавающую панель.
+3. Убедиться, что панель показывает переход HOME → DUNGEON_ENTRY → FLOOR_MAP. Если состояние UNKNOWN или бот ставит паузу — не продолжать движение.
+4. При появлении боевого экрана проверить COMBAT: бот должен ждать автоматического боя и не отправлять касания. После победы COMBAT_RESULT должен ждать возврата мини-карты.
+5. После возврата FLOOR_MAP проверить одно движение к frontier и изменение позиции игрока на следующих кадрах.
+6. Не запускать длительное исследование, пока этот короткий цикл не подтверждён. При неверном направлении или отсутствии прогресса нажать «Стоп».
 
-Ожидаемый результат — визуально подтверждённое продвижение в обоих режимах. Это не тест полного прохождения. Локальный JSONL-журнал находится в приватной папке приложения `files/diagnostics/`; встроенного экспорта и GitHub upload пока нет.
+APK: [ci-build-378-1](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-378-1), [прямая загрузка](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-378-1/app-debug.apk).
+SHA-256: `df7221485c845ebd14bc72943eeb8a8f41ef83702107e4ee74bd52f216a508c1`.
+
+Это тест входа, автоматического боя и одного шага исследования, а не тест полного прохождения. Локальный JSONL-журнал остаётся в приватной папке приложения `files/diagnostics/`; экспорт из приложения пока не реализован.
 
 ---
+ 
+## 6.---
 
 ## 6. Что пока не реализовано или не подтверждено
 
@@ -273,3 +285,192 @@ Build 127 — тестовая версия гибридной навигаци�
 - Локальный JSONL-журнал добавлен, но экспорт из приложения и отправка в GitHub ещё не реализованы.
 - При ревью найден риск: `DungeonScreenRecognizer` очищает visitedCells при каждом изменении mapRevision; при раскрытии новой области fingerprint закономерно меняется. Защиту от повторных маршрутов нельзя считать надёжной до исправления.
 - Проверка на реальном телефоне для Build 127 ещё не выполнялась. Следующая веха — короткая проверка дальнего minimap-перехода и game-field-направления.
+
+
+### 2026-12-13 — План надёжности исследования мини-карты
+- Проверен реальный код навигации, не только ADR-001.
+- Подтверждены две проблемы: `DungeonScreenRecognizer` очищает visitedCells при каждом изменении mapRevision; `NavigationProgressTracker` пока не используется `GameAutomationEngine`.
+- Добавлен дизайн `superpowers/specs/2026-12-13-minimap-navigation-reliability-design.md`: отдельная память этажа, сохранение истории при раскрытии карты, учёт неудачных направленных рёбер, статусы frontier, единичные действия с визуальным подтверждением, безопасная остановка.
+- Создана ветка `feature/minimap-navigation-reliability` от `feature/navigation-rework-diagnostics`.
+- Документирование — выполнено; кодовая реализация и CI — ещё не выполнялись; проверка на телефоне не проводилась.
+
+
+### 2026-12-13 — Исправление памяти навигации
+- В `DungeonScreenRecognizer` удалён сброс visitedCells при каждом изменении mapRevision. Память очищается при распознавании главного экрана, то есть на границе забега, а не при каждом новом открытом участке карты.
+- В `NavigationProgressTracker` смена mapRevision больше не стирает failed directed edges и счётчик no-progress; добавлен явный `resetForNewFloor()`.
+- Обновлены тесты: новая открытая область сохраняет историю посещений и заблокированные направления; явный сброс этажа очищает их.
+- Исправлено в последующих коммитах: NavigationProgressTracker подключён к live engine; visited/failed edges передаются в recognizer, а прерванный боем переход отменяется без пометки коридора как blocked. См. раздел Navigation-memory integration status в docs/navigation-validation.md.
+- CI и проверка на устройстве: ожидаются.
+
+
+### Уточнение пользователя — 2026-12-13: цель зачистки этажа
+- Навигация не должна всегда оптимизировать только кратчайший путь к лестнице вниз.
+- Добавлены два явных режима цели этажа: **FAST_EXIT** (быстрый выход) и **FULL_CLEAR** (полная зачистка перед спуском).
+- В FULL_CLEAR бот должен посетить все обнаруженные достижимые комнаты и коридоры, исследовать все доступные ответвления/фронтиры и обработать распознанные дополнительные цели (например, сундуки) согласно отдельной игровой логике.
+- Повторное прохождение уже посещённых комнат и коридоров является нормальным: посещённые клетки остаются проходимыми транзитными узлами. История посещения нужна для оценки покрытия, а не для запрета движения.
+- Лестница вниз не завершает FULL_CLEAR, пока остаются достижимые неисследованные фронтиры или незавершённые цели этажа.
+- Недоступные, закрытые ключом или неуверенно распознанные места фиксируются как blocked/uncertain; бот не должен зацикливаться или ложно объявлять 100% зачистку.
+- В спецификацию навигации добавлен раздел 12 с режимами, учётом покрытия и правилами возврата по уже пройденным областям. Это требование к проектированию; распознавание всех комнат/сундуков и полная зачистка ещё не реализованы и не проверены на устройстве.
+
+
+### 2026-12-13 — Основа учёта полной зачистки этажа
+- Добавлен `FloorCoverageTracker`: отдельный журнал целей этажа (фронтиры, комнаты, сундуки, лестница) со статусами DISCOVERED / IN_PROGRESS / COMPLETED / BLOCKED / UNCERTAIN.
+- Добавлены режимы `FULL_CLEAR` (режим по умолчанию для нового ledger) и `FAST_EXIT`. В FULL_CLEAR подтверждённая лестница не разрешает спуск, пока остаются обнаруженные незавершённые цели; BLOCKED/UNCERTAIN не считаются завершёнными и не позволяют заявить 100%.
+- Повторное использование посещённых коридоров остаётся допустимым: журнал целей отделён от visited cells и не превращает посещённые клетки в препятствия.
+- Добавлены unit-тесты для полного/быстрого режима, заблокированных целей, новых открытий и сброса этажа.
+- `NavigationProgressTracker` теперь публикует неизменяемый snapshot failed directed edges; исправлен устаревший тест, который ожидал ошибочный сброс failed edge при mapRevision.
+- Важно: ledger пока является изолированной основой и ещё не подключён к распознаванию комнат/сундуков/лестницы и live `GameAutomationEngine`. Поэтому полноценный FULL_CLEAR в реальной игре пока НЕ заявляется. Следующий шаг — связать память навигации и coverage ledger с игровым циклом и существующим frontier planner, затем добавить распознавание/обработку игровых целей.
+- CI run #185 ранее завершился FAIL: один старый тест ожидал сброс failed edge при смене mapRevision. Тест исправлен; новая проверка ожидается после текущих коммитов. Проверка на телефоне не проводилась.
+
+
+### 2026-12-13 — Уточнение идентификации этажа по HUD
+
+- Изучен скриншот подземелья Screenshot_2026-12-13-12-59-48-813_com.elsegate.nonamebelow.jpg (691×1536; пропорции совпадают с захватом 1220×2712).
+- В верхнем левом углу обнаружена вертикальная плашка: T2, римская цифра текущего слоя I, подпись СЛОЙ и общий предел /10.
+- Зафиксировано новое правило: идентификатор этажа получать из HUD, а не выводить из mapRevision, изменения мини-карты или самого факта движения к лестнице. Значение T2 пока сохраняется как непрозрачный descriptor — его точная семантика не подтверждена.
+- Спецификация расширена: локальное распознавание верхнего левого HUD, отдельное извлечение descriptor/current layer/total, подтверждение минимум двумя последовательными кадрами, безопасное удержание памяти при неуверенном OCR и сброс ledger только при подтверждённой смене слоя/новом забеге.
+- Реализация распознавателя HUD и его интеграция с live engine ещё не выполнены; скриншот подтверждает визуальный источник, но не доказывает точность автоматического OCR.
+- CI PR #9 run #200 всё ещё имеет статус pending; jobs API пока не вернул задания. Проверка на устройстве отсутствует.
+
+
+### 2026-12-13 — Подключение памяти навигации к игровому циклу
+
+- Добавлен контракт NavigationMemoryAwareRecognizer: движок перед распознаванием кадра передаёт распознавателю снимки посещённых клеток и неудачных направленных переходов.
+- DungeonScreenRecognizer объединяет внутреннюю историю с памятью движка; MinimapFrameAnalyzer передаёт failed directed edges в FrontierRoutePlanner.
+- Для короткого движения к frontier (касание игрового поля) движок регистрирует ожидаемый переход из одной клетки в соседнюю. Подтверждённое прибытие фиксирует успех.
+- Если игрок остался в исходной клетке после тайм-аута, переход помечается неудачным; движок ждёт следующий кадр перед перепланированием, чтобы не использовать устаревшее предложение маршрута.
+- Дальнее движение по мини-карте не записывается как одно ребро между далёкими клетками. Ошибка отправки касания отменяет ожидающий переход, не помечая ребро как препятствие.
+- Добавлен regression test: движок должен передать неудачное ребро распознавателю и на следующем кадре выбрать альтернативную цель.
+- Проверка CI для текущих изменений запущена (run #218); результат ещё не получен. Проверки на реальном телефоне нет.
+- Ограничения: распознавание комнат/сундуков/лестницы и интеграция FloorCoverageTracker в live policy ещё не сделаны; HUD OCR также пока не реализован.
+
+
+### 2026-12-13 — Debounce HUD-идентификатора этажа
+
+- Добавлен FloorHudIdentityTracker: хранит descriptor (например, T2), номер слоя и общий лимит; требует два последовательных уверенных распознавания для инициализации/смены этажа.
+- GameObservation получил необязательное поле floorHudReading; GameAutomationEngine сбрасывает навигационную память и ledger зачистки только после подтверждённой смены идентификатора.
+- Если HUD подтверждает новый этаж при ожидающем касании/переходе, движок останавливает ввод и очищает старое ожидающее действие до сброса данных этажа.
+- Добавлены unit tests на инициализацию, одиночное шумовое чтение, смену I→II, низкую уверенность и сброс новой сессии.
+- Важно: распознаватель текста/шаблона, который будет извлекать T2/I/10 из пикселей, пока не реализован. Без него поле floorHudReading остаётся null, поэтому текущая работа не утверждает, что HUD уже распознаётся на телефоне.
+- CI run #233 поставлен в очередь для актуального PR head; run #230 был отменён при старте нового задания до выполнения Kotlin checks.
+
+
+### 2026-12-13 — Исправление теста тайм-аута движения
+
+- Проверены реальные логи GitHub Actions, а не только итоговый статус. Run #202 сначала упал на компиляции из-за состояния исходников на том коммите; после добавления недостающего импорта в тест run #247 дошёл до unit tests.
+- Run #247 выявил дефект теста `movementTimeoutHaltsFurtherInput`: тест повторно подавал кадр с временной меткой 1000 мс, поэтому движок корректно отклонял его как устаревший вместо проверки тайм-аута движения.
+- Исправлен тест: после каждого продвижения тестовых часов обновляется `capturedAtMillis`; теперь он ожидает NO_PROGRESS как WAIT на первом свежем кадре после тайм-аута, затем безопасную PAUSE при попытке повторить уже исключённое ребро.
+- Коммит: `589c51e38c8fe15ea503303362c0ce565ba24834`.
+- Новый результат CI для этого коммита ещё не подтверждён. До зелёного CI нельзя считать Android unit tests или APK сборку успешными.
+- Следующий шаг M3: повторно проверить CI, затем расширить регрессионные тесты на смену этажа/остановку pending action и только после этого переходить к интеграции floor coverage с распознаванием целей. HUD pixel/OCR adapter пока отсутствует; `floorHudReading` не заполняется реальным распознавателем.
+
+
+### 2026-12-13 — Переменный формат HUD этажа
+
+- Уточнено требование: надпись в верхнем левом углу нельзя считать постоянной строкой `T2 / I /10`. Название/код подземелья, номер слоя и общее число слоёв могут меняться.
+- `FloorHudTextParser` больше не требует префикс `T` и конкретный код подземелья. Дескриптор нормализуется как переменный текст.
+- Номер слоя принимается в арабской или канонической римской записи (I–C); общее число слоёв — переменное от 1 до 100.
+- Добавлены тесты для изменяемого названия, арабских чисел, римских чисел за пределами X, больших этажностей и ошибочного OCR.
+- Идентичность этажа сравнивается по полному набору: дескриптор + текущий слой + общее число слоёв. Смена любого поля требует двух последовательных уверенных чтений.
+- Важно: это только универсальная валидация уже распознанного текста. Реальный on-device pixel/OCR adapter пока отсутствует, поэтому автоматическое считывание HUD на телефоне ещё не работает.
+- CI для нового набора тестов: run #256 (`49122900407`) ожидает выполнения на момент записи.
+
+
+### 2026-12-13 — Защита от преждевременного спуска
+
+- Добавлен контракт FloorCoverageEvidence: распознаватель передаёт только обнаруженные цели, подтверждение исчерпания фронтиров и достижимости лестницы.
+- GameAutomationEngine применяет evidence к ledger этажа и блокирует FLOOR_EXIT, если лестница не подтверждена или tracker не разрешает спуск.
+- В FULL_CLEAR отсутствие evidence не трактуется как зачистка: без подтверждения фронтиров и завершённых целей спуск блокируется. FAST_EXIT разрешает выход при подтверждённой лестнице (режим задаётся конфигурацией tracker).
+- Добавлены unit-тесты для объединения evidence, блокировки преждевременного выхода и разрешённого выхода после подтверждённой зачистки.
+- Важно: текущий DungeonScreenRecognizer пока не формирует FloorCoverageEvidence; защита работает fail-closed и удерживает спуск до появления локального распознавания целей. Распознавание комнат/сундуков/лестниц и OCR HUD остаются следующими задачами. CI ожидается.
+
+
+### 2026-12-13 — Проверка CI и устойчивость журнала зачистки
+
+- PR #9 остаётся OPEN/DRAFT; ветка `feature/minimap-navigation-reliability`, базовая ветка `feature/navigation-rework-diagnostics`. Слияние не выполнялось.
+- Текущий проверенный исходный коммит: `896c447b5f635d300855d09c94c37b2e421c8573`.
+- GitHub Actions run #271 завершился SUCCESS: Kotlin core checks, Android unit tests, debug APK build и публикация pre-release asset прошли.
+- Опубликован APK [ci-build-271-1](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-271-1); SHA-256: `d833fcb1e743581730fd9639d374b497ffa4e19f0ccd486d15fc22c0fa872e7d`.
+- Обнаружен риск в `FloorCoverageTracker.applyEvidence`: повторный неполный кадр мог понизить уже COMPLETED/BLOCKED/IN_PROGRESS цель обратно до DISCOVERED. Добавлено монотонное объединение статусов: завершённые и терминальные статусы не регрессируют от более слабого наблюдения; явное COMPLETED может разрешить ранее BLOCKED/UNCERTAIN цель. Удаляется устаревшая причина блокировки после подтверждённого завершения.
+- Добавлен регрессионный тест на регрессию статусов и сохранение причины блокировки.
+- Проверка на реальном устройстве не проводилась. Текущий распознаватель всё ещё не формирует `FloorCoverageEvidence`; комнаты, сундуки, лестницы и локальный HUD OCR автоматически не распознаются. FULL_CLEAR намеренно не должен спускаться без этих доказательств.
+- Следующий шаг: получить/проверить реальные игровые кадры как тестовые данные и спроектировать локальный распознаватель объектов на подтверждённых пиксельных признаках. Не подбирать цвета/ROI на вымышленных данных.
+
+
+---
+
+## 2026-12-13 — Local HUD OCR and minimap marker hardening (latest)
+
+- Added `LocalFloorHudOcrReader` using bundled on-device ML Kit Text Recognition. It crops only the upper-left HUD badge, scales that crop for OCR, and does not upload frames or OCR text.
+- Added a pure Kotlin `FloorHudOcrInterpreter`: it separates the top descriptor, central layer numeral and bottom total-layer count by badge layout, then delegates validation to `FloorHudTextParser`. Added tests for `T2 / I /10`, variable descriptor/Arabic layer/total and malformed or incomplete readings.
+- Connected the optional `FloorHudFrameReader` injection to `DungeonScreenRecognizer`; valid readings are placed into `GameObservation.floorHudReading` and the existing two-frame identity tracker can consume them.
+- Important limitation: ML Kit's bundled default recognizer is Latin-script OCR. It can read the sample descriptor `T2` and Roman/Arabic numerals, but a Cyrillic-only dungeon descriptor may be unreadable. If OCR cannot produce all three badge fields, the reader returns null and floor memory is retained.
+- Added violet as a second candidate color for the minimap player marker, alongside the existing gold marker, and added a synthetic regression test. Two-frame stabilization remains required.
+- The OCR reader is now wired into the existing FloatingBotOverlayService GameAutomationEngine. It runs only when the dungeon screen anchors are accepted. This is code integration, not device verification; real HUD accuracy and floor-transition behavior still need phone testing.
+- Real chest, enemy, door/key, room and stairs classification remains intentionally unimplemented until we have representative local game frames; no guessed colors or click coordinates are being promoted to actionable targets.
+- Current branch head at this entry: `2f868cf8512b92d6cb3ed6382ea0bc6c168269a6`. CI result must be checked for this exact head before publishing an APK.
+
+- Follow-up wiring fix: FloatingBotOverlayService now constructs LocalFloorHudOcrReader, injects it into DungeonScreenRecognizer and closes it with the service. The current build's HUD reading is therefore connected to the active observe-decide-act engine, while navigation/objective evidence remains conservative.
+
+
+## 2026-12-13 — Floor-session reset and pause/resume correctness
+
+- Fixed a floor-memory lifecycle bug: a confirmed HUD floor change now clears both engine-level and recognizer-local visited/frontier state. The transition frame is deliberately returned as WAIT; the bot does not act on a minimap proposal produced before the floor reset.
+- Starting a new run resets the full floor session. Resuming after a pause now uses a separate resume path and preserves visited cells, failed directed edges, floor identity and coverage ledger.
+- Pending movement/postcondition timeouts are rebased on resume so time spent paused cannot cause an immediate false timeout.
+- Added regression tests for preserved navigation memory on resume and a confirmed HUD layer transition clearing memory and waiting for a fresh map.
+- CI for the exact branch head is pending; no APK is claimed until unit tests and assembleDebug finish.
+
+
+## 2026-12-13 — CI build verified
+
+- Verification completed for head `72edfa95ba04f0717a944055f3de4b182e227cce`: push CI #323 and pull-request CI #324 both passed (Kotlin core checks, Android unit tests, debug APK build).
+- Published debug APK: [ci-build-323-1](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-323-1); direct asset: [app-debug.apk](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-323-1/app-debug.apk). GitHub asset SHA-256: `e954286b70826fdedb39f04fa32c055b4c5c1360e0ec808d9f70c7b2fb9e36e2`.
+- This APK is a CI debug build. No on-device gameplay verification has yet been performed; keep the installed app's data/logs before replacing an existing installation.
+
+## 2026-12-14 — Persistent AI agent instructions
+
+- Added [AI_AGENT_WORKFLOW.md](AI_AGENT_WORKFLOW.md) as the full reusable instruction for AI agents: mandatory context recovery, implementation workflow, safe boundaries, reuse/licensing checks, GitHub discipline, verification standards and roadmap updates.
+- Updated root [AGENTS.md](../AGENTS.md) to require reading the full workflow document on every task, alongside this roadmap.
+- These are documentation-only changes on `feature/minimap-navigation-reliability`; latest documentation commit: `345c0cb4c2ae3c4c28af4d7685198684b3cace7a` (the preceding workflow-file commit is `3510e34fab769e57fe5b71c72757b842210cb315`).
+- No application code, APK or runtime behavior changed. No build or device test was run for these documentation-only changes.
+- PR #9 remains a draft; no merge was performed.
+
+
+## 2026-12-14 — Универсальная Android-цель и исправление распознавания подземелья
+
+- Уточнена продуктовая цель: Redmi Note 10 Pro (1220×2712) — только первое тестовое устройство. Приложение должно оставаться универсальным для Android: запрещено связывать игровую логику с моделью телефона, физическим разрешением или плотностью; геометрию следует вычислять по фактическому кадру и игровому viewport.
+- Проверка GitHub: PR #9 OPEN/DRAFT, head перед исправлением `3db73deddae17c4894193f33c805bb4eef147f01`, base `feature/navigation-rework-diagnostics`. Push CI #49166876588 и PR CI #49166881224 завершились FAILURE: Kotlin core checks PASS, Android unit tests FAILED (103 теста, 1 ошибка); сборка APK была пропущена.
+- Первопричина: `DungeonScreenRecognizer` включал `titleTextLikeRatio >= TITLE_MIN` в обязательные признаки подземелья. Заголовок комнаты является временным и может исчезать, поэтому экран ошибочно становился UNKNOWN. Новый тест `dungeonScreenRemainsRecognizedWhenTransientRoomTitleIsAbsent` воспроизвёл это поведение (RED подтверждён CI).
+- Исправление в `DungeonScreenRecognizer.kt`: удалена зависимость распознавания от заголовка; сохранены устойчивые признаки HUD этажа, мини-карты, нижнего HUD и игрового поля. Тест без заголовка оставлен как регрессия.
+- Коммит исправления: `b93f89e760ed0a3eea454a9620adc55cd41cd88c`. CI для этого коммита ещё не получен. APK не собран/не опубликован; проверка на телефоне и в игре не проводилась.
+- Ограничения: ROI/цветовые пороги всё ещё требуют проверки на реальных кадрах и разных Android viewport/aspect ratio. Удаление заголовка устраняет одну лишнюю зависимость, но само по себе не доказывает универсальное распознавание.
+- Следующий шаг: дождаться CI для исправления; при PASS перейти к одному короткому supervised-тесту навигации на Redmi Note 10 Pro, затем добавить тесты адаптации геометрии для нескольких размеров/aspect ratio до заявления о широкой совместимости.
+
+
+## 2026-12-14 — Dungeon recognition regression fixed; current head CI PASS
+
+- Исправление `DungeonScreenRecognizer.kt` удаляет временный заголовок комнаты из обязательных признаков экрана подземелья. Теперь распознавание опирается на отдельный HUD этажа, мини-карту, нижний HUD и игровое поле.
+- Регрессионный тест `dungeonScreenRemainsRecognizedWhenTransientRoomTitleIsAbsent` оставлен в `DungeonScreenRecognizerTest.kt`; отсутствие заголовка больше не должно сбрасывать состояние в UNKNOWN.
+- Текущий branch head: `dae0dea3e6d0072288e9749af1b2ebd2d87343fc`. PR #9 остаётся OPEN/DRAFT; base — `feature/navigation-rework-diagnostics`; слияния не было.
+- Push CI #342 ([run](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49167414122)) и PR CI #343 ([run](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49167417961)) завершились SUCCESS: Kotlin core checks, Android unit tests и debug APK build — PASS. Публикация APK выполнена push workflow.
+- Опубликован debug APK [ci-build-342-1](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-342-1); прямая ссылка: [app-debug.apk](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-342-1/app-debug.apk). SHA-256 из GitHub Release asset digest: `78f0262a8ddb2ea690846ab0bb7d57b204f8185e400005d75dfb96bb862680e0`.
+- Проверка на телефоне и в реальной игре не проводилась. CI подтверждает тесты и сборку, но не точность распознавания HUD/мини-карты и не корректность направления движения.
+- Ограничения, требующие внимания перед расширением автоматизации: координаты/ROI мини-карты, HUD и главного экрана пока заданы фиксированными нормализованными пропорциями; сетка мини-карты фиксирована 60×65. Это не привязка к модели телефона, но не доказывает адаптацию к любому aspect ratio, letterboxing, вырезам и различным игровым viewport. Реальные игровые кадры на разных устройствах ещё не проверены. Классификация комнат, врагов, сундуков, дверей/ключей и лестниц не реализована; FULL_CLEAR поэтому остаётся fail-closed.
+- Следующий шаг: supervised-проверка APK на первом устройстве — подтвердить распознавание FLOOR_MAP и маркера игрока, затем выполнить ровно одно движение и проверить изменение позиции по следующему кадру. Если координаты/маска не совпадают, остановить бота и собрать локальный диагностический кадр; не включать автоматические повторные касания.
+
+
+## 2026-12-14 — Entry, automatic combat wait, and resume loop
+
+- Изучены исходные файлы приложения и локально повторно просмотрены сохранённые скриншоты/видео. Кадры не добавлялись в GitHub и не отправлялись во внешние сервисы.
+- Добавлен `CombatScreenAnalyzer.kt`: нормализованные ROI распознают переходный экран входа, активный боевой интерфейс и экран результата. Для боя используются одновременно панель журнала, две верхние кнопки, HUD этажа и полосы здоровья; на коротком переходе без полос допускается только усиленная сигнатура боевого интерфейса с очень тёмной панелью.
+- Для экрана входа используется центральная надпись/метка слоя и отсутствие HUD этажа. Проверка отсутствия золотого цвета в области мини-карты удалена: на переходном кадре фон сам давал ложный золотой сигнал.
+- `DungeonScreenRecognizer.kt` теперь возвращает DUNGEON_ENTRY, COMBAT и COMBAT_RESULT до попытки распознать обычную мини-карту. Домашний экран проверяется раньше, а обычная комната с заголовком «БОЕВАЯ КОМНАТА» не считается активным боем без боевых признаков.
+- `GameAutomationPolicy.kt` переводит вход, бой и результат боя в WAIT-only. `GameAutomationEngine.kt` останавливает незавершённый ввод при начале боя, отменяет ожидаемое направленное ребро без записи его как blocked, сохраняет память этажа и ждёт возвращения FLOOR_MAP. Вход имеет ограничение ожидания 45 секунд, после которого бот безопасно останавливается.
+- Добавлены unit tests на активный бой, временное исчезновение полос здоровья, победу, экран входа, отсутствие ложного боя в обычной комнате, wait-only policy и отмену pending movement.
+- Кодовый коммит: `ae9d13684dd368c1d3a0101c77e8d833036b11f8`. PR #9 остаётся OPEN/DRAFT, base `feature/navigation-rework-diagnostics`; merge не выполнялся.
+- Push CI #378 и PR CI #379 завершились SUCCESS: Kotlin core checks, Android unit tests и debug APK build — PASS.
+- APK: [ci-build-378-1](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-378-1); [прямая загрузка](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-378-1/app-debug.apk); SHA-256 `df7221485c845ebd14bc72943eeb8a8f41ef83702107e4ee74bd52f216a508c1`.
+- Проверка на телефоне и в игре ещё не проводилась. ROI и пороги сверены с одним локально доступным игровым видео и скриншотами; это не доказывает работу на всех viewport/aspect ratio.
+- Навигация может исследовать доступные фронтиры мини-карты, но распознавание комнат, сундуков, дверей/ключей и лестниц не реализовано. Полная зачистка и спуск не подтверждены; FULL_CLEAR остаётся fail-closed.
+- Следующий шаг: один короткий supervised-тест на первом Android-телефоне по разделу 5.
