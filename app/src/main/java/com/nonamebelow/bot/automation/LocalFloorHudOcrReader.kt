@@ -105,7 +105,9 @@ class LocalFloorHudOcrReader(
     private var tessBaseApi: TessBaseAPI? = null
     private var unavailable = false
     private var lastFloorProcessedAt = Long.MIN_VALUE
+    private var cachedFloorReading: FloorHudReading? = null
     private var lastEntryProcessedAt = Long.MIN_VALUE
+    private var cachedEntryEvidence: DungeonEntryOcrEvidence? = null
 
     init { require(minimumIntervalMillis >= 0L) }
 
@@ -113,16 +115,18 @@ class LocalFloorHudOcrReader(
         if (closed.get()) return@withLock null
         if (lastFloorProcessedAt != Long.MIN_VALUE && frame.capturedAtMillis < lastFloorProcessedAt) {
             lastFloorProcessedAt = Long.MIN_VALUE
+            cachedFloorReading = null
         }
         if (lastFloorProcessedAt != Long.MIN_VALUE &&
             frame.capturedAtMillis - lastFloorProcessedAt < minimumIntervalMillis
-        ) {
-            // A repeated cached result is not a second independent frame of evidence.
+        ) return@withLock cachedFloorReading
+
+        lastFloorProcessedAt = frame.capturedAtMillis
+        val api = obtainApi() ?: run {
+            cachedFloorReading = null
             return@withLock null
         }
-        lastFloorProcessedAt = frame.capturedAtMillis
-        val api = obtainApi() ?: return@withLock null
-        try {
+        val reading = try {
             withContext(Dispatchers.Default) { readFloorBadge(api, frame) }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -132,19 +136,26 @@ class LocalFloorHudOcrReader(
             unavailable = true
             null
         }
+        cachedFloorReading = reading?.copy(sourceFrameTimestampMillis = frame.capturedAtMillis)
+        cachedFloorReading
     }
 
     override suspend fun readEntryMenu(frame: ScreenFrame): DungeonEntryOcrEvidence? = mutex.withLock {
         if (closed.get()) return@withLock null
         if (lastEntryProcessedAt != Long.MIN_VALUE && frame.capturedAtMillis < lastEntryProcessedAt) {
             lastEntryProcessedAt = Long.MIN_VALUE
+            cachedEntryEvidence = null
         }
         if (lastEntryProcessedAt != Long.MIN_VALUE &&
             frame.capturedAtMillis - lastEntryProcessedAt < minimumIntervalMillis
-        ) return@withLock null
+        ) return@withLock cachedEntryEvidence
+
         lastEntryProcessedAt = frame.capturedAtMillis
-        val api = obtainApi() ?: return@withLock null
-        try {
+        val api = obtainApi() ?: run {
+            cachedEntryEvidence = null
+            return@withLock null
+        }
+        val evidence = try {
             withContext(Dispatchers.Default) {
                 val descend = readSingleLine(api, frame, DESCEND_ROI)
                 val back = readSingleLine(api, frame, BACK_ROI)
@@ -160,6 +171,8 @@ class LocalFloorHudOcrReader(
             unavailable = true
             null
         }
+        cachedEntryEvidence = evidence?.copy(sourceFrameTimestampMillis = frame.capturedAtMillis)
+        cachedEntryEvidence
     }
 
     private suspend fun obtainApi(): TessBaseAPI? {
@@ -273,6 +286,8 @@ class LocalFloorHudOcrReader(
             mutex.withLock {
                 runCatching { tessBaseApi?.recycle() }
                 tessBaseApi = null
+                cachedFloorReading = null
+                cachedEntryEvidence = null
             }
             closeScope.cancel()
         }

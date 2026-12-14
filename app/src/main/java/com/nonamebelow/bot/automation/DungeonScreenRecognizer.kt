@@ -38,15 +38,35 @@ class DungeonScreenRecognizer(
     override suspend fun recognize(frame: ScreenFrame): GameObservation {
         // Structural entry/combat states are evaluated before the weaker HOME heuristic.
         var screen = combatScreenAnalyzer.analyze(frame)
-        if (screen.state == CombatVisualState.DUNGEON_ENTRY_MENU_UNCERTAIN) {
+        if (screen.state == CombatVisualState.DUNGEON_ENTRY_MENU_UNCERTAIN && entryMenuTextReader != null) {
             val evidence = try {
-                entryMenuTextReader?.readEntryMenu(frame)
+                entryMenuTextReader.readEntryMenu(frame)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 null
             }
-            if (evidence != null) screen = combatScreenAnalyzer.analyze(frame, evidence)
+            val sourceTimestamp = evidence?.sourceFrameTimestampMillis
+            val evidenceIsFresh = evidence != null && (
+                sourceTimestamp == null ||
+                    (frame.capturedAtMillis >= sourceTimestamp &&
+                        frame.capturedAtMillis - sourceTimestamp <= MAX_ENTRY_OCR_EVIDENCE_AGE_MILLIS)
+                )
+            if (evidenceIsFresh && evidence != null) {
+                screen = combatScreenAnalyzer.analyze(frame, evidence)
+                if (screen.state == CombatVisualState.DUNGEON_ENTRY_MENU_UNCERTAIN) {
+                    screen = screen.copy(
+                        diagnostics = listOfNotNull(screen.diagnostics, "ocr=geometry-rejected").joinToString(" "),
+                    )
+                }
+            } else {
+                screen = screen.copy(
+                    diagnostics = listOfNotNull(
+                        screen.diagnostics,
+                        if (evidence == null) "ocr=no-positive-evidence" else "ocr=stale",
+                    ).joinToString(" "),
+                )
+            }
         }
         when (screen.state) {
             CombatVisualState.DUNGEON_ENTRY_MENU -> {
@@ -54,14 +74,19 @@ class DungeonScreenRecognizer(
                 stablePlayerFrames = 0
                 val descendTarget = screen.descendTarget
                     ?: return observation(frame, GameState.UNKNOWN, UNKNOWN_CONFIDENCE, screen.diagnostics)
+                val menuConfidence = if (screen.diagnostics?.contains("entry-menu=open-ocr") == true) {
+                    OCR_ASSISTED_ENTRY_MENU_CONFIDENCE
+                } else {
+                    0.96f
+                }
                 return GameObservation(
                     state = GameState.DUNGEON_ENTRY_MENU,
-                    stateConfidence = 0.96f,
+                    stateConfidence = menuConfidence,
                     targets = listOf(
                         DetectedTarget(
                             kind = GameTarget.DESCEND_DUNGEON,
                             point = descendTarget,
-                            confidence = 0.96f,
+                            confidence = menuConfidence,
                         ),
                     ),
                     capturedAtMillis = frame.capturedAtMillis,
@@ -291,6 +316,8 @@ class DungeonScreenRecognizer(
         const val FIELD_VARIATION_MIN = 0.12f
         const val RECOGNIZED_CONFIDENCE = 0.91f
         const val ENTRY_CONFIDENCE = 0.93f
+        const val OCR_ASSISTED_ENTRY_MENU_CONFIDENCE = 0.93f
+        const val MAX_ENTRY_OCR_EVIDENCE_AGE_MILLIS = 900L
         const val ENTRY_LOCKED_CONFIDENCE = 0.96f
         const val COMBAT_CONFIDENCE = 0.96f
         const val COMBAT_RESULT_CONFIDENCE = 0.96f

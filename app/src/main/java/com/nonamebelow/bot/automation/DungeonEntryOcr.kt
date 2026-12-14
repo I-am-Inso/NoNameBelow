@@ -6,10 +6,12 @@ import com.nonamebelow.bot.platform.ScreenFrame
 data class DungeonEntryOcrEvidence(
     val descendLabelConfidence: Float,
     val backLabelConfidence: Float,
+    val sourceFrameTimestampMillis: Long? = null,
 ) {
     init {
         require(descendLabelConfidence.isFinite() && descendLabelConfidence in 0f..1f)
         require(backLabelConfidence.isFinite() && backLabelConfidence in 0f..1f)
+        require(sourceFrameTimestampMillis == null || sourceFrameTimestampMillis >= 0L)
     }
 
     val confirmsOpenMenu: Boolean

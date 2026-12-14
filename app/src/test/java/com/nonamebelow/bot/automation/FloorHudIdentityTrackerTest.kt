@@ -111,4 +111,19 @@ class FloorHudIdentityTrackerTest {
         assertNull(tracker.currentIdentity)
         assertEquals(FloorIdentityUpdate.UNKNOWN, tracker.observe(FloorHudReading(second, 0.99f)))
     }
+ 
+    @Test
+    fun repeatedCachedReadingFromSameFrameDoesNotCountAsSecondConfirmation() {
+        val tracker = FloorHudIdentityTracker()
+        val firstFrame = FloorHudReading(first, 0.99f, sourceFrameTimestampMillis = 1_000L)
+
+        assertEquals(FloorIdentityUpdate.UNKNOWN, tracker.observe(firstFrame))
+        assertEquals(FloorIdentityUpdate.UNKNOWN, tracker.observe(firstFrame))
+        assertNull(tracker.currentIdentity)
+
+        val nextFrame = firstFrame.copy(sourceFrameTimestampMillis = 1_450L)
+        assertEquals(FloorIdentityUpdate.INITIALIZED, tracker.observe(nextFrame))
+        assertEquals(first, tracker.currentIdentity)
+    }
+
 }

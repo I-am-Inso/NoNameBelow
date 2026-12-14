@@ -16,8 +16,12 @@ data class DungeonFloorIdentity(
 data class FloorHudReading(
     val identity: DungeonFloorIdentity,
     val confidence: Float,
+    val sourceFrameTimestampMillis: Long? = null,
 ) {
-    init { require(confidence.isFinite() && confidence in 0f..1f) }
+    init {
+        require(confidence.isFinite() && confidence in 0f..1f)
+        require(sourceFrameTimestampMillis == null || sourceFrameTimestampMillis >= 0L)
+    }
 }
 
 enum class FloorIdentityUpdate {
@@ -39,6 +43,7 @@ class FloorHudIdentityTracker(
     private var current: DungeonFloorIdentity? = null
     private var candidate: DungeonFloorIdentity? = null
     private var candidateFrames = 0
+    private var candidateSourceFrameTimestampMillis: Long? = null
 
     init {
         require(minimumConfidence.isFinite() && minimumConfidence in 0f..1f)
@@ -50,16 +55,28 @@ class FloorHudIdentityTracker(
 
     fun observe(reading: FloorHudReading?): FloorIdentityUpdate {
         if (reading == null || reading.confidence < minimumConfidence) {
-            candidate = null
-            candidateFrames = 0
+            resetCandidate()
             return FloorIdentityUpdate.UNKNOWN
         }
 
         val identity = reading.identity
         if (identity == current) {
-            candidate = null
-            candidateFrames = 0
+            resetCandidate()
             return FloorIdentityUpdate.UNCHANGED
+        }
+
+        val sourceTimestamp = reading.sourceFrameTimestampMillis
+        val previousTimestamp = candidateSourceFrameTimestampMillis
+        if (sourceTimestamp != null && previousTimestamp != null) {
+            if (sourceTimestamp < previousTimestamp) {
+                resetCandidate()
+                return FloorIdentityUpdate.UNKNOWN
+            }
+            if (sourceTimestamp == previousTimestamp) {
+                if (identity != candidate) resetCandidate()
+                // A throttled cached OCR result is not a second independent observation.
+                return FloorIdentityUpdate.UNKNOWN
+            }
         }
 
         if (identity == candidate) {
@@ -68,22 +85,27 @@ class FloorHudIdentityTracker(
             candidate = identity
             candidateFrames = 1
         }
+        candidateSourceFrameTimestampMillis = sourceTimestamp
 
         if (candidateFrames < requiredStableFrames) return FloorIdentityUpdate.UNKNOWN
 
         val wasInitialized = current == null
         current = identity
-        candidate = null
-        candidateFrames = 0
+        resetCandidate()
         return if (wasInitialized) FloorIdentityUpdate.INITIALIZED
         else FloorIdentityUpdate.TRANSITION_CONFIRMED
+    }
+
+    private fun resetCandidate() {
+        candidate = null
+        candidateFrames = 0
+        candidateSourceFrameTimestampMillis = null
     }
 
     /** Called only at a positively recognized HOME/new-run boundary. */
     fun reset() {
         current = null
-        candidate = null
-        candidateFrames = 0
+        resetCandidate()
     }
 }
 

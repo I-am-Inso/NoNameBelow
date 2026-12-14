@@ -289,6 +289,8 @@ class CombatScreenAnalyzerTest {
         assertEquals(CombatVisualState.DUNGEON_ENTRY_MENU, analyzer.classify(frame))
         val observation = DungeonScreenRecognizer().recognize(frame)
         assertEquals(GameState.DUNGEON_ENTRY_MENU, observation.state)
+        assertEquals(0.93f, observation.stateConfidence)
+        assertEquals(0.93f, observation.targets.single().confidence)
         assertEquals(listOf(GameTarget.DESCEND_DUNGEON), observation.targets.map { it.kind })
     }
 
@@ -378,6 +380,23 @@ class CombatScreenAnalyzerTest {
         )
 
         assertEquals(CombatVisualState.DUNGEON_ENTRY_MENU_CLOSED, analyzer.analyze(frame, evidence).state)
+    }
+
+
+    @Test
+    fun staleEntryMenuOcrEvidenceCannotAuthorizeAVisibleMenu() = runBlocking {
+        val original = canonicalReferenceFrame("Вход в подземелье.jpg")
+        val laterFrame = ScreenFrame(original.width, original.height, 3_000L, original.pixels)
+        val staleEvidence = requireNotNull(
+            DungeonEntryOcrInterpreter.interpret("СПУСТИТЬСЯ", 0.94f, "НАЗАД", 0.92f),
+        ).copy(sourceFrameTimestampMillis = 1_000L)
+
+        val observation = DungeonScreenRecognizer(
+            entryMenuTextReader = DungeonEntryTextFrameReader { staleEvidence },
+        ).recognize(laterFrame)
+
+        assertEquals(GameState.UNKNOWN, observation.state)
+        assertTrue(observation.targets.isEmpty())
     }
 
 }
