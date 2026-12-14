@@ -43,9 +43,9 @@
 - `clearSession()`
 - Expose read-only `targetPackage` and `latestExternalPackage` for runtime integration.
 
-- [ ] Test unknown initial package, pin success/failure, another app, return to target, own package ignored, null/blank ignored, and clear.
+- [x] Test unknown initial package, pin success/failure, another app, return to target, own package ignored, null/blank ignored, and clear.
 - [ ] Run focused test and confirm it fails before implementation.
-- [ ] Implement tracker with synchronized state and no Android dependencies.
+- [x] Implement tracker with synchronized state and no Android dependencies.
 - [ ] Run focused test and confirm PASS.
 
 ### Task 2: Accessibility event bridge and last-moment input guard
@@ -61,10 +61,10 @@
 - AccessibilityService forwards only `TYPE_WINDOW_STATE_CHANGED` package names, ignoring its own package.
 - GuardedInputController's existing readiness predicate includes RUNNING and target-focus confirmation.
 
-- [ ] Add a test proving focus loss between overlay preparation and dispatch blocks the tap.
+- [x] Add a test proving focus loss between overlay preparation and dispatch blocks the tap.
 - [ ] Run focused test and confirm it fails before the predicate is wired.
-- [ ] Bridge AccessibilityService events to the tracker; keep service config and manifest permissions unchanged.
-- [ ] Add focus check to the existing GuardedInputController readiness lambda (do not create a second input controller).
+- [x] Bridge AccessibilityService events to the tracker; keep service config and manifest permissions unchanged.
+- [x] Add focus check to the existing GuardedInputController readiness lambda (do not create a second input controller).
 - [ ] Run focused test and Android unit tests.
 
 ### Task 3: Explicit start/resume, pause, logging and lifecycle
@@ -73,10 +73,10 @@
 - Modify: `app/src/main/java/com/nonamebelow/bot/platform/FloatingBotOverlayService.kt`
 - Test: existing tracker and guarded-input tests.
 
-- [ ] On STOPPED→Start, refuse unknown package; otherwise pin current external package before BotControlRuntime.start().
-- [ ] On PAUSED→Resume, refuse unless pinned target is currently foreground.
-- [ ] Observe focus loss and pause only RUNNING; log a bounded event/diagnostic. Focus regain must not resume.
-- [ ] Clear focus session on Stop and service teardown.
+- [x] On STOPPED→Start, refuse unknown package; otherwise pin current external package before BotControlRuntime.start().
+- [x] On PAUSED→Resume, refuse unless pinned target is currently foreground.
+- [x] Observe focus loss and pause only RUNNING; log a bounded event/diagnostic. Focus regain must not resume.
+- [x] Clear focus session on Stop and service teardown.
 - [ ] Run complete Android unit tests and debug APK build.
 
 ### Task 4: Project memory and exact-commit verification
@@ -85,10 +85,10 @@
 - Modify: `docs/PROJECT_ROADMAP.md`
 - Modify: this plan.
 
-- [ ] Record implementation commit, PR #10 head, CI runs, APK tag/download/SHA-256 only after CI succeeds for the exact code commit.
+- [x] Record implementation commit, PR #10 head, CI runs, APK tag/download/SHA-256 only after CI succeeds for the exact code commit.
 - [ ] Record phone/game verification as NOT TESTED until the user tests it.
-- [ ] Review final diff and ensure PR #10 remains OPEN/DRAFT.
-- [ ] Keep the prior APK clearly labeled as an older build; never claim it contains Focus Watch.
+- [x] Review final diff and ensure PR #10 remains OPEN/DRAFT.
+- [x] Keep the prior APK clearly labeled as an older build; never claim it contains Focus Watch.
 
 ## Verification
 
@@ -96,3 +96,12 @@
 - Full Android unit-test suite and debug APK build pass on the exact implementation commit.
 - Physical device test is separate: game → another app/notification shade pauses; return to game remains paused; explicit Resume works.
 - CI/build success is not evidence of device or in-game behavior.
+
+
+## Completion record — 2026-12-14
+
+- Code commit: `c2cda2eb8f09dfbb5ff56b739a10f80f36ff3233`.
+- PR #10 remains OPEN/DRAFT.
+- Push CI #492 and PR CI #493 both PASS for the exact code commit.
+- APK release `ci-build-492-1` was published from the exact code commit; SHA-256 `8f41d4e33bafc607224852089fbefa5cc21f3226161a6aa7e8660baeaa111f12`.
+- Physical device and in-game focus transition checks remain NOT TESTED.
