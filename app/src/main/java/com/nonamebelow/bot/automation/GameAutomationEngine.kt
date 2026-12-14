@@ -165,6 +165,8 @@ class GameAutomationEngine(
                         pendingActionStartedAtMillis = null
                         pendingSinceMillis = null
                         pendingExpectedState = null
+                        pendingSourceState = null
+                        resetPostconditionRetries()
                         events.record(AutomationEvent("FLOOR_CHANGE_INTERRUPTED_ACTION", "Остановлено ожидающее действие перед началом нового этажа", now))
                     }
                     resetFloorSession(resetHudIdentity = false)
@@ -408,7 +410,7 @@ class GameAutomationEngine(
                 return AutomationResult(observation, BotCommand.Wait(reason))
             }
         }
-        if (isInitialObservation && command is BotCommand.Tap) {
+        if (isInitialObservation && command is BotCommand.Tap && command.target.isEntryTransitionTarget()) {
             initialTapCandidateState = observation.state
             return AutomationResult(
                 observation,
@@ -419,14 +421,14 @@ class GameAutomationEngine(
         if (candidateState != null) {
             if (observation.state == candidateState) {
                 initialTapCandidateState = null
+            } else if (command is BotCommand.Tap && command.target.isEntryTransitionTarget()) {
+                initialTapCandidateState = observation.state
+                return AutomationResult(
+                    observation,
+                    BotCommand.Wait("Экран изменился на ${observation.state}; подтверждаю новое состояние перед касанием"),
+                )
             } else {
-                initialTapCandidateState = if (command is BotCommand.Tap) observation.state else null
-                if (command is BotCommand.Tap) {
-                    return AutomationResult(
-                        observation,
-                        BotCommand.Wait("Экран изменился на ${observation.state}; подтверждаю новое состояние перед касанием"),
-                    )
-                }
+                initialTapCandidateState = null
             }
         }
 
@@ -504,6 +506,9 @@ class GameAutomationEngine(
         }
         return AutomationResult(observation, command, result)
     }
+
+    private fun GameTarget.isEntryTransitionTarget(): Boolean =
+        this == GameTarget.ENTER_DUNGEON || this == GameTarget.DESCEND_DUNGEON
 
     private companion object {
         const val MAXIMUM_PROGRESS_ACTION_DURATION_MILLIS = 60_000L
