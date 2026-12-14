@@ -362,7 +362,7 @@ class GameAutomationEngine(
                 val started = pendingSinceMillis ?: now
                 if (now - started >= postconditionTimeoutMillis) {
                     val sourceState = pendingSourceState
-                    val retryKeyMatches = postconditionRetryTarget == lastTarget &&
+                    val retryKeyMatches = postconditionRetryTarget != null &&
                         postconditionRetryExpectedState == expectedState
                     if (sourceState != null &&
                         observation.state == sourceState &&
