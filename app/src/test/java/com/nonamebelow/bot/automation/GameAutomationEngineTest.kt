@@ -448,7 +448,7 @@ class GameAutomationEngineTest {
         val engine = GameAutomationEngine(
             recognizer = GameScreenRecognizer {
                 GameObservation(state, if (state == GameState.UNKNOWN) 0f else 0.95f, emptyList(),
-                    frame(it.capturedAtMillis).capturedAtMillis, 100, 100)
+                    it.capturedAtMillis, 100, 100)
             },
             policy = GameAutomationPolicy(),
             input = input,
