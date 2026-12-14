@@ -4,7 +4,7 @@
 **Текущая ветка интеграции:** `fix/dungeon-entry-loading-and-overlay-safety` (PR #10; базовая ветка — `feature/minimap-navigation-reliability`)  
 **Текущий интеграционный PR:** [#10 — Fix dungeon entry and loading recovery](https://github.com/I-am-Inso/NoNameBelowBot/pull/10)  
 **Зависимый PR:** [#9 — Hybrid navigation reliability and floor coverage gate](https://github.com/I-am-Inso/NoNameBelowBot/pull/9)  
-**Статус:** PR #10 OPEN/DRAFT, head `55f03fc5ad5f9eb152d8f8be9f7831354c985b8d`. PR CI #429 завершился SUCCESS; push CI опубликовал APK `ci-build-428-1` из того же source commit. SHA-256: `873785ce8cf338a2b0ddacfa47f210827d15c3df9c68c34fd0b1ead4b63980f4`. Код входа/загрузки и пиксельного преобразования касаний есть; физическая проверка этих последних изменений и полноценный игровой забег ещё не подтверждены. Сундуки, двери/ключи и лестницы пока не распознаются.
+**Статус:** PR #10 OPEN/DRAFT, base `feature/minimap-navigation-reliability`, head перед текущим документационным обновлением `914def08005bf5e44778f598af90f6a3536857ba`. PR CI #433 для этого head завершился SUCCESS. APK `ci-build-432-1` собран из source commit `914def08005bf5e44778f598af90f6a3536857ba`; [прямая загрузка](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-432-1/app-debug.apk), SHA-256 `61edb4389212cf5dcec36c254100c35b54ec28bb71ec4f16986f62471f9426d2`. Последующие изменения ADR/roadmap — документационные; APK из них не пересобирался. Проверка последних изменений на физическом телефоне и полноценный игровой забег не подтверждены. Сундуки, двери/ключи, лестницы и полная зачистка пока не подтверждены.
 
 > **Это главный навигационный документ проекта.** Перед любой новой задачей в новом или текущем чате сначала прочитать этот файл, затем открыть связанные спецификации/планы и проверить актуальное состояние GitHub. Не начинать реализацию, пока не проверено, не существует ли уже нужный функционал.
 
@@ -237,6 +237,7 @@ SHA-256: `df7221485c845ebd14bc72943eeb8a8f41ef83702107e4ee74bd52f216a508c1`.
 - [План Android capture/input spike](superpowers/plans/2026-12-13-android-capture-input-spike.md) — ранний этап платформенной основы.
 - [План vision/navigation](superpowers/plans/2026-12-13-reuse-game-bot-vision-navigation.md) — подробный план реализации подсистемы карты.
 - [ADR-001 — гибридная навигация](adr/ADR-001-hybrid-minimap-game-field-navigation.md) — обязательная логика выбора способа движения.\n- [ADR-003 — частное использование и механизмы игровых ботов](adr/ADR-003-private-use-and-game-automation-mechanisms.md) — Google Play не ограничивает выбор технологий; сравнительный обзор открытых игровых автоматизаторов и решение по MediaProjection/Accessibility/CV.
+- [ADR-004 — Android-native боты и модернизация изометрической навигации](adr/ADR-004-native-android-game-bots-and-isometric-navigation-roadmap.md) — строгий обзор Android-приложений FGA, Uma, Granblue и Backpacker; этапы развития распознавания и навигации No Name Below.
 - [Проверка навигации](navigation-validation.md) — исходные кадры, схема движения и результаты тестирования.
 - [PR #5](https://github.com/I-am-Inso/NoNameBelowBot/pull/5), [PR #6](https://github.com/I-am-Inso/NoNameBelowBot/pull/6) и [PR #7](https://github.com/I-am-Inso/NoNameBelowBot/pull/7) — открытые изменения.
 - [Build 127 / CI](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49114137572) и [Release](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-127-1).
@@ -585,3 +586,41 @@ GitHub и проверка:
 - Проверка на физическом телефоне и в самой игре для последних изменений всё ещё не подтверждена.
 
 Следующий конкретный шаг: установить APK `ci-build-428-1` и выполнить короткую контролируемую проверку входа и одного движения; затем на реальных локальных кадрах No Name Below проверить, какие именно шаблоны/признаки нужны для сундуков, дверей, врагов и лестниц. Не добавлять YOLO или крупную CV-зависимость без измеримого выигрыша.
+
+
+## 2026-12-14 — Уточнение обзора Android-native игровых ботов и план модернизации зрения
+
+Создан [ADR-004](adr/ADR-004-native-android-game-bots-and-isometric-navigation-roadmap.md), чтобы отделить настоящие Android-приложения от desktop/ADB-автоматизаторов и зафиксировать практические выводы для No Name Below.
+
+Ключевые результаты:
+- FGA (~2.4k stars) — самый заметный найденный native Android пример: Kotlin, MediaProjection, AccessibilityService, OpenCV и state/script selection. Подходит как образец структуры Android-бота, но не как навигатор изометрического подземелья.
+- Uma Android Automation (~143 stars) — Kotlin engine + Android UI, MediaProjection/Accessibility, OpenCV templates, OCR и опциональный YOLO/ONNX. Подтверждает слоистое зрение; его фиксированные FHD/240 DPI рекомендации к нашему универсальному приложению не применяются.
+- Granblue Android (~74 stars) — ещё один реальный Kotlin Android bot с MediaProjection, Accessibility, OpenCV template matching и OCR; полезен для UI/workflow, но не для свободной изометрической навигации.
+- Backpacker — небольшой native Android проект, но наиболее полезный низкоуровневый пример CV: HSV/color masks, contours/components, геометрические маски, Canny/template matching, debug overlays и проверка результата после действия.
+- Популярного зрелого open-source Android-приложения, которое автономно исследует именно изометрические dungeon/RPG карты с комнатами и переходами, в рамках поиска не найдено. Значит, карту и игровую логику No Name Below нужно разрабатывать самостоятельно, используя проверенные Android/CV механизмы.
+
+Сопоставление с текущим кодом:
+- Уже существуют ScreenFrame (RGBA + размеры + timestamp), DungeonScreenRecognizer, MinimapFrameAnalyzer (60×65), GameAutomationEngine и DisplayCoordinateMapper.
+- Уже реализованы базовые цветовые/ROI признаки, стабилизация маркера игрока, conservative unknown cells, frontier/path planning, bounded action loop и postcondition checks.
+- Текущие unit-тесты в основном синтетические; они не подтверждают качество распознавания на реальном разнообразном геймплее.
+- Недостающие игровые знания: семантические комнаты/проходы и связи между ними, сундуки, двери/ключи, лестницы/выходы, согласование позиции персонажа между полем и мини-картой, подтверждённые переходы этажей.
+
+Утверждённый порядок модернизации:
+1. Собрать небольшой набор реальных локальных кадров No Name Below с разметкой состояний/объектов и геометрии viewport; сначала измерить ошибки существующих ROI/color/minimap распознавателей.
+2. Расширить существующие распознаватели объектов и комнат: шаблоны/контекстные anchors для стабильных UI-символов, color masks/contours/components для геометрических объектов, временное подтверждение; не создавать параллельный CV pipeline.
+3. Построить floor-level room/portal graph и связь с minimap grid. Diamond/tile lattice использовать только если его дискретная геометрия подтверждается кадрами; иначе применять граф комнат/проходов. Неизвестные и заслонённые области остаются UNKNOWN.
+4. Проверять позицию игрока по feet/shadow anchor на игровом поле и сверять с маркером мини-карты, если оба наблюдения доступны.
+5. Добавить подтверждённые POI interactions: одно ограниченное действие -> новый кадр -> проверка ожидаемого результата. При отсутствии прогресса — failed edge/replan, затем безопасная пауза.
+6. OpenCV подключать только после измерения, что конкретная операция (template matching, color mask, contours, edge matching) улучшает точность/скорость существующего Kotlin кода; отдельно измерять CPU/RAM/latency/APK size и проверять CI.
+7. OCR оставить вспомогательным каналом; отдельно проверить кириллицу, если floor labels/сообщения действительно нужны. YOLO/ONNX отложить до появления локального размеченного набора и доказанной необходимости.
+
+Не делать: переписывать платформу, переходить на Python/ADB/React Native, фиксировать 720p/1080p или DPI, копировать координаты/пороги другой игры, добавлять YOLO/облачное зрение без данных и замеров.
+
+GitHub/проверка:
+- ADR-004 создан в ветке `fix/dungeon-entry-loading-and-overlay-safety`, commit `048a798bf3b21419b6ee27ece5f8ddcb17af0d28`.
+- PR #10 остаётся OPEN/DRAFT, слияния не выполнялось.
+- Для предшествующего head `914def08005bf5e44778f598af90f6a3536857ba` PR CI #433 завершился SUCCESS; APK `ci-build-432-1` собран из этого коммита.
+- Текущее изменение — документация, код приложения не менялся. CI для нового документационного head должен быть проверен отдельно; новый APK не требуется для документационного изменения.
+- Проверка на телефоне/в игре не проводилась. Полный забег не подтверждён.
+
+Следующий конкретный шаг: получить реальные локальные кадры No Name Below для нескольких игровых состояний и провести короткую проверку существующих recognizers; затем реализовать первый проверяемый детектор полезного POI (сундук или лестница/выход) с отрицательными тестами и подтверждением результата в игре.
