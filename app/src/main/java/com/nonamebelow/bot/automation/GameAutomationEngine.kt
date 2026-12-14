@@ -59,11 +59,22 @@ class GameAutomationEngine(
     private var stopped: Boolean = true
     private var halted: Boolean = false
     private var unknownSinceMillis: Long? = null
+    private var initialScreenClassified = false
+    private var initialTapCandidateState: GameState? = null
+    private var pendingSourceState: GameState? = null
+    private var postconditionRetryTarget: GameTarget? = null
+    private var postconditionRetryExpectedState: GameState? = null
+    private var postconditionRetryCount = 0
 
     fun start() {
         stopped = false
         halted = false
         unknownSinceMillis = null
+        initialScreenClassified = false
+        initialTapCandidateState = null
+        pendingSourceState = null
+        resetPostconditionRetries()
+        lastActionAtMillis = null
         pendingExpectedState = null
         pendingPlayerCell = null
         pendingSourcePlayerCell = null
@@ -108,8 +119,17 @@ class GameAutomationEngine(
         pendingVerifyIntermediateProgress = false
         pendingActionStartedAtMillis = null
         pendingSinceMillis = null
+        pendingSourceState = null
+        initialTapCandidateState = null
+        resetPostconditionRetries()
         input.stop()
         events.record(AutomationEvent("BOT_STOPPED", reason, clockMillis()))
+    }
+
+    private fun resetPostconditionRetries() {
+        postconditionRetryTarget = null
+        postconditionRetryExpectedState = null
+        postconditionRetryCount = 0
     }
 
     private fun manhattanDistance(a: GridPoint, b: GridPoint): Int =
@@ -160,6 +180,10 @@ class GameAutomationEngine(
         events.record(AutomationEvent("OBSERVATION", "${observation.state} confidence=${observation.stateConfidence}", now))
 
         if (observation.state == GameState.UNKNOWN) {
+            if (initialTapCandidateState != null) {
+                initialTapCandidateState = null
+                initialScreenClassified = false
+            }
             val since = unknownSinceMillis ?: now.also { unknownSinceMillis = it }
             if (now - since >= unknownStateTimeoutMillis) {
                 halted = true
@@ -173,6 +197,17 @@ class GameAutomationEngine(
             )
         }
         unknownSinceMillis = null
+        val isInitialObservation = !initialScreenClassified
+        if (isInitialObservation) {
+            initialScreenClassified = true
+            events.record(
+                AutomationEvent(
+                    "INITIAL_SCREEN_CLASSIFIED",
+                    "${observation.state} confidence=${observation.stateConfidence}",
+                    now,
+                ),
+            )
+        }
 
         if (observation.state == GameState.COMBAT || observation.state == GameState.COMBAT_RESULT) {
             val hasPendingAction = pendingPlayerCell != null || pendingExpectedState != null
@@ -185,6 +220,8 @@ class GameAutomationEngine(
                 }
                 input.cancelPendingAction()
                 pendingExpectedState = null
+                pendingSourceState = null
+                resetPostconditionRetries()
                 pendingPlayerCell = null
                 pendingSourcePlayerCell = null
                 pendingVerifyIntermediateProgress = false
@@ -224,6 +261,26 @@ class GameAutomationEngine(
                 observation,
                 BotCommand.Wait("Ожидание завершения загрузки подземелья"),
             )
+        }
+
+        val pendingTransitionExpectedState = pendingExpectedState
+        val pendingTransitionSourceState = pendingSourceState
+        if (pendingTransitionExpectedState != null &&
+            observation.state != pendingTransitionExpectedState &&
+            observation.state != pendingTransitionSourceState &&
+            observation.state != GameState.DUNGEON_ENTRY
+        ) {
+            events.record(
+                AutomationEvent(
+                    "POSTCONDITION_SUPERSEDED",
+                    "Экран изменился: ${pendingTransitionSourceState} → ${observation.state}; выбираю действие по новому экрану",
+                    now,
+                ),
+            )
+            pendingExpectedState = null
+            pendingSourceState = null
+            pendingSinceMillis = null
+            resetPostconditionRetries()
         }
 
         var failedEdgeThisFrame = false
@@ -295,13 +352,34 @@ class GameAutomationEngine(
         if (expectedState != null) {
             if (observation.state == expectedState && observation.stateConfidence >= 0.90f) {
                 pendingExpectedState = null
+                pendingSourceState = null
                 pendingSinceMillis = null
+                resetPostconditionRetries()
                 events.record(AutomationEvent("POSTCONDITION_CONFIRMED", expectedState.name, now))
             } else {
                 val started = pendingSinceMillis ?: now
                 if (now - started >= postconditionTimeoutMillis) {
+                    val sourceState = pendingSourceState
+                    val retryKeyMatches = postconditionRetryTarget == lastTarget &&
+                        postconditionRetryExpectedState == expectedState
+                    if (sourceState != null &&
+                        observation.state == sourceState &&
+                        retryKeyMatches &&
+                        postconditionRetryCount < MAX_POSTCONDITION_RETRIES
+                    ) {
+                        postconditionRetryCount++
+                        pendingExpectedState = null
+                        pendingSourceState = null
+                        pendingSinceMillis = null
+                        val detail = "Постусловие $expectedState не подтверждено; экран $sourceState распознан повторно, попытка ${postconditionRetryCount}/$MAX_POSTCONDITION_RETRIES"
+                        events.record(AutomationEvent("POSTCONDITION_RETRY", detail, now))
+                        return AutomationResult(
+                            observation,
+                            BotCommand.Wait("Экран $sourceState не изменился; повторно распознаю его перед новой попыткой"),
+                        )
+                    }
                     halted = true
-                    val reason = "Не подтвержден переход в состояние $expectedState; бот остановлен"
+                    val reason = "Не подтвержден переход в состояние $expectedState после ${postconditionRetryCount + 1} попыток; бот остановлен"
                     events.record(AutomationEvent("POSTCONDITION_TIMEOUT", reason, now))
                     return AutomationResult(observation, BotCommand.Pause(reason))
                 }
@@ -330,6 +408,28 @@ class GameAutomationEngine(
                 return AutomationResult(observation, BotCommand.Wait(reason))
             }
         }
+        if (isInitialObservation && command is BotCommand.Tap) {
+            initialTapCandidateState = observation.state
+            return AutomationResult(
+                observation,
+                BotCommand.Wait("Экран ${observation.state} распознан; подтверждаю его следующим кадром перед первым касанием"),
+            )
+        }
+        val candidateState = initialTapCandidateState
+        if (candidateState != null) {
+            if (observation.state == candidateState) {
+                initialTapCandidateState = null
+            } else {
+                initialTapCandidateState = if (command is BotCommand.Tap) observation.state else null
+                if (command is BotCommand.Tap) {
+                    return AutomationResult(
+                        observation,
+                        BotCommand.Wait("Экран изменился на ${observation.state}; подтверждаю новое состояние перед касанием"),
+                    )
+                }
+            }
+        }
+
         if (command !is BotCommand.Tap) {
             if (command is BotCommand.Pause) events.record(AutomationEvent("SAFE_PAUSE", command.reason, now))
             return AutomationResult(observation, command)
@@ -377,6 +477,18 @@ class GameAutomationEngine(
             lastTargetActionAtMillis = now
             lastSourcePlayerCell = command.sourcePlayerCell
             pendingExpectedState = if (command.expectedPlayerCell == null) command.expectedState else null
+            if (command.expectedPlayerCell == null) {
+                val sameRetryTransition = postconditionRetryTarget == command.target &&
+                    postconditionRetryExpectedState == command.expectedState
+                if (!sameRetryTransition) {
+                    postconditionRetryTarget = command.target
+                    postconditionRetryExpectedState = command.expectedState
+                    postconditionRetryCount = 0
+                }
+                pendingSourceState = observation.state
+            } else {
+                pendingSourceState = null
+            }
             pendingPlayerCell = command.expectedPlayerCell
             pendingSourcePlayerCell = command.sourcePlayerCell
             pendingVerifyIntermediateProgress = command.verifyIntermediateProgress
@@ -396,5 +508,6 @@ class GameAutomationEngine(
     private companion object {
         const val MAXIMUM_PROGRESS_ACTION_DURATION_MILLIS = 60_000L
         const val MAX_DUNGEON_ENTRY_WAIT_MILLIS = 45_000L
+        const val MAX_POSTCONDITION_RETRIES = 2
     }
 }
