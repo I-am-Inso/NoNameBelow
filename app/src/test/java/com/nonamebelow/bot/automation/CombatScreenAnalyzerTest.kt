@@ -122,7 +122,7 @@ class CombatScreenAnalyzerTest {
     fun loadingTransitionUsesTopTitleAndLayerAndDoesNotRequireMissingFloorBadge() {
         val frame = syntheticFrame(
             Paint(0.30f, 0.05f, 0.70f, 0.13f, 230, 230, 230),
-            Paint(0.30f, 0.10f, 0.70f, 0.18f, 210, 145, 55),
+            Paint(0.30f, 0.10f, 0.70f, 0.18f, 210, 180, 145),
         )
         assertEquals(CombatVisualState.DUNGEON_ENTRY, analyzer.classify(frame))
         assertEquals(GameState.DUNGEON_ENTRY, runBlocking { DungeonScreenRecognizer().recognize(frame) }.state)
