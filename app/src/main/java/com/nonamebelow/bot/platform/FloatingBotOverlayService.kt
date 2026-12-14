@@ -25,6 +25,7 @@ import com.nonamebelow.bot.automation.GameAutomationEngine
 import com.nonamebelow.bot.automation.GameAutomationPolicy
 import com.nonamebelow.bot.automation.BotCommand
 import com.nonamebelow.bot.platform.android.AccessibilityInputController
+import com.nonamebelow.bot.platform.android.BotAccessibilityService
 import com.nonamebelow.bot.platform.InputController
 import com.nonamebelow.bot.platform.InputResult
 import kotlinx.coroutines.CancellationException
@@ -128,7 +129,6 @@ class FloatingBotOverlayService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> stopBot()
-            ACTION_START -> BotControlRuntime.start()
             ACTION_SHOW, null -> Unit
         }
         return START_NOT_STICKY
@@ -178,10 +178,7 @@ class FloatingBotOverlayService : Service() {
         }
         pauseButton = smallButton("Пауза") { BotControlRuntime.pause() }
         controls.addView(pauseButton, buttonParams())
-        resumeButton = smallButton("Старт") {
-            if (BotControlRuntime.state.value == BotRunState.STOPPED) BotControlRuntime.start()
-            else BotControlRuntime.resume()
-        }
+        resumeButton = smallButton("Старт") { startOrResumeFromUser() }
         controls.addView(resumeButton, buttonParams())
         controls.addView(smallButton("Стоп") { stopBot() }, buttonParams())
         root.addView(controls)
@@ -216,14 +213,7 @@ class FloatingBotOverlayService : Service() {
     private fun observeState() {
         scope.launch {
             BotControlRuntime.state.collect { state ->
-                val label = when (state) {
-                    BotRunState.RUNNING -> "● РАБОТАЕТ"
-                    BotRunState.PAUSED -> "Ⅱ ПАУЗА"
-                    BotRunState.STOPPED -> "■ ОСТАНОВЛЕН"
-                }
-                statusText?.text = "$label\n${BotControlRuntime.diagnostic.value}"
-                pauseButton?.isEnabled = state == BotRunState.RUNNING
-                resumeButton?.isEnabled = state != BotRunState.RUNNING
+                refreshControls()
                 when (state) {
                     BotRunState.RUNNING -> {
                         if (!engineStarted) {
@@ -245,16 +235,55 @@ class FloatingBotOverlayService : Service() {
             }
         }
         scope.launch {
-            BotControlRuntime.diagnostic.collect { detail ->
-                val state = BotControlRuntime.state.value
-                val label = when (state) {
-                    BotRunState.RUNNING -> "● РАБОТАЕТ"
-                    BotRunState.PAUSED -> "Ⅱ ПАУЗА"
-                    BotRunState.STOPPED -> "■ ОСТАНОВЛЕН"
+            CaptureServiceRuntime.state.collect { captureState ->
+                if (captureState != CaptureLifecycleState.CAPTURING &&
+                    BotControlRuntime.state.value == BotRunState.RUNNING
+                ) {
+                    BotControlRuntime.pause()
                 }
-                statusText?.text = "$label\n$detail"
+                refreshControls()
             }
         }
+        scope.launch {
+            BotControlRuntime.diagnostic.collect { detail ->
+                val state = BotControlRuntime.state.value
+                refreshControls()
+            }
+        }
+    }
+
+    private fun startOrResumeFromUser() {
+        if (CaptureServiceRuntime.state.value != CaptureLifecycleState.CAPTURING) {
+            BotControlRuntime.publishDiagnostic("Сначала подготовь захват экрана")
+            refreshControls()
+            return
+        }
+        if (!BotAccessibilityService.isEnabled) {
+            BotControlRuntime.publishDiagnostic("Включи службу Accessibility в настройках Android")
+            refreshControls()
+            return
+        }
+        when (BotControlRuntime.state.value) {
+            BotRunState.STOPPED -> BotControlRuntime.start()
+            BotRunState.PAUSED -> BotControlRuntime.resume()
+            BotRunState.RUNNING -> Unit
+        }
+    }
+
+    private fun refreshControls() {
+        val captureReady = CaptureServiceRuntime.state.value == CaptureLifecycleState.CAPTURING
+        val inputReady = BotAccessibilityService.isEnabled
+        val state = BotControlRuntime.state.value
+        val label = when {
+            state == BotRunState.RUNNING -> "● РАБОТАЕТ"
+            state == BotRunState.PAUSED -> "Ⅱ ПАУЗА"
+            captureReady && inputReady -> "○ ГОТОВ К ЗАПУСКУ"
+            else -> "■ ОЖИДАЕТ ЗАХВАТА"
+        }
+        statusText?.text = "$label\n${BotControlRuntime.diagnostic.value}"
+        pauseButton?.isEnabled = captureReady && state == BotRunState.RUNNING
+        resumeButton?.text = if (state == BotRunState.PAUSED) "Продолжить" else "Старт"
+        resumeButton?.isEnabled = captureReady && inputReady && state != BotRunState.RUNNING
     }
 
     private fun observeFrames() {
@@ -373,7 +402,6 @@ class FloatingBotOverlayService : Service() {
 
     companion object {
         const val ACTION_SHOW = "com.nonamebelow.bot.action.SHOW_FLOATING_CONTROLS"
-        const val ACTION_START = "com.nonamebelow.bot.action.START_BOT"
         const val ACTION_STOP = "com.nonamebelow.bot.action.STOP_BOT"
         private const val ANALYSIS_INTERVAL_MS = 1_000L
     }
