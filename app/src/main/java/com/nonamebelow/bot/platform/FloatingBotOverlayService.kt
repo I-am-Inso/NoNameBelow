@@ -218,6 +218,7 @@ class FloatingBotOverlayService : Service() {
                     BotRunState.RUNNING -> {
                         if (!engineStarted) {
                             latestEngineEvent = null
+                            rawInputController.resetEmergencyStop()
                             automationEngine.start()
                             engineStarted = true
                         } else if (lastObservedRunState == BotRunState.PAUSED) {
@@ -227,7 +228,7 @@ class FloatingBotOverlayService : Service() {
                     }
                     BotRunState.STOPPED -> if (engineStarted) {
                         engineStarted = false
-                        scope.launch { automationEngine.stop("Остановлен пользователем") }
+                        automationEngine.stop("Остановлен пользователем")
                     }
                     BotRunState.PAUSED -> Unit
                 }
@@ -245,10 +246,7 @@ class FloatingBotOverlayService : Service() {
             }
         }
         scope.launch {
-            BotControlRuntime.diagnostic.collect { detail ->
-                val state = BotControlRuntime.state.value
-                refreshControls()
-            }
+            BotControlRuntime.diagnostic.collect { refreshControls() }
         }
     }
 
@@ -277,8 +275,9 @@ class FloatingBotOverlayService : Service() {
         val label = when {
             state == BotRunState.RUNNING -> "● РАБОТАЕТ"
             state == BotRunState.PAUSED -> "Ⅱ ПАУЗА"
-            captureReady && inputReady -> "○ ГОТОВ К ЗАПУСКУ"
-            else -> "■ ОЖИДАЕТ ЗАХВАТА"
+            !captureReady -> "■ ОЖИДАЕТ ЗАХВАТА"
+            !inputReady -> "⚠ НЕТ ACCESSIBILITY"
+            else -> "○ ГОТОВ К ЗАПУСКУ"
         }
         statusText?.text = "$label\n${BotControlRuntime.diagnostic.value}"
         pauseButton?.isEnabled = captureReady && state == BotRunState.RUNNING
@@ -344,12 +343,15 @@ class FloatingBotOverlayService : Service() {
     }
 
     private fun stopBot() {
-        BotControlRuntime.stop()
         analysisJob?.cancel()
-        scope.launch { automationEngine.stop("Остановлен пользователем") }
-        BotControlRuntime.publishDiagnostic("захват и управление остановлены")
-        startService(Intent(this, MediaProjectionCaptureService::class.java).setAction(MediaProjectionCaptureService.ACTION_STOP))
-        stopSelf()
+        engineStarted = false
+        BotControlRuntime.stop()
+        scope.launch {
+            automationEngine.stop("Остановлен пользователем")
+            BotControlRuntime.publishDiagnostic("захват и управление остановлены")
+            startService(Intent(this, MediaProjectionCaptureService::class.java).setAction(MediaProjectionCaptureService.ACTION_STOP))
+            stopSelf()
+        }
     }
 
     private fun removeOverlay() {
