@@ -20,7 +20,7 @@ Improve recognition reliability without replacing the Kotlin/Android observe-dec
 
 ## Design
 - Keep structural CV/template matching as the primary screen-state and coordinate source.
-- Replace the Latin-only ML Kit backend with Tesseract4Android 4.9.0 / Tesseract 5.5.1, using the Apache-2.0 `rus` fast model bundled in app assets. Copy it once into app-private storage and initialize one reusable Tesseract instance.
+- Replace the Latin-only ML Kit backend with Tesseract4Android 4.9.0 / Tesseract 5.5.1, using the Apache-2.0 `rus` fast model generated into app assets at build time from pinned source commit `923915d4ced2a7235221788285785a29c4a42d4a`, verified against Git blob SHA-1 `b146cb2263acbc6383f8e92ea0ce759537687bb8`. Download and verify it during the build, then copy it once into app-private storage and initialize one reusable Tesseract instance.
 - Run OCR only on bounded relevant regions and off the main thread. Reuse the same instance sequentially; never process concurrently on one native API instance.
 - Read floor-HUD descriptor/layer/total from the existing badge ROI. Preserve the strict parser and two-frame floor identity tracker; propagate OCR confidence.
 - When structural entry-menu analysis returns an ambiguous menu candidate, OCR only the known descend and back button ROIs. `СПУСТИТЬСЯ` and `НАЗАД` may corroborate an open menu only when panel/action/back geometric anchors also pass minimum checks and estimated transforms agree.

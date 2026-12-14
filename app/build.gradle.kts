@@ -1,6 +1,8 @@
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.File
+import java.net.URL
+import java.security.MessageDigest
 import java.util.Base64
 import java.util.zip.GZIPOutputStream
 import javax.imageio.ImageIO
@@ -49,11 +51,58 @@ dependencies {
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.ktx)
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.mlkit.text.recognition)
+    implementation(libs.tesseract4android)
 
     testImplementation(libs.junit)
     testImplementation(kotlin("test"))
 }
+
+
+private const val RUSSIAN_MODEL_URL =
+    "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/923915d4ced2a7235221788285785a29c4a42d4a/rus.traineddata"
+private const val RUSSIAN_MODEL_GIT_BLOB_SHA1 = "b146cb2263acbc6383f8e92ea0ce759537687bb8"
+
+val generatedTesseractAssetsDir = layout.buildDirectory.dir("generated/assets/tesseract")
+val russianTesseractModel = generatedTesseractAssetsDir.map { it.file("tessdata/rus.traineddata") }
+val downloadRussianTesseractModel = tasks.register("downloadRussianTesseractModel") {
+    inputs.property("modelUrl", RUSSIAN_MODEL_URL)
+    inputs.property("modelGitBlobSha1", RUSSIAN_MODEL_GIT_BLOB_SHA1)
+    outputs.file(russianTesseractModel)
+
+    doLast {
+        val target = russianTesseractModel.get().asFile
+
+        fun gitBlobSha1(file: File): String {
+            val digest = MessageDigest.getInstance("SHA-1")
+            digest.update("blob ${file.length()}\\u0000".toByteArray(Charsets.UTF_8))
+            file.inputStream().use { input ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    digest.update(buffer, 0, count)
+                }
+            }
+            return digest.digest().joinToString("") { byte -> "%02x".format(byte.toInt() and 0xFF) }
+        }
+
+        if (target.isFile && gitBlobSha1(target) == RUSSIAN_MODEL_GIT_BLOB_SHA1) return@doLast
+
+        target.parentFile.mkdirs()
+        val temporary = File(target.parentFile, "rus.traineddata.part")
+        URL(RUSSIAN_MODEL_URL).openStream().use { input ->
+            temporary.outputStream().use { output -> input.copyTo(output) }
+        }
+        val actualSha = gitBlobSha1(temporary)
+        check(actualSha == RUSSIAN_MODEL_GIT_BLOB_SHA1) {
+            "Russian Tesseract model checksum mismatch: expected $RUSSIAN_MODEL_GIT_BLOB_SHA1, got $actualSha"
+        }
+        if (target.exists()) check(target.delete()) { "Cannot replace old Russian Tesseract model" }
+        check(temporary.renameTo(target)) { "Cannot install verified Russian Tesseract model" }
+    }
+}
+
+android.sourceSets.getByName("main").assets.srcDir(generatedTesseractAssetsDir)
 
 // Generate compact runtime templates from the original high-resolution references.
 // Full JPEGs stay in docs/ and are never packaged into the APK.
@@ -174,5 +223,5 @@ val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplate
 android.sourceSets.getByName("main").java.srcDir(generatedDungeonEntrySourceDir)
 android.sourceSets.getByName("test").resources.srcDir(generatedDungeonEntryTestResourcesDir)
 tasks.named("preBuild").configure {
-    dependsOn(generateDungeonEntryTemplates)
+    dependsOn(generateDungeonEntryTemplates, downloadRussianTesseractModel)
 }
