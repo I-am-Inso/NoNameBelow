@@ -63,6 +63,26 @@ class GuardedInputControllerTest {
     }
 
     @Test
+    fun focusLossAfterOverlayPreparationBlocksTheTap() = runBlocking {
+        val delegate = RecordingInputController()
+        var targetFocused = true
+        val controller = GuardedInputController(
+            delegate = delegate,
+            isReady = { targetFocused },
+            withTapAccess = { dispatch ->
+                targetFocused = false
+                dispatch()
+            },
+            unavailableReason = "Target app is no longer foreground",
+        )
+
+        val result = controller.tapFramePixel(FramePixelPoint(10, 20, 100, 200))
+
+        assertEquals(InputResult.Failed("Target app is no longer foreground"), result)
+        assertTrue(delegate.framePixelTaps.isEmpty())
+    }
+
+    @Test
     fun legacyNormalizedTapRemainsAvailableForDiagnostics() = runBlocking {
         val delegate = RecordingInputController()
         val controller = GuardedInputController(
