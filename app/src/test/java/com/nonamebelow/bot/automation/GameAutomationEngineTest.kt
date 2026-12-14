@@ -373,7 +373,8 @@ class GameAutomationEngineTest {
 
         assertIs<BotCommand.Wait>(combat.command)
         assertEquals(1, input.points.size)
-        assertEquals(1, input.stopCalls)
+        assertEquals(0, input.stopCalls)
+        assertEquals(1, input.cancelCalls)
         assertTrue(events.any { it.name == "COMBAT_INTERRUPTED_ACTION" })
         assertTrue(
             tracker.expectTransition(start, GridPoint(1, 2), 1L),
@@ -428,6 +429,8 @@ class GameAutomationEngineTest {
     private class RecordingInput : InputController {
         val points = mutableListOf<NormalizedPoint>()
         var stopCalls = 0
+        var cancelCalls = 0
+        override suspend fun cancelPendingAction() { cancelCalls++ }
         override suspend fun tap(normalizedX: Float, normalizedY: Float): InputResult {
             points += NormalizedPoint(normalizedX, normalizedY)
             return InputResult.Dispatched
