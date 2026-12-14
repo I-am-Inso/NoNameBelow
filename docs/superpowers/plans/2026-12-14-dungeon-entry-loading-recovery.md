@@ -8,6 +8,7 @@
 - [x] Wait without input during transient unknown frames; pause after a bounded timeout.
 - [x] Use non-latching cancellation for combat/floor interruptions.
 - [x] Make the overlay transparent and non-touchable during automated taps, restoring its original state in `finally`.
+- [x] Replace separate startup permission buttons with one orchestrated Start action and preserve mandatory Android prompts.
 - [ ] Run CI unit tests and APK build on the pull request.
 - [ ] Review CI failures and correct any regressions.
 - [ ] Update the roadmap with exact commit, PR, CI and APK status.
