@@ -24,6 +24,18 @@ class CombatScreenAnalyzerTest {
     }
 
     @Test
+    fun battleLayoutRemainsRecognizedDuringBriefHealthBarTransition() {
+        val frame = syntheticFrame(
+            Paint(0.015f, 0.015f, 0.19f, 0.13f, 230, 230, 230),
+            Paint(0.70f, 0.08f, 0.85f, 0.21f, 210, 150, 55),
+            Paint(0.85f, 0.08f, 0.99f, 0.21f, 210, 150, 55),
+            Paint(0.02f, 0.82f, 0.98f, 0.995f, 18, 18, 18),
+        )
+
+        assertEquals(CombatVisualState.COMBAT, analyzer.classify(frame))
+    }
+
+    @Test
     fun victoryResultRequiresCenteredBannerAndLightBattlePanel() {
         val frame = syntheticFrame(
             Paint(0.015f, 0.015f, 0.19f, 0.13f, 230, 230, 230),
