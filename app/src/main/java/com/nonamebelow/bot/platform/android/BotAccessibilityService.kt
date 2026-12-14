@@ -35,12 +35,18 @@ class BotAccessibilityService : AccessibilityService() {
     override fun onInterrupt() = Unit
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
-        if (activeService === this) activeService = null
+        if (activeService === this) {
+            activeService = null
+            ForegroundAppRuntime.resetObservation()
+        }
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
-        if (activeService === this) activeService = null
+        if (activeService === this) {
+            activeService = null
+            ForegroundAppRuntime.resetObservation()
+        }
         super.onDestroy()
     }
 
