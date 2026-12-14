@@ -59,8 +59,8 @@
 **Files:** modify `docs/PROJECT_ROADMAP.md`, `docs/adr/ADR-004-native-android-game-bots-and-isometric-navigation-roadmap.md`; CI workflow only if test-report retention is needed.
 - [x] Run the full Android unit-test suite; focused cases are included in the suite.
 - [x] Resolve the shifted-entry-menu regression from CI diagnostics without lowering template thresholds or weakening the test.
-- [x] Run Kotlin core checks and Android unit tests on exact app-code commit `fd7e5157`; APK packaging remains pending a normal CI build commit.
-- [x] Record third-party licenses, CI, commit and unverified device/game OCR behavior; APK size will be recorded after the build.
+- [x] Run Kotlin core checks and all Android unit tests on app-code commit `fd7e5157`; build and package debug APK on exact build commit `cb9d8820` after successful push CI.
+- [x] Record third-party licenses, CI, app/build commits, APK size (33,367,644 bytes), release and SHA-256; device/game OCR behavior remains unverified.
 - [x] Keep PR #10 OPEN/DRAFT; no APK was published before exact-commit CI PASS.
 
 
@@ -71,3 +71,11 @@
 - Added/updated tests cover strong geometry without title contrast, OCR resolution of partial geometry, stale OCR rejection, no OCR-only target, and locked-menu fail-closed behavior.
 - Push CI #653 and PR CI #654 PASS for code commit `fd7e5157` (Kotlin core checks + 159 Android unit tests). The commit was tagged `[no-apk]`; the next normal push commit is intended to build and publish the APK after CI PASS.
 - Physical-device OCR accuracy/latency and real-game entry have not been tested.
+
+
+## APK build result — 2026-12-14
+
+- Push CI #655 and PR CI #656 PASS. Kotlin core checks, all 159 Android unit tests and debug APK packaging succeeded.
+- Published pre-release: `ci-build-655-1`, source commit `cb9d8820c8eac010427f79960b9b5f4a37b3ea74`.
+- APK: 33,367,644 bytes; SHA-256 `ddcf768549b52b75b0996015630cdd2a9045a9dfc515f1c442d829be7e6e0521`.
+- Device install, OCR latency/accuracy and real-game dungeon entry are still pending.

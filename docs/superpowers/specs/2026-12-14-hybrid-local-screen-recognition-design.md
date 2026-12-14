@@ -16,7 +16,7 @@ Improve recognition reliability without replacing the Kotlin/Android observe-dec
 ## Implementation and verification status (2026-12-14)
 - Tesseract runtime/model, floor-HUD integration and entry-button OCR integration are implemented in the existing service/recognizer path; no second OCR engine was added.
 - Entry recognition requires independent panel/action/back anchors and agreeing transforms. Strong anchors can confirm despite weak title contrast; partial anchors require fresh OCR evidence. Locked-menu handling remains fail-closed.
-- Push CI #653 and PR CI #654 PASS on app-code commit `fd7e5157`: Kotlin core checks and 159 Android unit tests. APK packaging was skipped by `[no-apk]`; physical-device OCR accuracy/latency and in-game behavior remain unverified.
+- Push CI #655 and PR CI #656 PASS on build commit `cb9d8820`: Kotlin core checks, 159 Android unit tests and debug APK packaging. Release `ci-build-655-1` is published (33.4 MB; SHA-256 `ddcf768549b52b75b0996015630cdd2a9045a9dfc515f1c442d829be7e6e0521`). Physical-device OCR accuracy/latency and in-game behavior remain unverified.
 
 ## Approaches considered
 1. Keep ML Kit Latin and add a second Cyrillic OCR engine — rejected for now because two OCR runtimes increase APK size, memory and CPU work.

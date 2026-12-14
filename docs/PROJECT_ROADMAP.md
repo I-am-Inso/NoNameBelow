@@ -2,20 +2,22 @@
 
 - **One repository:** [I-am-Inso/NoNameBelowBot](https://github.com/I-am-Inso/NoNameBelowBot). No parallel repository or duplicate project is needed.
 - **Active implementation branch:** `fix/dungeon-entry-loading-and-overlay-safety`; always read the live branch/PR head before writes.
-- **Latest app-code commit:** `fd7e515727a540f1a787260ef9a5cedd3686e9f2`. The code changes in this task are confined to `DungeonEntryTemplateMatcher.kt`, `CombatScreenAnalyzer.kt` and `CombatScreenAnalyzerTest.kt`.
+- **Latest app-code commit:** `fd7e515727a540f1a787260ef9a5cedd3686e9f2`. Code changes for this task are confined to `DungeonEntryTemplateMatcher.kt`, `CombatScreenAnalyzer.kt` and `CombatScreenAnalyzerTest.kt`.
+- **Latest build/documentation commit:** `cb9d8820c8eac010427f79960b9b5f4a37b3ea74`; the application code is identical to the CI-verified app-code commit above.
 - **PR stack:** PR #10 is OPEN/DRAFT and based on PR #9's `feature/minimap-navigation-reliability` branch. PR #9 is the predecessor navigation layer, not a competing project. Do not merge, close, retarget or delete either PR/branch without explicit user approval.
 - **Other open draft PRs:** #4 (autonomous game-loop foundation) and #8 (private GitHub self-updater) are separate tracks; keep them out of this merge sequence until dependencies/relevance are reviewed.
 - **Default branch caveat:** repository default remains `work/android-capture-input-spike`, an older spike. It is not the active line. Do not change repository settings or merge it blindly.
-- **Hybrid local OCR stage C is implemented:** `LocalFloorHudOcrReader` uses Tesseract4Android 4.9.0 / Tesseract 5.5.1 with a pinned Apache-2.0 Russian `tessdata_fast/rus.traineddata` model. The same reusable sequential native reader serves the floor-HUD badge and entry-menu button ROIs. Model retrieval is build-time and hash-verified; runtime processing is on-device, off the main thread and does not upload frames/text.
+- **Hybrid local OCR stage C is implemented:** `LocalFloorHudOcrReader` uses Tesseract4Android 4.9.0 / Tesseract 5.5.1 with a pinned Apache-2.0 Russian `tessdata_fast/rus.traineddata` model. The same reusable sequential native reader serves floor-HUD badge and entry-menu button ROIs. Model retrieval is build-time and hash-verified; runtime processing is on-device, off the main thread and does not upload frames/text.
 - **OCR safety contract:** OCR only corroborates an ambiguous entry-menu candidate. It cannot create a target without independent panel/action/back geometry, agreeing transforms and fresh evidence. Tap coordinates come only from `DungeonEntryTemplateMatcher`. A positively recognized locked menu is never upgraded to open.
 - **Entry-matcher correction:** coarse normalized search is refined in quarter-pixel steps along each frame axis, avoiding integer-ROI rounding errors on tall frames. The title is contextual; strong independent anchors can confirm a menu without title contrast, while partial anchors still need title or OCR evidence. Similarity scores are not calibrated probabilities.
-- **CI for app-code commit `fd7e5157`:** push [#653](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49366525166) and PR [#654](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49366545648) both **PASS**: Kotlin core checks and all 159 Android unit tests. The commit message contained `[no-apk]`, so APK build/release were skipped.
-- **Latest published release:** [`ci-build-609-1`](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-609-1), source `d35d81786c5f6e3f17eaf9a2eb648b8e61e8553f`, SHA-256 `f450476becd77a50ae1d5057f42c06237cdd9ac47ca2ed637aca4e93fecefb66`. It predates stage C and the current matcher corrections.
+- **CI:** push [#655](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49367576789) and PR [#656](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49367593886) both **PASS**: Kotlin core checks, all 159 Android unit tests and debug APK packaging. Push #655 published the APK.
+- **APK:** [download `app-debug.apk`](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-655-1/app-debug.apk) · [release `ci-build-655-1`](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-655-1) · source `cb9d8820c8eac010427f79960b9b5f4a37b3ea74` · 33,367,644 bytes (33.4 MB) · SHA-256 `ddcf768549b52b75b0996015630cdd2a9045a9dfc515f1c442d829be7e6e0521`.
 - **Canonical entry references:** three original JPEGs in `docs/assets/reference/`, all 1220×2712: two open menus and one locked menu. Gradle generates compact runtime templates; the full JPEGs are not APK assets.
-- **Device/game verification:** not yet performed. CI verifies JVM tests/build contracts, not Tesseract accuracy on the physical phone or successful in-game entry.
-- **Next step:** create a normal push commit (without `[no-apk]`) to run Kotlin checks, all Android unit tests, debug APK build and release. Then install that exact APK and verify Russian OCR, both open-menu variants, the locked variant and one controlled entry transition on the phone. Do not merge PRs.
+- **Device/game verification:** not yet performed. CI verifies tests and APK packaging, not Tesseract accuracy on the physical phone or successful in-game entry.
+- **Next step:** install the exact APK above. Verify Russian OCR, both open-menu variants, the locked variant, and one controlled entry transition on the phone; record OCR latency, state transitions and postcondition results. Do not merge PRs.
 
 ---
+
 
 ---
 
