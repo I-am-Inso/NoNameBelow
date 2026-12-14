@@ -1,0 +1,76 @@
+# Live screen recognition and fresh-frame diagnostics Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans or superpowers:subagent-driven-development to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Correct the measured dungeon-entry-menu false negative and make the overlay show whether its screen classification is fresh.
+
+**Architecture:** Extend the existing DungeonScreenRecognizer/CombatScreenAnalyzer and instrument the existing FloatingBotOverlayService frame loop. Keep GameAutomationEngine as the sole observe-decide-act loop; no parallel recognizer or new runtime dependency.
+
+**Tech Stack:** Kotlin, Android MediaProjection, existing JVM unit tests, GitHub Actions.
+
+**Spec:** `docs/superpowers/specs/2026-12-14-live-screen-recognition-design.md`
+
+## Global Constraints
+
+- Keep all game-frame processing and decisions local on-device.
+- Use normalized frame-relative ROIs; do not hard-code device model, resolution or density.
+- Unknown, stale or low-confidence frames must never authorize taps.
+- Keep the existing single in-flight analysis guard and emergency-stop/focus guard.
+- Keep PR #10 OPEN/DRAFT; do not merge or close it.
+
+## Review Focus
+
+- A menu screenshot with a partially textured/gold descend button must still classify correctly without weakening unrelated HOME recognition.
+- A genuine HOME frame must still be classified as HOME and retain its existing target.
+- A loading/combat frame must not be misclassified as HOME due to overlapping decorative colors.
+- A stale frame or recognizer exception must not leave a previous HOME status presented as current.
+- A slow analysis must not cause concurrent processing or allow old queued frames to replace newer observations.
+
+---
+
+### Task 1: Screenshot-backed dungeon-entry recognition regression
+
+**Files:**
+- Create: `app/src/test/resources/fixtures/dungeon-entry-menu-2026-12-14.jpg.b64`
+- Modify: `app/src/test/java/com/nonamebelow/bot/automation/CombatScreenAnalyzerTest.kt`
+- Modify: `app/src/main/java/com/nonamebelow/bot/automation/DungeonScreenRecognizer.kt` (only if state precedence needs adjustment)
+- Modify: `app/src/main/java/com/nonamebelow/bot/automation/CombatScreenAnalyzer.kt`
+
+**Interfaces:**
+- Preserve `CombatScreenAnalyzer.classify(ScreenFrame): CombatVisualState`.
+- Preserve `DungeonScreenRecognizer.recognize(ScreenFrame): GameObservation`.
+- Preserve the existing DESCEND_DUNGEON normalized point (0.50, 0.928).
+
+- [ ] Add a JVM test that decodes the supplied screenshot fixture into a real ScreenFrame and asserts DUNGEON_ENTRY_MENU, not HOME.
+- [ ] Assert the resulting GameObservation exposes DESCEND_DUNGEON at (0.50, 0.928) and no other actionable target.
+- [ ] Run the focused test and verify RED: the current 4.5% descend threshold rejects the real 3.926% frame.
+- [ ] Change only the necessary threshold/precedence so the real screenshot passes while the other structural anchors remain required.
+- [ ] Run focused recognizer tests and verify GREEN, including existing synthetic HOME/menu/loading/combat cases.
+- [ ] Commit the test fixture and recognizer fix.
+
+### Task 2: Fresh-frame analysis telemetry and responsive cadence
+
+**Files:**
+- Modify: `app/src/main/java/com/nonamebelow/bot/platform/FloatingBotOverlayService.kt`
+- Test: add focused pure Kotlin tests only if the frame diagnostic formatter or cadence policy is extracted into a pure helper; do not create a new service/architecture layer.
+
+**Interfaces:**
+- Preserve `CaptureServiceRuntime.frames` and `GameAutomationEngine.process(ScreenFrame)`.
+- Keep one in-flight analysis job; do not process frames concurrently.
+- Keep the engine's maximum-frame-age fail-safe.
+
+- [ ] Track received frames and completed analyses separately.
+- [ ] Display the last analyzed frame timestamp/age and analyzed-frame count in the overlay diagnostic text.
+- [ ] Ensure an analysis result with null observation (including stale-frame rejection) replaces the previous screen label with an explicit unavailable/stale label.
+- [ ] Reduce `ANALYSIS_INTERVAL_MS` from 1000 ms to 250 ms; retain the single in-flight guard.
+- [ ] Verify no old observation is retained after a completed null/stale result and no concurrent analysis can start.
+- [ ] Run the full Android unit-test suite and assembleDebug; inspect the diff and CI result for the exact commit.
+- [ ] Update `docs/PROJECT_ROADMAP.md` with commit, CI, APK/SHA if published, device/game status and next step.
+
+## Verification
+
+- Focused test: `./gradlew testDebugUnitTest --tests 'com.nonamebelow.bot.automation.CombatScreenAnalyzerTest'`
+- Full unit tests: `./gradlew testDebugUnitTest`
+- Build: `./gradlew assembleDebug`
+- GitHub Actions must pass for the exact final source commit before sharing an APK.
+- Phone/game behavior remains unverified until the user installs that exact APK and observes HOME → dungeon-entry menu → descend → loading → floor map.
