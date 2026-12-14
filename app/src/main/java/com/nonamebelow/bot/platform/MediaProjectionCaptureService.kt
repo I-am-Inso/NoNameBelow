@@ -172,6 +172,7 @@ class MediaProjectionCaptureService : Service() {
 
             policy.onCaptureStarted()
             CaptureServiceRuntime.updateState(policy.state)
+            refreshNotification()
         } catch (error: Exception) {
             failCapture(error.message ?: error.javaClass.simpleName)
         }
