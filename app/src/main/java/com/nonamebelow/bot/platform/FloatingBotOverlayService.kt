@@ -45,7 +45,7 @@ import kotlinx.coroutines.withContext
 class FloatingBotOverlayService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val rawInputController = AccessibilityInputController()
-    private val floorHudOcrReader = LocalFloorHudOcrReader()
+    private lateinit var floorHudOcrReader: LocalFloorHudOcrReader
     private val runEventLogger by lazy { RunEventLogger(File(filesDir, "diagnostics")) }
     @Volatile private var latestEngineEvent: String? = null
     private val inputController = GuardedInputController(
@@ -92,8 +92,13 @@ class FloatingBotOverlayService : Service() {
         },
         unavailableReason = "Нет подтверждения, что целевое приложение находится на переднем плане",
     )
-    private val automationEngine = GameAutomationEngine(
-        recognizer = DungeonScreenRecognizer(floorHudReader = floorHudOcrReader),
+    private lateinit var automationEngine: GameAutomationEngine
+
+    private fun createAutomationEngine() = GameAutomationEngine(
+        recognizer = DungeonScreenRecognizer(
+            floorHudReader = floorHudOcrReader,
+            entryMenuTextReader = floorHudOcrReader,
+        ),
         policy = GameAutomationPolicy(),
         input = inputController,
         events = AutomationEventSink { event ->
@@ -123,6 +128,8 @@ class FloatingBotOverlayService : Service() {
             stopSelf()
             return
         }
+        floorHudOcrReader = LocalFloorHudOcrReader(applicationContext)
+        automationEngine = createAutomationEngine()
         createOverlay()
         observeState()
         observeFrames()
@@ -146,8 +153,8 @@ class FloatingBotOverlayService : Service() {
         analysisJob?.cancel()
         if (BotControlRuntime.state.value == BotRunState.RUNNING) BotControlRuntime.pause()
         ForegroundAppRuntime.clearSession()
-        floorHudOcrReader.close()
-        if (engineStarted) scope.launch { automationEngine.stop("Служба управления закрыта") }
+        if (::floorHudOcrReader.isInitialized) floorHudOcrReader.close()
+        if (engineStarted && ::automationEngine.isInitialized) scope.launch { automationEngine.stop("Служба управления закрыта") }
         scope.cancel()
         removeOverlay()
         super.onDestroy()

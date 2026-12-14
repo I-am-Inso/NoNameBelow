@@ -1,6 +1,7 @@
 package com.nonamebelow.bot.automation
 
 import com.nonamebelow.bot.platform.ScreenFrame
+import kotlinx.coroutines.CancellationException
 
 /**
  * Recognizes the dungeon HUD and builds a minimap target only after the player marker
@@ -10,6 +11,7 @@ class DungeonScreenRecognizer(
     private val minimapAnalyzer: MinimapFrameAnalyzer = MinimapFrameAnalyzer(),
     private val floorHudReader: FloorHudFrameReader? = null,
     private val combatScreenAnalyzer: CombatScreenAnalyzer = CombatScreenAnalyzer(),
+    private val entryMenuTextReader: DungeonEntryTextFrameReader? = null,
 ) : GameScreenRecognizer, NavigationMemoryAwareRecognizer {
     private var externalVisitedCells: Set<GridPoint> = emptySet()
     private var externalFailedEdges: Set<NavigationEdge> = emptySet()
@@ -35,7 +37,17 @@ class DungeonScreenRecognizer(
 
     override suspend fun recognize(frame: ScreenFrame): GameObservation {
         // Structural entry/combat states are evaluated before the weaker HOME heuristic.
-        val screen = combatScreenAnalyzer.analyze(frame)
+        var screen = combatScreenAnalyzer.analyze(frame)
+        if (screen.state == CombatVisualState.DUNGEON_ENTRY_MENU_UNCERTAIN) {
+            val evidence = try {
+                entryMenuTextReader?.readEntryMenu(frame)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+            if (evidence != null) screen = combatScreenAnalyzer.analyze(frame, evidence)
+        }
         when (screen.state) {
             CombatVisualState.DUNGEON_ENTRY_MENU -> {
                 previousPlayerCell = null

@@ -34,15 +34,23 @@ class CombatScreenAnalyzer(
 
     fun classify(frame: ScreenFrame): CombatVisualState = analyze(frame).state
 
-    fun analyze(frame: ScreenFrame): CombatScreenRecognition {
-        dungeonEntryMenuRecognition(frame)?.let { return it }
+    fun analyze(frame: ScreenFrame): CombatScreenRecognition = analyze(frame, null)
+
+    fun analyze(
+        frame: ScreenFrame,
+        entryMenuOcrEvidence: DungeonEntryOcrEvidence?,
+    ): CombatScreenRecognition {
+        dungeonEntryMenuRecognition(frame, entryMenuOcrEvidence)?.let { return it }
         if (isCombatResult(frame)) return CombatScreenRecognition(CombatVisualState.COMBAT_RESULT)
         if (isActiveCombat(frame)) return CombatScreenRecognition(CombatVisualState.COMBAT)
         if (isDungeonEntry(frame)) return CombatScreenRecognition(CombatVisualState.DUNGEON_ENTRY)
         return CombatScreenRecognition(CombatVisualState.NONE)
     }
 
-    private fun dungeonEntryMenuRecognition(frame: ScreenFrame): CombatScreenRecognition? {
+    private fun dungeonEntryMenuRecognition(
+        frame: ScreenFrame,
+        entryMenuOcrEvidence: DungeonEntryOcrEvidence?,
+    ): CombatScreenRecognition? {
         val title = ratio(frame, ENTRY_MENU_TITLE_ROI, ::isLightNeutralPixel)
         val minimap = ratio(frame, ENTRY_MENU_MINIMAP_ROI, ::isWarmGoldPixel)
         if (minimap >= MAX_ENTRY_MENU_MINIMAP_GOLD_RATIO) return null
@@ -78,6 +86,23 @@ class CombatScreenAnalyzer(
             return CombatScreenRecognition(
                 state = CombatVisualState.DUNGEON_ENTRY_MENU_CLOSED,
                 diagnostics = entryDiagnostics(title, minimap, match, "locked"),
+            )
+        }
+
+        // OCR can resolve an ambiguous menu, but only with independent geometric anchors.
+        // A positively recognized locked menu is handled above and can never be upgraded.
+        val openOcrConfirmed = entryMenuOcrEvidence?.confirmsOpenMenu == true &&
+            match.openPanel.score >= PARTIAL_ANCHOR_SCORE &&
+            match.openDescend.score >= PARTIAL_ANCHOR_SCORE &&
+            match.backButton.score >= PARTIAL_ANCHOR_SCORE &&
+            match.openPanel.score >= match.lockedPanel.score &&
+            match.openDescend.score >= match.lockedDescend.score &&
+            openTransformAgrees
+        if (openOcrConfirmed) {
+            return CombatScreenRecognition(
+                state = CombatVisualState.DUNGEON_ENTRY_MENU,
+                descendTarget = match.openDescendTarget(),
+                diagnostics = entryDiagnostics(title, minimap, match, "open-ocr"),
             )
         }
 
