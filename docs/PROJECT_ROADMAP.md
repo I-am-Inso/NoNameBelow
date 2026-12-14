@@ -13,13 +13,33 @@
 - **CI:** push [#655](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49367576789) and PR [#656](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49367593886) both **PASS**: Kotlin core checks, all 159 Android unit tests and debug APK packaging. Push #655 published the APK.
 - **APK:** [download `app-debug.apk`](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-655-1/app-debug.apk) · [release `ci-build-655-1`](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-655-1) · source `cb9d8820c8eac010427f79960b9b5f4a37b3ea74` · 33,367,644 bytes (33.4 MB) · SHA-256 `ddcf768549b52b75b0996015630cdd2a9045a9dfc515f1c442d829be7e6e0521`.
 - **Canonical entry references:** three original JPEGs in `docs/assets/reference/`, all 1220×2712: two open menus and one locked menu. Gradle generates compact runtime templates; the full JPEGs are not APK assets.
-- **Device/game verification:** not yet performed. CI verifies tests and APK packaging, not Tesseract accuracy on the physical phone or successful in-game entry.
-- **Next step:** install the exact APK above. Verify Russian OCR, both open-menu variants, the locked variant, and one controlled entry transition on the phone; record OCR latency, state transitions and postcondition results. Do not merge PRs.
+- **Device/game verification:** first supervised real-game run on `ci-build-655-1` confirmed HOME → open dungeon-entry menu → loading → FLOOR_MAP and `POSTCONDITION_CONFIRMED FLOOR_MAP`. One `MAP_FRONTIER` action was dispatched, but the user stopped 7.774 seconds later, before the configured 15-second movement timeout; no movement confirmation was logged. Russian OCR/floor identity initialization and navigation are still not device-verified.
+- **Next step:** perform one supervised frontier-movement check on the installed APK; let the 15-second movement postcondition finish or stop immediately after a clear movement result. Then check why no `FLOOR_IDENTITY_INITIALIZED` event appeared. Do not merge PRs.
 
 ---
 
 
 ---
+
+## 2026-12-14 — First supervised on-device dungeon entry verified
+
+The user installed and launched release [ci-build-655-1](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-655-1). The supplied JSONL log confirms a real in-game transition from HOME through the dungeon-entry menu and loading screen to FLOOR_MAP on a 1220×2712 captured frame.
+
+Observed sequence:
+- Initial screen was classified HOME (0.96). Seven following frames were classified COMBAT before HOME was detected again. No input was sent during these COMBAT observations.
+- ENTER_DUNGEON was dispatched at frame pixel (1032,865), normalized (0.847,0.319). One COMBAT observation about 144 ms later caused COMBAT_INTERRUPTED_ACTION and cleared the pending HOME→DUNGEON_ENTRY_MENU postcondition. The log alone cannot determine whether this was a transient real combat-like frame or a false-positive combat classification.
+- A later open entry menu was recognized twice from structural templates. Open panel/action/back scores were approximately 0.996/0.966/0.997 and then 1.000/1.000/1.000; locked-template scores were substantially lower. Diagnostics say `entry-menu=open`, not `open-ocr`: this run verifies geometric template recognition, not Russian entry-button OCR.
+- DESCEND_DUNGEON was dispatched at (612,2522), normalized (0.502,0.930). Six UNKNOWN frames during loading were followed by DUNGEON_ENTRY (0.93), FLOOR_MAP (0.91) and POSTCONDITION_CONFIRMED FLOOR_MAP. This directly confirms that the game accepted the entry sequence and reached the minimap screen.
+- The log contains no `FLOOR_IDENTITY_INITIALIZED`. The HUD OCR/tracker therefore did not establish two independent consistent readings meeting its confidence threshold during this run; the exact OCR failure cause is not available from the compact event log.
+- After stable FLOOR_MAP observations, the bot dispatched one MAP_FRONTIER action at (390,1166), normalized (0.32,0.43). There is no `MOVEMENT_PROGRESS` or `MOVEMENT_CONFIRMED` event. The user stopped the bot 7.774 seconds after dispatch, before the engine's 15-second movement postcondition timeout. No movement failure should be inferred from this truncated observation window.
+
+Assessment:
+- **Verified on device/in game:** HOME entry tap, open-menu template recognition, descend tap, loading wait, transition to FLOOR_MAP and floor-map postcondition.
+- **Not verified:** Russian OCR accuracy on this device, floor identity initialization, player localization stability after the frontier tap, game-field direction correctness, minimap long-distance navigation or autonomous exploration.
+- The transient COMBAT observations are a watch item, not a confirmed defect. They caused WAIT/cancellation rather than unsafe input, and the bot subsequently recovered to the correct menu. Do not change combat thresholds from this log alone.
+- Keep the current APK/code unchanged for now. The next meaningful test is one supervised frontier movement, allowing the full 15-second verification window or stopping immediately after a clear movement outcome. Look for `MOVEMENT_CONFIRMED`, `MOVEMENT_PROGRESS`, `NAVIGATION_EDGE_FAILED` or `MOVEMENT_TIMEOUT`.
+
+The installed APK is release `ci-build-655-1`, built from `cb9d8820c8eac010427f79960b9b5f4a37b3ea74`, SHA-256 `ddcf768549b52b75b0996015630cdd2a9045a9dfc515f1c442d829be7e6e0521`. This is a partial supervised device validation; M2/M3 and full-run acceptance remain open.
 
 ## 2026-12-14 — High-resolution dungeon-entry reference set verified
 

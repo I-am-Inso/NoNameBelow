@@ -10,6 +10,23 @@ Date: 2026-12-14
 - Movement is not reliable yet: sometimes the character appears to move in the wrong direction or does not move.
 - This is a partial device validation only. Autonomous exploration is not accepted.
 
+## First supervised device run — release ci-build-655-1 (2026-12-14)
+
+The user installed and launched the current debug APK. The log proves the complete entry interaction through the dungeon map, but not the first navigation movement.
+
+- HOME was observed and the ENTER_DUNGEON gesture was dispatched at frame pixel (1032,865), normalized (0.847,0.319).
+- Seven COMBAT observations occurred before HOME was detected again. A further COMBAT observation about 144 ms after ENTER_DUNGEON caused `COMBAT_INTERRUPTED_ACTION`, cancelling the pending first transition check. No extra tap was dispatched during the COMBAT state. The log alone cannot establish whether these were false positives or real short-lived transitional visuals.
+- The open entry menu was recognized on two successive frames by generated geometry templates. Open panel/action/back scores were about 0.996/0.966/0.997 and then 1.000/1.000/1.000; locked variants scored much lower. Diagnostics contain `entry-menu=open`, not `open-ocr`, so the menu was confirmed geometrically; Russian entry-button OCR was not demonstrated by this run.
+- DESCEND_DUNGEON was dispatched at frame pixel (612,2522), normalized (0.502,0.930). Six UNKNOWN observations during loading were followed by DUNGEON_ENTRY, FLOOR_MAP and `POSTCONDITION_CONFIRMED FLOOR_MAP`. The entry sequence is verified in the real game.
+- No `FLOOR_IDENTITY_INITIALIZED` event was recorded. The HUD OCR/tracker did not establish two independent consistent readings above its confidence threshold during this run. The compact JSONL does not reveal whether OCR returned null, malformed text or low confidence.
+- One `MAP_FRONTIER` action was dispatched at frame pixel (390,1166), normalized (0.32,0.43). No `MOVEMENT_PROGRESS` or `MOVEMENT_CONFIRMED` followed. The user stopped 7.774 seconds after dispatch, before the engine's 15-second movement timeout. This is an incomplete observation window, not proof of failed movement.
+
+**Verified:** real-game HOME → entry menu → descend → loading → FLOOR_MAP postcondition.
+
+**Still unverified:** Russian OCR accuracy, floor identity initialization, stable player localization, frontier direction, a completed movement postcondition and long-distance minimap navigation. Keep current code unchanged until one supervised movement result is collected. On the next run, check for `MOVEMENT_CONFIRMED`, `MOVEMENT_PROGRESS`, `NAVIGATION_EDGE_FAILED` or `MOVEMENT_TIMEOUT`; stop after a clear outcome rather than permitting a long unattended run.
+
+APK: [ci-build-655-1](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-655-1), built from `cb9d8820c8eac010427f79960b9b5f4a37b3ea74`; SHA-256 `ddcf768549b52b75b0996015630cdd2a9045a9dfc515f1c442d829be7e6e0521`.
+
 ## Correct control model: hybrid minimap + game-field navigation
 
 Both input surfaces are valid and useful; neither should be disabled globally.

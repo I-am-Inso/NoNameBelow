@@ -79,3 +79,11 @@
 - Published pre-release: `ci-build-655-1`, source commit `cb9d8820c8eac010427f79960b9b5f4a37b3ea74`.
 - APK: 33,367,644 bytes; SHA-256 `ddcf768549b52b75b0996015630cdd2a9045a9dfc515f1c442d829be7e6e0521`.
 - Device install, OCR latency/accuracy and real-game dungeon entry are still pending.
+
+
+## First real-device result — 2026-12-14
+
+- User installed release `ci-build-655-1` and confirmed it reached the in-game floor map.
+- Log confirms two-frame geometric open-menu match, DESCEND dispatch, loading UNKNOWN wait, DUNGEON_ENTRY, FLOOR_MAP and `POSTCONDITION_CONFIRMED FLOOR_MAP`.
+- Entry diagnostics did not contain `open-ocr`; Russian entry-button OCR was not exercised. No `FLOOR_IDENTITY_INITIALIZED` event appeared during the repeated FLOOR_MAP frames, so the HUD OCR path is not yet validated on device.
+- One MAP_FRONTIER action was dispatched; the user stopped 7.774 seconds later, before the 15-second movement timeout. No movement success/failure can be concluded.
