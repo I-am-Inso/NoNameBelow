@@ -12,11 +12,11 @@
 - [ ] Run CI unit tests and APK build on the pull request.
 - [ ] Review CI failures and correct any regressions.
 - [ ] Update the roadmap with exact commit, PR, CI and APK status.
-- [ ] Install and verify on the Redmi Note 10 Pro; confirm menu tap, loading recovery and at least one autonomous movement in-game.
+- [ ] Install and verify on an available Android phone; confirm menu tap, loading recovery and at least one autonomous movement in-game.
 ## Follow-up audit — 2026-12-14
 
 - [x] Re-check the entire HOME → entry-menu → loading → floor-map action/postcondition chain.
 - [x] Add an engine-level regression test proving the entry-menu state leads to the second tap and loading remains wait-only.
 - [x] Change the HOME action postcondition from FLOOR_MAP to DUNGEON_ENTRY_MENU; keep DESCEND_DUNGEON postcondition at FLOOR_MAP.
 - [ ] Confirm CI unit tests and debug APK build for the final branch head.
-- [ ] Verify the exact APK on Redmi Note 10 Pro and confirm the full entry sequence in-game.
+- [ ] Verify the exact APK on an Android phone and confirm the full entry sequence in-game.
