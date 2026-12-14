@@ -1,7 +1,7 @@
 # Foreground app focus guard
 
 Date: 2026-12-14
-Status: Proposed — awaiting user approval
+Status: Accepted — implemented in code; CI verified; device test pending
 
 ## Intent
 
