@@ -3,7 +3,7 @@ package com.nonamebelow.bot.automation
 import com.nonamebelow.bot.platform.ScreenFrame
 
 /**
- * Structural, on-device recognition of the three non-map dungeon screens visible in
+ * Structural, on-device recognition of the entry menu, loading, and combat screens visible in
  * the supplied gameplay capture. It uses only normalized regions of the current frame.
  *
  * A positive state requires multiple independent visual anchors. A partial or ambiguous
