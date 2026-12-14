@@ -17,7 +17,7 @@ The roadmap is the project's canonical high-level source of truth. Do not rely o
 
 - **One repository:** `I-am-Inso/NoNameBelowBot`. Do not create parallel repositories for this project.
 - **Use this branch for all new work:** `fix/dungeon-entry-loading-and-overlay-safety`.
-- **Current head:** `0132cada8f7bcf3a748ae4f4d83a18dbb33db896` (`feat: generate dungeon templates from high-res references`).
+- **Current branch head:** `05f6aa349dfc94e5cf487af0185cad2d75fcb20a` (documentation reconciliation only). **Latest app-code commit:** `0132cada8f7bcf3a748ae4f4d83a18dbb33db896` (`feat: generate dungeon templates from high-res references`).
 - **PR #10:** OPEN/DRAFT; base `feature/minimap-navigation-reliability`. PR #9 is the predecessor/base navigation layer of PR #10, not a separate active project. Do not merge, close, retarget or delete either PR/branch without explicit user approval.
 - **Current CI:** push #589 and PR #590 failed in Android unit tests; Kotlin core checks passed. APK build/release were skipped. No APK exists for the current head. Investigate the test failure before proceeding.
 - **Latest published release:** `ci-build-587-1`, source `363d7fefcf0984bd9a7949dc67ba1dd25975b8dc`; it predates the current template-generator commit.
