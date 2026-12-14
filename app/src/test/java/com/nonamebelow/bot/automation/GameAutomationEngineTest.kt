@@ -434,4 +434,39 @@ class GameAutomationEngineTest {
         }
         override suspend fun stop() { stopCalls++ }
     }
+
+    @Test
+    fun unknownTransitionWaitsForMapAndOnlyPausesAfterGracePeriod() = runBlocking {
+        var now = 1_000L
+        var state = GameState.UNKNOWN
+        val input = RecordingInput()
+        val engine = GameAutomationEngine(
+            recognizer = GameScreenRecognizer {
+                GameObservation(state, if (state == GameState.UNKNOWN) 0f else 0.95f, emptyList(),
+                    frame(it.capturedAtMillis).capturedAtMillis, 100, 100)
+            },
+            policy = GameAutomationPolicy(),
+            input = input,
+            events = AutomationEventSink {},
+            clockMillis = { now },
+            unknownStateTimeoutMillis = 2_000L,
+        )
+        engine.start()
+
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        now = 2_500L
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        now = 3_100L
+        assertIs<BotCommand.Pause>(engine.process(frame(now)).command)
+
+        engine.resume()
+        state = GameState.DUNGEON_ENTRY
+        now = 4_000L
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        state = GameState.FLOOR_MAP
+        now = 5_000L
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        assertTrue(input.points.isEmpty())
+    }
+
 }
