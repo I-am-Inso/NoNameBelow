@@ -8,6 +8,7 @@ import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import com.nonamebelow.bot.platform.DisplayCoordinateMapper
+import com.nonamebelow.bot.platform.FramePixelPoint
 import com.nonamebelow.bot.platform.InputController
 import com.nonamebelow.bot.platform.InputResult
 import com.nonamebelow.bot.platform.NormalizedPoint
@@ -46,18 +47,37 @@ class BotAccessibilityService : AccessibilityService() {
         return size
     }
 
-    internal suspend fun dispatchTapForController(point: NormalizedPoint): InputResult = withContext(Dispatchers.Main.immediate) {
-        val size = try {
-            displaySize()
-        } catch (error: Exception) {
-            return@withContext InputResult.Failed("Unable to read display dimensions: ${error.message}")
-        }
-        val pixel = try {
-            DisplayCoordinateMapper.toPixels(point, size.x, size.y)
-        } catch (error: IllegalArgumentException) {
-            return@withContext InputResult.Failed(error.message ?: "Invalid display dimensions")
+    internal suspend fun dispatchTapForController(point: NormalizedPoint): InputResult =
+        withContext(Dispatchers.Main.immediate) {
+            val size = try {
+                displaySize()
+            } catch (error: Exception) {
+                return@withContext InputResult.Failed("Unable to read display dimensions: ${error.message}")
+            }
+            val pixel = try {
+                DisplayCoordinateMapper.toPixels(point, size.x, size.y)
+            } catch (error: IllegalArgumentException) {
+                return@withContext InputResult.Failed(error.message ?: "Invalid display dimensions")
+            }
+            dispatchPixelTap(pixel)
         }
 
+    internal suspend fun dispatchTapForController(point: FramePixelPoint): InputResult =
+        withContext(Dispatchers.Main.immediate) {
+            val size = try {
+                displaySize()
+            } catch (error: Exception) {
+                return@withContext InputResult.Failed("Unable to read display dimensions: ${error.message}")
+            }
+            val pixel = try {
+                DisplayCoordinateMapper.toDisplayPixels(point, size.x, size.y)
+            } catch (error: IllegalArgumentException) {
+                return@withContext InputResult.Failed(error.message ?: "Invalid captured-frame geometry")
+            }
+            dispatchPixelTap(pixel)
+        }
+
+    private suspend fun dispatchPixelTap(pixel: com.nonamebelow.bot.platform.PixelPoint): InputResult {
         val path = Path().apply { moveTo(pixel.x.toFloat(), pixel.y.toFloat()) }
         val duration = ViewConfiguration.getTapTimeout().toLong().coerceAtLeast(1L)
         val gesture = GestureDescription.Builder()
@@ -86,7 +106,7 @@ class BotAccessibilityService : AccessibilityService() {
                 }
             }
         }
-        result ?: InputResult.Failed("Timed out waiting for Android gesture result")
+        return result ?: InputResult.Failed("Timed out waiting for Android gesture result")
     }
 
     companion object {
@@ -112,6 +132,12 @@ class AccessibilityInputController : InputController {
         } catch (error: IllegalArgumentException) {
             return InputResult.Failed(error.message ?: "Invalid normalized coordinates")
         }
+        val service = BotAccessibilityService.current() ?: return InputResult.NotEnabled
+        return service.dispatchTapForController(point)
+    }
+
+    override suspend fun tapFramePixel(point: FramePixelPoint): InputResult {
+        if (emergencyStopped.get()) return InputResult.Failed("Emergency stop is active")
         val service = BotAccessibilityService.current() ?: return InputResult.NotEnabled
         return service.dispatchTapForController(point)
     }
