@@ -34,30 +34,39 @@ class DungeonScreenRecognizer(
     private val frontierObjectiveTracker = FrontierObjectiveTracker()
 
     override suspend fun recognize(frame: ScreenFrame): GameObservation {
-        // Explicit structural screens take precedence over the weaker HOME color heuristic.
-        when (combatScreenAnalyzer.classify(frame)) {
+        // Structural entry/combat states are evaluated before the weaker HOME heuristic.
+        val screen = combatScreenAnalyzer.analyze(frame)
+        when (screen.state) {
             CombatVisualState.DUNGEON_ENTRY_MENU -> {
                 previousPlayerCell = null
                 stablePlayerFrames = 0
+                val descendTarget = screen.descendTarget
+                    ?: return observation(frame, GameState.UNKNOWN, UNKNOWN_CONFIDENCE, screen.diagnostics)
                 return GameObservation(
                     state = GameState.DUNGEON_ENTRY_MENU,
                     stateConfidence = 0.96f,
                     targets = listOf(
                         DetectedTarget(
                             kind = GameTarget.DESCEND_DUNGEON,
-                            point = com.nonamebelow.bot.platform.NormalizedPoint(0.50f, 0.928f),
+                            point = descendTarget,
                             confidence = 0.96f,
                         ),
                     ),
                     capturedAtMillis = frame.capturedAtMillis,
                     frameWidth = frame.width,
                     frameHeight = frame.height,
+                    recognitionDiagnostics = screen.diagnostics,
                 )
             }
             CombatVisualState.DUNGEON_ENTRY_MENU_CLOSED -> {
                 previousPlayerCell = null
                 stablePlayerFrames = 0
-                return observation(frame, GameState.DUNGEON_ENTRY_LOCKED, ENTRY_LOCKED_CONFIDENCE)
+                return observation(frame, GameState.DUNGEON_ENTRY_LOCKED, ENTRY_LOCKED_CONFIDENCE, screen.diagnostics)
+            }
+            CombatVisualState.DUNGEON_ENTRY_MENU_UNCERTAIN -> {
+                previousPlayerCell = null
+                stablePlayerFrames = 0
+                return observation(frame, GameState.UNKNOWN, UNKNOWN_CONFIDENCE, screen.diagnostics)
             }
             CombatVisualState.DUNGEON_ENTRY -> {
                 previousPlayerCell = null
@@ -183,13 +192,19 @@ class DungeonScreenRecognizer(
         )
     }
 
-    private fun observation(frame: ScreenFrame, state: GameState, confidence: Float) = GameObservation(
+    private fun observation(
+        frame: ScreenFrame,
+        state: GameState,
+        confidence: Float,
+        diagnostics: String? = null,
+    ) = GameObservation(
         state = state,
         stateConfidence = confidence,
         targets = emptyList(),
         capturedAtMillis = frame.capturedAtMillis,
         frameWidth = frame.width,
         frameHeight = frame.height,
+        recognitionDiagnostics = diagnostics,
     )
 
     /** Convert a confirmed open grid cell into a normalized tap inside the minimap. */

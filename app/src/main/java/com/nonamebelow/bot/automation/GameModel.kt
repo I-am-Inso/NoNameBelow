@@ -64,6 +64,7 @@ data class GameObservation(
     val navigationProposal: NavigationProposal? = null,
     val floorHudReading: FloorHudReading? = null,
     val floorCoverageEvidence: FloorCoverageEvidence? = null,
+    val recognitionDiagnostics: String? = null,
 ) {
     init {
         require(stateConfidence.isFinite() && stateConfidence in 0f..1f)

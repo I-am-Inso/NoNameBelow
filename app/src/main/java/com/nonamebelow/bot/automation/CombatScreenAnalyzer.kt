@@ -1,22 +1,28 @@
 package com.nonamebelow.bot.automation
 
+import com.nonamebelow.bot.platform.NormalizedPoint
 import com.nonamebelow.bot.platform.ScreenFrame
 
 /**
- * Structural, on-device recognition of the entry menu, loading, and combat screens visible in
- * the supplied gameplay capture. It uses only normalized regions of the current frame.
- *
- * A positive state requires multiple independent visual anchors. A partial or ambiguous
- * match returns NONE so the caller can keep the bot in its fail-safe UNKNOWN state.
+ * Local multi-anchor recognition of dungeon-entry, loading and combat screens.
+ * Text/color ratios are context signals; the menu decision requires independently matched
+ * panel, action and back-button anchors with a consistent geometric transform.
  */
 enum class CombatVisualState {
     NONE,
     DUNGEON_ENTRY_MENU,
     DUNGEON_ENTRY_MENU_CLOSED,
+    DUNGEON_ENTRY_MENU_UNCERTAIN,
     DUNGEON_ENTRY,
     COMBAT,
     COMBAT_RESULT,
 }
+
+data class CombatScreenRecognition(
+    val state: CombatVisualState,
+    val descendTarget: NormalizedPoint? = null,
+    val diagnostics: String? = null,
+)
 
 class CombatScreenAnalyzer(
     private val sampleStep: Int = DEFAULT_SAMPLE_STEP,
@@ -26,13 +32,77 @@ class CombatScreenAnalyzer(
         require(sampleStep >= 1)
     }
 
-    fun classify(frame: ScreenFrame): CombatVisualState {
-        dungeonEntryMenuState(frame)?.let { return it }
-        if (isCombatResult(frame)) return CombatVisualState.COMBAT_RESULT
-        if (isActiveCombat(frame)) return CombatVisualState.COMBAT
-        if (isDungeonEntry(frame)) return CombatVisualState.DUNGEON_ENTRY
-        return CombatVisualState.NONE
+    fun classify(frame: ScreenFrame): CombatVisualState = analyze(frame).state
+
+    fun analyze(frame: ScreenFrame): CombatScreenRecognition {
+        dungeonEntryMenuRecognition(frame)?.let { return it }
+        if (isCombatResult(frame)) return CombatScreenRecognition(CombatVisualState.COMBAT_RESULT)
+        if (isActiveCombat(frame)) return CombatScreenRecognition(CombatVisualState.COMBAT)
+        if (isDungeonEntry(frame)) return CombatScreenRecognition(CombatVisualState.DUNGEON_ENTRY)
+        return CombatScreenRecognition(CombatVisualState.NONE)
     }
+
+    private fun dungeonEntryMenuRecognition(frame: ScreenFrame): CombatScreenRecognition? {
+        val title = ratio(frame, ENTRY_MENU_TITLE_ROI, ::isLightNeutralPixel)
+        val minimap = ratio(frame, ENTRY_MENU_MINIMAP_ROI, ::isWarmGoldPixel)
+        if (minimap >= MAX_ENTRY_MENU_MINIMAP_GOLD_RATIO) return null
+
+        val match = dungeonEntryTemplateMatcher.scores(frame)
+        val openTransformAgrees = dungeonEntryTemplateMatcher.transformsAgree(
+            match.openPanel, match.openDescend, match.backButton,
+        )
+        val lockedTransformAgrees = dungeonEntryTemplateMatcher.transformsAgree(
+            match.lockedPanel, match.lockedDescend, match.backButton,
+        )
+        val titleConfirmed = title >= MIN_ENTRY_MENU_TITLE_RATIO
+
+        val openConfirmed = titleConfirmed &&
+            match.openPanel.score >= MIN_ENTRY_PANEL_OPEN_TEMPLATE_SCORE &&
+            match.openDescend.score >= MIN_ENTRY_BUTTON_TEMPLATE_SCORE &&
+            match.backButton.score >= MIN_ENTRY_BACK_TEMPLATE_SCORE &&
+            openTransformAgrees
+        if (openConfirmed) {
+            return CombatScreenRecognition(
+                state = CombatVisualState.DUNGEON_ENTRY_MENU,
+                descendTarget = match.openDescendTarget(),
+                diagnostics = entryDiagnostics(title, minimap, match, "open"),
+            )
+        }
+
+        val lockedConfirmed = titleConfirmed &&
+            match.lockedPanel.score >= MIN_ENTRY_PANEL_LOCKED_TEMPLATE_SCORE &&
+            match.lockedDescend.score >= MIN_ENTRY_BUTTON_TEMPLATE_SCORE &&
+            match.backButton.score >= MIN_ENTRY_BACK_TEMPLATE_SCORE &&
+            lockedTransformAgrees
+        if (lockedConfirmed) {
+            return CombatScreenRecognition(
+                state = CombatVisualState.DUNGEON_ENTRY_MENU_CLOSED,
+                diagnostics = entryDiagnostics(title, minimap, match, "locked"),
+            )
+        }
+
+        val structuralAnchors = listOf(
+            maxOf(match.openPanel.score, match.lockedPanel.score) >= PARTIAL_ANCHOR_SCORE,
+            maxOf(match.openDescend.score, match.lockedDescend.score) >= PARTIAL_ANCHOR_SCORE,
+            match.backButton.score >= PARTIAL_ANCHOR_SCORE,
+        ).count { it }
+        val menuLike = (title >= PARTIAL_TITLE_RATIO && structuralAnchors >= 1) ||
+            structuralAnchors >= 2
+        if (!menuLike) return null
+
+        return CombatScreenRecognition(
+            state = CombatVisualState.DUNGEON_ENTRY_MENU_UNCERTAIN,
+            diagnostics = entryDiagnostics(title, minimap, match, "ambiguous"),
+        )
+    }
+
+    private fun entryDiagnostics(
+        title: Float,
+        minimap: Float,
+        scores: DungeonEntryTemplateMatcher.Scores,
+        result: String,
+    ): String =
+        "entry-menu=$result title=$title minimap=$minimap ${scores.diagnostic()}"
 
     private fun isActiveCombat(frame: ScreenFrame): Boolean {
         val redHealth = ratio(frame, ENEMY_HEALTH_ROI, ::isRedHealthPixel)
@@ -65,21 +135,6 @@ class CombatScreenAnalyzer(
             leftControl >= MIN_BATTLE_CONTROL_GOLD_RATIO &&
             rightControl >= MIN_BATTLE_CONTROL_GOLD_RATIO &&
             floorBadge >= MIN_FLOOR_BADGE_TEXT_RATIO
-    }
-
-    private fun dungeonEntryMenuState(frame: ScreenFrame): CombatVisualState? {
-        val title = ratio(frame, ENTRY_MENU_TITLE_ROI, ::isLightNeutralPixel)
-        val minimap = ratio(frame, ENTRY_MENU_MINIMAP_ROI, ::isWarmGoldPixel)
-        if (title < MIN_ENTRY_MENU_TITLE_RATIO || minimap >= MAX_ENTRY_MENU_MINIMAP_GOLD_RATIO) return null
-        val match = dungeonEntryTemplateMatcher.scores(frame)
-        if (match.backButton < MIN_ENTRY_BACK_TEMPLATE_SCORE) return null
-        return when {
-            match.openPanel >= MIN_ENTRY_PANEL_OPEN_TEMPLATE_SCORE &&
-                match.openDescend >= MIN_ENTRY_BUTTON_TEMPLATE_SCORE -> CombatVisualState.DUNGEON_ENTRY_MENU
-            match.lockedPanel >= MIN_ENTRY_PANEL_LOCKED_TEMPLATE_SCORE &&
-                match.lockedDescend >= MIN_ENTRY_BUTTON_TEMPLATE_SCORE -> CombatVisualState.DUNGEON_ENTRY_MENU_CLOSED
-            else -> null
-        }
     }
 
     private fun isDungeonEntry(frame: ScreenFrame): Boolean {
@@ -152,7 +207,6 @@ class CombatScreenAnalyzer(
         const val LIGHT_NEUTRAL_MIN_CHANNEL = 135
         const val LIGHT_NEUTRAL_MAX_SPREAD = 105
 
-        // These regions are normalized to the captured frame, not a phone model or density.
         val ENEMY_HEALTH_ROI = Roi(0.55f, 0.455f, 0.89f, 0.555f)
         val BATTLE_LOG_ROI = Roi(0.02f, 0.82f, 0.98f, 0.995f)
         val BATTLE_LEFT_CONTROL_ROI = Roi(0.70f, 0.08f, 0.85f, 0.21f)
@@ -173,11 +227,12 @@ class CombatScreenAnalyzer(
         const val MIN_RESULT_BANNER_RATIO = 0.045f
         const val MAX_RESULT_PANEL_DARK_RATIO = 0.08f
         const val MIN_ENTRY_MENU_TITLE_RATIO = 0.060f
-        // Normalized-correlation similarity scores; these are not probability estimates.
         const val MIN_ENTRY_PANEL_OPEN_TEMPLATE_SCORE = 0.82f
         const val MIN_ENTRY_PANEL_LOCKED_TEMPLATE_SCORE = 0.90f
         const val MIN_ENTRY_BUTTON_TEMPLATE_SCORE = 0.90f
         const val MIN_ENTRY_BACK_TEMPLATE_SCORE = 0.90f
+        const val PARTIAL_ANCHOR_SCORE = 0.70f
+        const val PARTIAL_TITLE_RATIO = 0.03f
         const val MAX_ENTRY_MENU_MINIMAP_GOLD_RATIO = 0.020f
         const val MIN_ENTRY_TRANSITION_TITLE_RATIO = 0.10f
         const val MIN_ENTRY_TRANSITION_LAYER_RATIO = 0.10f

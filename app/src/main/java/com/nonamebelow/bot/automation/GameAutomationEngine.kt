@@ -179,7 +179,11 @@ class GameAutomationEngine(
                 FloorIdentityUpdate.UNKNOWN, FloorIdentityUpdate.UNCHANGED -> Unit
             }
         }
-        events.record(AutomationEvent("OBSERVATION", "${observation.state} confidence=${observation.stateConfidence}", now))
+        val observationDetail = buildString {
+            append("${observation.state} confidence=${observation.stateConfidence}")
+            observation.recognitionDiagnostics?.let { append(" | ").append(it) }
+        }
+        events.record(AutomationEvent("OBSERVATION", observationDetail, now))
 
         if (observation.state == GameState.UNKNOWN) {
             if (initialTapCandidateState != null) {
