@@ -55,31 +55,22 @@
 
 ## 6. GitHub и ветки
 
-## Current active development line (2026-12-14)
+## Current active development line (2026-12-15)
 
-- **One source repository:** `I-am-Inso/NoNameBelowBot`; do not create parallel repos.
-- **Only active work branch:** `fix/dungeon-entry-loading-and-overlay-safety`.
-- **Current branch head:** read the live PR #10 head / branch ref before each write. **Latest app-code commit:** `c00e3db93ba6d9de908453ad1a0d0283bd06047d` (one-tap local diagnostics export). **Latest test-fix commit:** `0b7e58060313314cce89207f1a7e52bf451b8b56` (JSON escaping regression in the export test).
-- **PR #9:** OPEN/DRAFT; navigation reliability scope, head `feature/minimap-navigation-reliability`, base `feature/navigation-rework-diagnostics`.
-- **PR #10:** OPEN/DRAFT; dungeon entry and autonomous floor-engine scope, based on PR #9's `feature/minimap-navigation-reliability`. These are distinct, intentionally stacked scopes in the same repository. Keep both separate; do not merge, close, retarget or delete either without explicit user approval.
-- **Current CI:** push run [#49491572270](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49491572270) and PR run [#49491579921](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49491579921) both **PASS** for exact head `0b7e58060313314cce89207f1a7e52bf451b8b56`: Kotlin core checks and full Android unit-test suite. APK build/publication was intentionally skipped via `[no-apk]`.
-- **Latest published release:** [`ci-build-715-1`](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-715-1), source `2ef49206ba64dfbfc35762a383ae5c8b0099c8be`, asset [`app-debug.apk`](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-715-1/app-debug.apk), size 33,384,028 bytes, SHA-256 `8f2d89a9973905f8dd936978b0df8c7480ccb8393472f79d6ae7b280b0de6439`. This APK predates the evidence-gating changes and is not a test build for them.
-- **Default branch warning:** repository default remains `work/android-capture-input-spike`, an older spike. It is not the current work line. Always specify `fix/dungeon-entry-loading-and-overlay-safety` explicitly in GitHub reads/writes. Do not change repository settings without explicit approval.
-- **Hybrid local OCR (stage C):** implemented in the existing `LocalFloorHudOcrReader` using Tesseract4Android 4.9.0 / Tesseract 5.5.1 and the pinned Apache-2.0 Russian `tessdata_fast` model. One reusable sequential native instance serves floor-HUD and entry-button ROIs; OCR runs off the main thread and locally. It never supplies tap coordinates or independently authorizes descent.
-- **Entry-menu safeguards:** open/locked state uses panel, action and back-button templates with a consistent frame transform. The title is contextual; three strong anchors may confirm the menu without it, while partial geometry needs fresh OCR evidence. Locked menus never expose a descend target. The matcher refines coarse offsets in quarter-pixel steps to avoid tall-frame pixel-rounding errors.
-- Three original 1220×2712 JPEG references are committed in `docs/assets/reference/` and indexed in the README, roadmap, spec, plan and ADR-006. The Gradle task generates compact runtime templates from these originals; full JPEGs stay out of APK assets.
-- **APK download:** https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-655-1/app-debug.apk
-- **Device/game evidence (2026-12-15):** HOME → open dungeon-entry menu → loading → DUNGEON_ENTRY → FLOOR_MAP was confirmed on the installed CI APK; the open menu used structural panel/action/Back matching and the matcher-derived descend tap. This does not validate the locked variant, HUD OCR, movement or full run. Re-check the active branch head before every write.
-
-
-
-- GitHub — основной источник кода, истории версий, CI, APK и проектной памяти.
-- Работай в актуальной целевой feature-ветке или отдельной ветке задачи; перед записью убедись, что ветка и её head не изменились.
-- Не перезаписывай чужие/пользовательские изменения и не делай force-push без отдельного разрешения.
-- Существенные изменения оформляй отдельными понятными коммитами и PR.
-- Не сливай и не закрывай PR, не меняй его base и не удаляй ветки без явного разрешения пользователя.
-- Не публикуй APK, пока CI не прошёл для точного коммита, из которого он собран.
-- В отчёте давай прямую ссылку на APK/Release и SHA-256, если APK создан. Не давай ссылку на промежуточный артефакт, требующий недоступной авторизации, если доступна прямая ссылка GitHub Release.
+- **One source repository:** `I-am-Inso/NoNameBelowBot`; no parallel repositories.
+- **Only active work branch:** `fix/dungeon-entry-loading-and-overlay-safety`. GitHub default remains the obsolete `work/android-capture-input-spike`; never use it implicitly.
+- **Baseline head before this documentation/build-validation commit:** `122b380f290a11c2bd7a1b12d0a5f4e6ef384593`. Re-read the live PR #10 head before every write.
+- **Latest application-code commit:** `c00e3db93ba6d9de908453ad1a0d0283bd06047d` (one-tap local JSONL log export). **Latest test-fix commit:** `0b7e58060313314cce89207f1a7e52bf451b8b56`. Later commits through the baseline are documentation-only.
+- **PR #9:** OPEN/DRAFT; navigation reliability predecessor; head `41c9bc303c936b9b7a8e499d442551e40b95492d`, base `8472a93e1f712a6a4eb5f5d226fd930d11634df7`.
+- **PR #10:** OPEN/DRAFT; autonomous floor engine and dungeon-entry controls; head is the active branch baseline above, base is PR #9 head `41c9bc303c936b9b7a8e499d442551e40b95492d`. Preserve the two-PR stack; do not merge, close or retarget without explicit user approval.
+- **CI for baseline head:** push [#757](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49492201905) and PR [#758](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49492212067) PASS on exact SHA `122b380f290a11c2bd7a1b12d0a5f4e6ef384593` (Kotlin core checks + full Android unit tests). Both skipped APK packaging because the commit contained `[no-apk]`.
+- **Latest release before current build-validation task:** [`ci-build-715-1`](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-715-1), source `2ef49206ba64dfbfc35762a383ae5c8b0099c8be`, APK [direct download](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-715-1/app-debug.apk), 33,384,028 bytes, SHA-256 `8f2d89a9973905f8dd936978b0df8c7480ccb8393472f79d6ae7b280b0de6439`. It predates the latest floor-evidence/typed-obstruction/diagnostics-export source and is not a validation APK for it.
+- **Last game-verified APK:** [`ci-build-655-1`](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-655-1), source `cb9d8820c8eac010427f79960b9b5f4a37b3ea74`, SHA-256 `ddcf768549b52b75b0996015630cdd2a9045a9dfc515f1c442d829be7e6e0521`; it verified entry through FLOOR_MAP only.
+- **Hybrid exploration:** keep the current minimap geometry/planner as the only navigation layer and the semantic graph as the floor objective layer. Main game-field taps explore short frontiers; minimap taps are allowed only inside currently revealed, confirmed WALKABLE routes.
+- **FULL_CLEAR:** not 100% map coverage. Only a typed two-frame detector proof may resolve a BLOCKED FRONTIER. Failed movement/timeouts/no-progress are not obstruction proof; blocked room/chest/stairs and uncertain required work remain unresolved.
+- **Local OCR:** pinned Russian Tesseract model runs on-device; OCR corroborates labels/counters but never creates tap coordinates or independently authorizes descent.
+- **Remaining recognition gap:** live recognizer does not produce room/passage/door/chest/stairs observations and does not confirm frontier exhaustion. No representative positive/hard-negative fixtures are committed. The existing arched-door media are candidates only; the user plans to provide a proper closed-door reference. Do not fabricate detector fixtures.
+- **Next validation:** generate a debug APK from the current green source tree; supervise one bounded frontier move through the full 15-second postcondition window, inspect HUD floor identity initialization, and exercise the `Лог` export/share button. A successful movement test is not a full-floor pass.
 
 ## 7. Проверка и формулировки статуса
 
