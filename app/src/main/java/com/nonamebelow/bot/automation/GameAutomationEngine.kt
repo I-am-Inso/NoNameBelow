@@ -206,41 +206,39 @@ class GameAutomationEngine(
         // objectives or semantic memory. Other screens can carry stale recognizer output.
         if (observation.state == GameState.FLOOR_MAP) {
             observation.floorCoverageEvidence?.let(floorCoverageTracker::applyEvidence)
+            observation.semanticObservations.forEach { semanticObservation ->
+                if (semanticObservation.floorSessionId != semanticGraph.floorSessionId) {
+                    events.record(AutomationEvent(
+                        "SEMANTIC_EVIDENCE_REJECTED",
+                        "staleFloorSession=${semanticObservation.floorSessionId} currentFloorSession=${semanticGraph.floorSessionId} kind=${semanticObservation.kind} frame=${semanticObservation.evidence.sourceFrameId}",
+                        now,
+                    ))
+                } else {
+                    val alreadyPresent = semanticGraph.snapshot().nodes.any {
+                        it.kind == semanticObservation.kind && it.associationKey == semanticObservation.associationKey
+                    }
+                    val node = semanticGraph.observe(semanticObservation)
+                    if (node != null && !alreadyPresent) {
+                        when (node.kind) {
+                            SemanticNodeKind.ROOM -> floorCoverageTracker.discover(node.id, FloorObjectiveKind.ROOM, node.cell)
+                            SemanticNodeKind.CHEST -> floorCoverageTracker.discover(node.id, FloorObjectiveKind.CHEST, node.cell)
+                            SemanticNodeKind.STAIRS -> floorCoverageTracker.discover(node.id, FloorObjectiveKind.STAIRS, node.cell)
+                            SemanticNodeKind.PASSAGE, SemanticNodeKind.DOOR, SemanticNodeKind.POINT_OF_INTEREST -> Unit
+                        }
+                        events.record(AutomationEvent(
+                            "SEMANTIC_NODE_CONFIRMED",
+                            "id=${node.id} kind=${node.kind} cell=${node.cell} frames=${node.evidence.joinToString(",") { it.sourceFrameId.toString() }}",
+                            now,
+                        ))
+                    }
+                }
+            }
         } else if (observation.floorCoverageEvidence != null || observation.semanticObservations.isNotEmpty()) {
             events.record(AutomationEvent(
                 "FLOOR_EVIDENCE_REJECTED",
                 "state=${observation.state} coverage=${observation.floorCoverageEvidence != null} semantic=${observation.semanticObservations.size}",
                 now,
             ))
-        }
-        if (observation.state == GameState.FLOOR_MAP) {
-            observation.semanticObservations.forEach { semanticObservation ->
-                if (semanticObservation.floorSessionId != semanticGraph.floorSessionId) {
-                events.record(AutomationEvent(
-                    "SEMANTIC_EVIDENCE_REJECTED",
-                    "staleFloorSession=${semanticObservation.floorSessionId} currentFloorSession=${semanticGraph.floorSessionId} kind=${semanticObservation.kind} frame=${semanticObservation.evidence.sourceFrameId}",
-                    now,
-                ))
-            } else {
-                val alreadyPresent = semanticGraph.snapshot().nodes.any {
-                    it.kind == semanticObservation.kind && it.associationKey == semanticObservation.associationKey
-                }
-                val node = semanticGraph.observe(semanticObservation)
-                if (node != null && !alreadyPresent) {
-                    when (node.kind) {
-                        SemanticNodeKind.ROOM -> floorCoverageTracker.discover(node.id, FloorObjectiveKind.ROOM, node.cell)
-                        SemanticNodeKind.CHEST -> floorCoverageTracker.discover(node.id, FloorObjectiveKind.CHEST, node.cell)
-                        SemanticNodeKind.STAIRS -> floorCoverageTracker.discover(node.id, FloorObjectiveKind.STAIRS, node.cell)
-                        SemanticNodeKind.PASSAGE, SemanticNodeKind.DOOR, SemanticNodeKind.POINT_OF_INTEREST -> Unit
-                    }
-                    events.record(AutomationEvent(
-                        "SEMANTIC_NODE_CONFIRMED",
-                        "id=${node.id} kind=${node.kind} cell=${node.cell} frames=${node.evidence.joinToString(",") { it.sourceFrameId.toString() }}",
-                        now,
-                    ))
-                }
-                }
-            }
         }
         val observationDetail = buildString {
             append("state=${observation.state} confidence=${observation.stateConfidence}")

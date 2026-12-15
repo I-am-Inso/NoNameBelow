@@ -123,7 +123,7 @@ class GameAutomationEngineTest {
     fun combatHudReadingsCannotConfirmFloorTransitionOrResetCoverage() = runBlocking {
         var now = 1_000L
         var state = GameState.FLOOR_MAP
-        var identity = requireNotNull(FloorHudTextParser.parse("T2", "I", "/10", 0.95f))
+        var reading = requireNotNull(FloorHudTextParser.parse("T2", "I", "/10", 0.95f))
         val coverage = FloorCoverageTracker()
         val events = mutableListOf<AutomationEvent>()
         val recognizer = GameScreenRecognizer { frame ->
@@ -134,7 +134,7 @@ class GameAutomationEngineTest {
                 capturedAtMillis = frame.capturedAtMillis,
                 frameWidth = 100,
                 frameHeight = 100,
-                floorHudReading = FloorHudReading(identity, 0.99f, frame.capturedAtMillis),
+                floorHudReading = reading.copy(confidence = 0.99f, sourceFrameTimestampMillis = frame.capturedAtMillis),
             )
         }
         val engine = GameAutomationEngine(
@@ -151,7 +151,7 @@ class GameAutomationEngineTest {
         engine.process(frame(now))
         coverage.discover("room:keep", FloorObjectiveKind.ROOM, GridPoint(4, 5))
 
-        identity = requireNotNull(FloorHudTextParser.parse("T2", "II", "/10", 0.95f))
+        reading = requireNotNull(FloorHudTextParser.parse("T2", "II", "/10", 0.95f))
         state = GameState.COMBAT
         now += 1_000L
         engine.process(frame(now))
