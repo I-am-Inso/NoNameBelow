@@ -35,39 +35,55 @@ class MinimapRealScreenshotValidationTest {
             ExpectedPlayer("chest-right", 9, GridPoint(33, 48)),
         )
         val analyzer = MinimapFrameAnalyzer()
+        val report = mutableListOf<String>()
+        val failures = mutableListOf<String>()
 
         references.forEach { reference ->
             val analysis = analyzer.analyze(loadFrameFixture("minimap-reference-" + reference.index))
-            assertNotNull(
-                reference.name + ": player marker missing; walkable=" + analysis.walkableCellCount,
-                analysis.playerCell,
-            )
-            val player = requireNotNull(analysis.playerCell)
-            assertTrue(
-                reference.name + ": detected player " + player + " differs from annotated " + reference.player,
-                abs(player.x - reference.player.x) <= PLAYER_CELL_TOLERANCE &&
-                    abs(player.y - reference.player.y) <= PLAYER_CELL_TOLERANCE,
-            )
-            assertTrue(
-                reference.name + ": player cell is not confirmed WALKABLE",
-                analysis.grid.isTraversable(player, MinimapFrameAnalyzer.MINIMUM_GRID_CONFIDENCE),
-            )
-            assertTrue(
-                reference.name + ": only " + analysis.walkableCellCount + " WALKABLE cells",
-                analysis.walkableCellCount >= MINIMUM_WALKABLE_CELLS,
-            )
-            assertTrue(
-                reference.name + ": no reachable frontier route",
-                analysis.routeProposal != null && analysis.routeProposal.path.size >= 2,
-            )
-            assertEquals(player, requireNotNull(analysis.routeProposal).path.first())
-            assertTrue(
-                reference.name + ": route contains a non-WALKABLE cell",
-                requireNotNull(analysis.routeProposal).path.all {
-                    analysis.grid.isTraversable(it, MinimapFrameAnalyzer.MINIMUM_GRID_CONFIDENCE)
-                },
-            )
+            val player = analysis.playerCell
+            val route = analysis.routeProposal
+            report += reference.name + ": player=" + player +
+                ", expected=" + reference.player +
+                ", confidence=" + analysis.playerConfidence +
+                ", walkable=" + analysis.walkableCellCount +
+                ", routeLength=" + (route?.path?.size ?: 0)
+
+            if (player == null) {
+                failures += reference.name + ": player marker missing"
+            } else {
+                if (abs(player.x - reference.player.x) > PLAYER_CELL_TOLERANCE ||
+                    abs(player.y - reference.player.y) > PLAYER_CELL_TOLERANCE
+                ) {
+                    failures += reference.name + ": detected " + player +
+                        " differs from annotated " + reference.player
+                }
+                if (!analysis.grid.isTraversable(player, MinimapFrameAnalyzer.MINIMUM_GRID_CONFIDENCE)) {
+                    failures += reference.name + ": player cell is not confirmed WALKABLE"
+                }
+            }
+            if (analysis.walkableCellCount < MINIMUM_WALKABLE_CELLS) {
+                failures += reference.name + ": only " + analysis.walkableCellCount + " WALKABLE cells"
+            }
+            if (route == null || route.path.size < 2) {
+                failures += reference.name + ": no reachable frontier route"
+            } else {
+                if (player != null && route.path.first() != player) {
+                    failures += reference.name + ": route does not start at the detected player cell"
+                }
+                if (route.path.any {
+                        !analysis.grid.isTraversable(it, MinimapFrameAnalyzer.MINIMUM_GRID_CONFIDENCE)
+                    }
+                ) {
+                    failures += reference.name + ": route contains a non-WALKABLE cell"
+                }
+            }
         }
+
+        assertTrue(
+            "Real minimap results:\\n" + report.joinToString("\\n") +
+                "\\nFailures:\\n" + failures.joinToString("\\n"),
+            failures.isEmpty(),
+        )
     }
 
     @Test
