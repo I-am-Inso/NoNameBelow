@@ -1,3 +1,19 @@
+## Development update — 2026-12-15: floor evidence and transition safety
+
+- **Active line:** `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT based on PR #9's `feature/minimap-navigation-reliability`. PR #9 remains OPEN/DRAFT for navigation reliability. Their scopes remain separate; no merge, close or retarget was performed.
+- **Latest app-code commit:** `45cf4f91c2e3600f35f2d0c5961dd4c4015d2cf6`.
+- **Root cause fixed:** `GameAutomationEngine` previously applied `floorCoverageEvidence` and `semanticObservations` before validating the classified screen. Regression tests reproduced that UNKNOWN and COMBAT frames could add completed objectives and semantic nodes. Full ledger/graph mutations are now accepted only from positively classified `FLOOR_MAP` observations.
+- **Floor transition safety:** HUD floor identity is now observed only on `FLOOR_MAP`. Any intervening UNKNOWN/loading/combat/menu state clears a pending candidate without changing the current identity, so two non-consecutive map readings cannot confirm a transition.
+- **Exit evidence boundary:** a recognized `FLOOR_EXIT` may contribute only `stairsConfirmedReachable` for the immediate descent decision. Its objective list and `frontierScanComplete` are ignored; the existing ledger must already be satisfied from map evidence. The engine emits `FLOOR_EXIT_STAIRS_EVIDENCE` for this limited input and rejects semantic updates from the exit overlay.
+- **Regression tests:** added/updated tests for UNKNOWN and COMBAT evidence rejection, accepted FLOOR_MAP evidence, combat HUD readings not resetting the floor, consecutive map-frame transition debounce, and floor-exit stairs-only evidence. Existing semantic graph/combat/floor-transition and movement tests remain in the full suite.
+- **CI:** push [#49472373632](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49472373632) and PR [#49472380399](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49472380399) both **PASS** on exact commit `45cf4f91c2e3600f35f2d0c5961dd4c4015d2cf6` (Kotlin core checks and Android unit tests). APK build/publication was intentionally skipped; no APK was produced for this change.
+- **Latest published APK:** [`ci-build-715-1`](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-715-1), source `2ef49206ba64dfbfc35762a383ae5c8b0099c8be`, SHA-256 `8f2d89a9973905f8dd936978b0df8c7480ccb8393472f79d6ae7b280b0de6439`. It predates this safety fix; do not use it to verify the new behavior.
+- **Device/game verification:** no new phone/game test. The only confirmed live segment remains HOME → dungeon-entry menu → loading → FLOOR_MAP on the older `ci-build-655-1`. Movement and full dungeon completion are still unverified.
+- **Current blockers:** `DungeonScreenRecognizer` does not yet produce semantic room/door/chest/stairs observations, and it always reports `frontierScanComplete=false`. Repository references cover dungeon-entry menus only; there are no real positive/negative room, closed-door, chest or stairs frames. Do not invent detectors or mark unknown areas complete.
+- **Next:** continue only with evidence-backed work that can be validated without fabricated game imagery. When the closed-door detector becomes the next real blocker, use the user's planned in-game reference screenshot; then implement and test the door/blocked-frontier producer without treating generic no-progress as proof of a closed door.
+
+---
+
 ## Development update — 2026-12-15: FULL_CLEAR and frontier replanning corrected
 
 - **User-defined completion semantics:** FULL_CLEAR is not 100% map coverage. A positively confirmed inaccessible passage may be excluded from reachable exploration, but this never marks unknown rooms or loot beyond it as completed.

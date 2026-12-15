@@ -97,11 +97,11 @@ Do not create the optional semantic-observation files if an equivalent existing 
 - `observe` accepts only CONFIRMED detector evidence, requires two distinct sourceFrameId values with the same floorSessionId/kind/associationKey before creating a confirmed node, and returns null for candidate/absent/ambiguous evidence. Node IDs are deterministic within a floor session from kind + associationKey.
 - IDs are floor-session scoped and stable after confirmation; ambiguous evidence cannot merge entities or create actionable tap targets.
 
-- [ ] **Step 1: Write failing tests** for `ambiguousEvidenceDoesNotCreateConfirmedNode`, `twoIndependentFramesCanConfirmCandidate`, `confirmedNodeSurvivesWeakerLaterObservation`, `sameRoomObservationsMergeOnlyWithStableAssociation`, `differentRoomsDoNotMergeByTitleAlone`, `edgesRequireConfirmedEndpoints`, and `newFloorResetClearsOnlyFloorLocalGraph`.
+- [x] **Step 1: Add graph regression tests.** Combined tests cover candidate/ambiguous rejection, two independent confirmed frames, duplicate-frame rejection, monotonic confirmed nodes, confirmed edge endpoints and floor reset.
 - [ ] **Step 2: Run** `.\gradlew.bat :app:testDebugUnitTest --tests "*FloorSemanticGraphTest"`. Expected: tests fail because the graph does not exist.
-- [ ] **Step 3: Implement the graph** with immutable snapshots and deterministic local IDs. Association must use a stable detector-provided identity/region key plus temporal evidence; never merge on title text or raw one-frame coordinates alone. Require independent fresh frame IDs for confirmation.
-- [ ] **Step 4: Run graph and coverage tests.** Expected: all graph lifecycle and merge tests pass.
-- [ ] **Step 5: Commit** as `feat: add floor-local semantic graph`.
+- [x] **Step 3: Implement the graph** with immutable snapshots and deterministic local IDs. Association must use a stable detector-provided identity/region key plus temporal evidence; never merge on title text or raw one-frame coordinates alone. Require independent fresh frame IDs for confirmation.
+- [x] **Step 4: Run graph and coverage tests.** The full Android unit-test suite passed in PR CI #49472380399.
+- [x] **Step 5: Commit** — implementation is included in `328d43975732f36a9f876d9a378e85b3cbf250bb` and subsequent PR #10 commits.
 
 ### Task 3: Make minimap and game-field movement contracts explicit
 
@@ -117,12 +117,12 @@ Do not create the optional semantic-observation files if an equivalent existing 
 - Keep `GameTarget.MAP_FRONTIER` for clicking the main game field to move toward/reveal a frontier.
 - `NavigationProposal` must carry the current map revision and enough route evidence to prove that the selected minimap destination and route are confirmed WALKABLE; it must not be accepted on endpoint coordinates alone.
 
-- [ ] **Step 1: Write failing tests** named `longRouteUsesMinimapOnlyForConfirmedOpenDestination`, `minimapTapRejectedWhenDestinationIsUnknown`, `minimapTapRejectedWhenAnyRouteCellIsUnknown`, `minimapTapRejectedWhenRouteRevisionIsStale`, `shortFrontierUsesGameFieldTarget`, and `unknownFrontierNeverBecomesMinimapTarget`. Assert distinct targets and no input for unsafe minimap proposals.
+- [x] **Step 1: Add movement contract regression tests.** Existing combined policy tests cover confirmed long minimap routes, unknown cells anywhere in the route, stale-frame rejection, short game-field frontier movement and safe fallback/wait behavior.
 - [ ] **Step 2: Run** `.\gradlew.bat :app:testDebugUnitTest --tests "*GameAutomationPolicyTest"`. Expected: new validation cases fail before implementation.
-- [ ] **Step 3: Implement fail-closed validation.** For long routes, the tap point must map inside the current minimap ROI and into a WALKABLE cell meeting the existing minimum confidence; all route cells and directed edges must be valid in the same map revision. If not, return Wait/Pause; never silently convert to a game-field tap unless a fresh frontier target exists.
-- [ ] **Step 4: Verify game-field behavior remains independent.** Short frontier approaches still use a fresh game-field target from the recognizer, and unknown cells are never clicked on the minimap.
-- [ ] **Step 5: Run** policy, route planner, minimap analyzer and navigation progress tests. Expected: existing BFS and blocked-edge behavior remains intact.
-- [ ] **Step 6: Commit** as `fix: validate minimap destinations against confirmed open map`.
+- [x] **Step 3: Implement fail-closed validation.** For long routes, the tap point must map inside the current minimap ROI and into a WALKABLE cell meeting the existing minimum confidence; all route cells and directed edges must be valid in the same map revision. If not, return Wait/Pause; never silently convert to a game-field tap unless a fresh frontier target exists.
+- [x] **Step 4: Verify game-field behavior remains independent.** Short frontier approaches still use a fresh game-field target from the recognizer, and unknown cells are never clicked on the minimap.
+- [x] **Step 5: Run** policy, route planner, minimap analyzer and navigation progress tests. The full Android unit-test suite passed in PR CI #49472380399.
+- [x] **Step 6: Commit** — implementation is included in `328d43975732f36a9f876d9a378e85b3cbf250bb` and subsequent PR #10 commits.
 
 ### Task 4: Integrate graph and objective lifecycle with the existing engine
 
@@ -137,11 +137,11 @@ Do not create the optional semantic-observation files if an equivalent existing 
 - Engine updates floor graph/ledger only from confirmed evidence; combat cancels pending actions but preserves the current floor session.
 - Floor graph/coverage reset occurs only after a positively confirmed floor identity transition, not on map revision, pause/resume or temporary UNKNOWN.
 
-- [ ] **Step 1: Write failing integration tests** named `incrementalMapRevisionPreservesSemanticGraphAndCoverage`, `combatCancelsPendingMoveButPreservesFloorObjectives`, `unknownFrameDoesNotMutateSemanticCompletion`, `confirmedFloorTransitionResetsGraphExactlyOnce`, and `pauseResumePreservesFloorSession`.
+- [x] **Step 1: Add integration regression coverage.** Equivalent combined tests cover two-frame graph confirmation, combat preservation/cancellation, UNKNOWN/COMBAT evidence rejection, HUD transition debounce, confirmed floor reset and pause/resume memory. A dedicated combined map-revision + semantic-ledger test remains a follow-up.
 - [ ] **Step 2: Run** `.\gradlew.bat :app:testDebugUnitTest --tests "*GameAutomationEngineTest" --tests "*NavigationProgressTrackerTest"`. Expected: new lifecycle assertions fail.
-- [ ] **Step 3: Integrate the graph** as a floor-session dependency with explicit lifecycle hooks; do not introduce a second input controller, scheduler or movement loop.
-- [ ] **Step 4: Run** engine, navigation, graph and coverage tests. Expected: one coherent floor-session lifecycle, no duplicate resets.
-- [ ] **Step 5: Commit** as `feat: preserve semantic floor state across exploration`.
+- [x] **Step 3: Integrate the graph** as a floor-session dependency with explicit lifecycle hooks; no second input controller, scheduler or movement loop was introduced.
+- [x] **Step 4: Run** engine, navigation, graph and coverage tests. The full Android unit-test suite passed in PR CI #49472380399.
+- [x] **Step 5: Commit** — integration and safety corrections are in `328d43975732f36a9f876d9a378e85b3cbf250bb` through `45cf4f91c2e3600f35f2d0c5961dd4c4015d2cf6`.
 
 ### Task 5: Add evidence-backed room and passage discovery
 
@@ -154,10 +154,10 @@ Do not create the optional semantic-observation files if an equivalent existing 
 - A detector result must be one of candidate, confirmed, absent or ambiguous, with detector ID, frame ID, quality and normalized bounding region.
 - A confirmed room/passage observation may create/update graph nodes and grid associations; candidate/ambiguous observations cannot become objectives or tap targets.
 
-- [ ] **Step 1: Inspect the exact recognition pipeline and committed reference assets** on the active branch. Record the available representative positive and negative frames and their licenses/source.
+- [x] **Step 1: Inspect the exact recognition pipeline and committed reference assets.** The repository contains three 1220×2712 dungeon-entry menu references only; no room/passage/door positive-negative pairs are present.
 - [ ] **Step 2: If evidence is sufficient, write tests** for stable room association across two independent frames, ambiguous title/doorway rejection, occlusion, different room instances sharing a title, and graph association to the confirmed player region.
 - [ ] **Step 3: Implement one bounded-ROI local room/passage detector** using existing pixel/template/OCR infrastructure only. OCR is corroboration; target coordinates come from visual geometry.
-- [ ] **Step 4: If repository evidence is insufficient, do not invent a detector or fabricate fixtures.** Keep the graph interface and discovery producer behind a disabled/unwired boundary, document the exact missing representative references, and proceed only with tasks that do not claim room detection.
+- [x] **Step 4: Evidence is insufficient.** No room/passage detector or semantic producer is wired; no detector or synthetic game fixtures were fabricated. The missing references are representative room/passage/door gameplay frames.
 - [ ] **Step 5: Run focused recognition and graph integration tests.** Expected: positives and hard negatives are both covered; no detector output can authorize a tap from an ambiguous frame.
 - [ ] **Step 6: Commit** as `feat: recognize stable room and passage evidence` only if the detector is genuinely backed by repository evidence; otherwise commit the bounded interface/documentation separately.
 
@@ -172,10 +172,10 @@ Do not create the optional semantic-observation files if an equivalent existing 
 - Chest lifecycle: `CANDIDATE → DISCOVERED → APPROACHING → INTERACTION_PENDING → OPENED | EMPTY | LOCKED | UNCERTAIN`.
 - A chest target is actionable only from current-frame confirmed geometry and a reachable route; opening requires a fresh visual postcondition.
 
-- [ ] **Step 1: Search repository assets and recognition code for real chest positive/negative references.** Do not infer a chest detector from dungeon-entry images.
+- [x] **Step 1: Search repository assets and recognition code.** No chest positive/negative gameplay references exist; dungeon-entry images are not valid chest fixtures.
 - [ ] **Step 2: Write tests** for stable discovery, safe approach, one interaction dispatch, opened/reward postcondition, locked/empty outcome, occlusion and timeout.
 - [ ] **Step 3: Implement the state workflow** using the existing single-action/postcondition engine. Never mark a chest complete because it disappeared or because a tap was dispatched.
-- [ ] **Step 4: If suitable references are absent, leave the chest detector disabled and request only the missing game reference set when this task becomes the blocker.** Do not fabricate sample frames or use cloud detection.
+- [x] **Step 4: No suitable references exist.** Chest detection remains unwired; request real in-game references only when chest recognition becomes the active blocker. No fabricated fixtures or cloud detection.
 - [ ] **Step 5: Run focused tests** and existing combat/reward regression tests.
 - [ ] **Step 6: Commit** as `feat: verify chest objective interactions` only when positive/negative evidence supports the detector.
 
@@ -192,7 +192,7 @@ Do not create the optional semantic-observation files if an equivalent existing 
 - [ ] **Step 1: Write tests** for stairs candidate vs confirmed, unreachable stairs, unresolved objective, strict full clear, FAST_EXIT distinction, failed descent postcondition and exactly-once floor reset.
 - [ ] **Step 2: Implement the stairs workflow** with the same single-action/postcondition mechanism as entry; OCR may corroborate floor identity but never supply tap coordinates.
 - [ ] **Step 3: Verify the next floor** from stable screen/HUD/minimap evidence before clearing prior floor graph/ledger.
-- [ ] **Step 4: If stairs reference evidence is unavailable, keep descent gated and document the blocker rather than guessing a target.**
+- [x] **Step 4: No stairs references exist.** Stairs detection remains unwired and descent stays gated; no guessed target is created.**
 - [ ] **Step 5: Run all floor, graph, engine and screen-recognition tests.**
 - [ ] **Step 6: Commit** as `feat: gate floor descent on verified full clear`.
 
@@ -214,7 +214,7 @@ Do not create the optional semantic-observation files if an equivalent existing 
 ## Execution notes
 
 - Work only on `fix/dungeon-entry-loading-and-overlay-safety`; verify live head before every write.
-- The latest known PR #10 head before this plan is `a4e1801e10c2e86002d3cd092961971fa9d1d605`; PR #10 remains OPEN/DRAFT, based on PR #9. Re-read branch head before each commit.
-- The latest published APK remains `ci-build-655-1` from the older verified build commit; it does not include this design/plan and has not verified movement.
+- Latest verified PR #10 app-code head: `45cf4f91c2e3600f35f2d0c5961dd4c4015d2cf6`; PR #10 remains OPEN/DRAFT, based on PR #9. Re-read branch head before each write.
+- The latest published APK is `ci-build-715-1` from `2ef49206ba64dfbfc35762a383ae5c8b0099c8be`; it predates the evidence-gating fixes and does not verify movement.
 - The current user clarification is normative: the player may be directed by tapping either the main game field or the minimap, but minimap taps are legal only on confirmed open/revealed area.
 - Do not implement a speculative detector without real positive/negative game evidence. Keep the next deliverable useful and testable even if visual-reference collection blocks later object detectors.
