@@ -1,0 +1,60 @@
+# Compact floating bot controls
+
+Date: 2026-12-15
+Status: Approved by direct implementation request; implementation pending
+
+## Intent
+
+Reduce the always-visible overlay so it no longer hides a substantial part of the game screen, while keeping the four essential actions available and preserving safe game-input pass-through.
+
+## Goals
+
+- Default to a compact 48×48 dp floating launcher.
+- Expanded controls fit in a compact panel approximately 224 dp wide and 110–120 dp high.
+- Keep Start/Resume, Pause, Stop and Log available in the expanded panel with at least 48 dp touch targets.
+- Show only a one-line status by default; detailed frame/engine diagnostics are opt-in.
+- Keep the panel draggable. Collapse/expand changes presentation only and must not change bot, capture, or engine state.
+- Preserve the current guarded input path that temporarily makes the overlay transparent and not touchable before game input.
+
+## Non-goals
+
+- No changes to game recognition, navigation, automation policy, capture, or Accessibility gesture dispatch.
+- No new permissions, dependencies, cloud services, Figma runtime, or analytics.
+- No automatic hiding or relocation based on guessed game UI regions.
+- No changes to notification controls or log-export semantics.
+
+## Approaches
+
+1. Shrink the current always-expanded panel: least code, but status text and controls still permanently obscure the game.
+2. Two-state compact launcher + expanded action panel: selected. The collapsed launcher occupies 48×48 dp; the expanded panel keeps all four actions in a 224 dp-wide compact row. Detailed diagnostics are hidden until explicitly requested. This gives the best balance between unobstructed gameplay and immediate access to controls.
+3. Split controls into multiple independent floating windows: rejected because it increases touch/pass-through complexity and can create overlapping application-overlay opacity issues.
+
+## Layout and interaction
+
+- Collapsed state: one 48×48 dp draggable launcher; tapping it expands the panel.
+- Expanded state: 224 dp max width; compact title/drag handle, one-line state, four 48×48 dp action targets (Start/Resume, Pause, Stop, Log), and a details toggle.
+- Details are hidden initially. Tapping the status/details row reveals the existing diagnostic text; tapping again hides it.
+- A collapse control returns to the 48×48 dp launcher.
+- Dragging either the launcher or the expanded panel's header moves the same WindowManager window. The overlay remains a single window.
+- Collapsing/expanding never calls BotControlRuntime, changes capture state, or starts/stops the engine.
+- Existing action enabled/disabled rules, focus guard, emergency Stop, and Log export behavior remain unchanged.
+- Keep the existing FLAG_NOT_TOUCHABLE + alpha-zero handoff in withTapAccess; do not weaken Android 12+ overlay touch protections.
+
+## Constraints
+
+- Kotlin / Android, minSdk 26, no new runtime dependency.
+- Use dp-based dimensions and wrap-content height; do not hard-code physical display resolution or device model.
+- Preserve all existing labels/accessibility descriptions and use touch targets no smaller than 48 dp.
+- Only one TYPE_APPLICATION_OVERLAY window is created.
+- No claim of in-game validation until exercised on a physical phone.
+
+## Acceptance criteria
+
+- Initial presentation is the 48×48 dp launcher, not the large diagnostics panel.
+- Expanded presentation is bounded to the compact width and keeps all four actions available.
+- Detailed diagnostics are hidden by default and toggle independently.
+- Collapse/expand does not change run state, capture state, or engine lifecycle.
+- Dragging works in both states.
+- Start/Pause/Stop/Log behavior and input pass-through remain unchanged.
+- Unit tests cover the presentation-state transitions; Android unit suite and debug APK build pass.
+- Physical-device check confirms the overlay no longer blocks the game and all controls remain usable.
