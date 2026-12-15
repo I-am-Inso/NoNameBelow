@@ -452,32 +452,35 @@ class GameAutomationEngineTest {
         )
     }
 
-    private fun minimapObservation(start: GridPoint, goal: GridPoint, timestamp: Long) = GameObservation(
-        state = GameState.FLOOR_MAP,
-        stateConfidence = 0.95f,
-        targets = emptyList(),
-        capturedAtMillis = timestamp,
-        frameWidth = 1220,
-        frameHeight = 2712,
-        navigationProposal = NavigationProposal(
-            start = start,
-            nextStep = GridPoint(start.x + 1, start.y),
-            goal = goal,
-            reachable = true,
-            mapConfidence = 0.95f,
-            playerConfidence = 0.95f,
-            targetConfidence = 0.95f,
-            mapRevision = 1L,
-            targetPoint = NormalizedPoint(0.68f, 0.43f),
-            routeLength = 4,
-            minimapTargetPoint = NormalizedPoint(0.18f, 0.79f),
-            routeCells = (start.x..goal.x).map { GridPoint(it, start.y) },
-            routeCellClasses = List(5) { MinimapCellClass.WALKABLE },
-            routeCellConfidences = List(5) { 0.90f },
-            minimapDestinationCell = goal,
-            sourceFrameTimestampMillis = timestamp,
-        ),
-    )
+    private fun minimapObservation(start: GridPoint, goal: GridPoint, timestamp: Long): GameObservation {
+        val routeCells = (start.x..goal.x).map { GridPoint(it, start.y) }
+        return GameObservation(
+            state = GameState.FLOOR_MAP,
+            stateConfidence = 0.95f,
+            targets = emptyList(),
+            capturedAtMillis = timestamp,
+            frameWidth = 1220,
+            frameHeight = 2712,
+            navigationProposal = NavigationProposal(
+                start = start,
+                nextStep = GridPoint(start.x + 1, start.y),
+                goal = goal,
+                reachable = true,
+                mapConfidence = 0.95f,
+                playerConfidence = 0.95f,
+                targetConfidence = 0.95f,
+                mapRevision = 1L,
+                targetPoint = NormalizedPoint(0.68f, 0.43f),
+                routeLength = routeCells.size - 1,
+                minimapTargetPoint = NormalizedPoint(0.18f, 0.79f),
+                routeCells = routeCells,
+                routeCellClasses = List(routeCells.size) { MinimapCellClass.WALKABLE },
+                routeCellConfidences = List(routeCells.size) { 0.90f },
+                minimapDestinationCell = goal,
+                sourceFrameTimestampMillis = timestamp,
+            ),
+        )
+    }
 
     private fun observation(start: GridPoint, goal: GridPoint, point: NormalizedPoint) = GameObservation(
         state = GameState.FLOOR_MAP,
