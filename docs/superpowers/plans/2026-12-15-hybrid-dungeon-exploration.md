@@ -4,7 +4,7 @@
 
 **Goal:** Make the bot safely explore a floor using confirmed open minimap cells and game-field movement, maintain a semantic record of rooms and objectives, resolve chests, and descend only after a verified strict full clear.
 
-**Architecture:** Keep `NavigationGrid`/`FrontierRoutePlanner` as the only geometric routing layer. Add a floor-local semantic graph and evidence ledger alongside it; the existing `GameAutomationPolicy` continues to dispatch one bounded action at a time through `GameAutomationEngine`. Long-distance minimap taps are permitted only when the destination and complete route are composed of freshly confirmed open cells; local frontier movement uses a detector-derived game-field target. The first input experiment holds that point for 650 ms (bounded 150–900 ms); the game's interpretation remains unverified and it is not a joystick drag. Minimap destinations continue to use taps. Both modes require fresh post-action verification.
+**Architecture:** Keep `NavigationGrid`/`FrontierRoutePlanner` as the only geometric routing layer. Add a floor-local semantic graph and evidence ledger alongside it; the existing `GameAutomationPolicy` continues to dispatch one bounded action at a time through `GameAutomationEngine`. Long-distance minimap taps are permitted only when the destination and complete route are composed of freshly confirmed open cells; local frontier movement uses one detector-derived tap on the main game field. The two input modes are distinct tap targets, not holds or joystick drags. Both require fresh post-action verification.
 
 **Tech Stack:** Kotlin, existing Android/JVM test setup, existing MediaProjection frame pipeline, AccessibilityService input; no new runtime dependency.
 

@@ -26,9 +26,6 @@ class GuardedInputController(
     override suspend fun tapFramePixel(point: FramePixelPoint): InputResult =
         dispatch { delegate.tapFramePixel(point) }
 
-    override suspend fun holdFramePixel(point: FramePixelPoint, durationMillis: Long): InputResult =
-        dispatch { delegate.holdFramePixel(point, durationMillis) }
-
     override suspend fun cancelPendingAction() = delegate.cancelPendingAction()
 
     override suspend fun stop() = delegate.stop()

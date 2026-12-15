@@ -593,12 +593,9 @@ class GameAutomationEngine(
             events.record(AutomationEvent("ACTION_FAILED", reason, now))
             return AutomationResult(observation, BotCommand.Pause(reason))
         }
-        val isFieldMovement = command.target == GameTarget.MAP_FRONTIER
-        val result = if (isFieldMovement) {
-            input.holdFramePixel(framePoint, GAME_FIELD_DIRECTION_HOLD_MS)
-        } else {
-            input.tapFramePixel(framePoint)
-        }
+        // Both movement surfaces are discrete taps: the game field directs local frontier
+        // exploration; the minimap selects a destination on already revealed terrain.
+        val result = input.tapFramePixel(framePoint)
         if (result == InputResult.Dispatched) {
             lastActionAtMillis = now
             lastTarget = command.target
@@ -623,7 +620,11 @@ class GameAutomationEngine(
             pendingVerifyIntermediateProgress = command.verifyIntermediateProgress
             pendingActionStartedAtMillis = now
             pendingSinceMillis = now
-            val inputMode = if (isFieldMovement) "HOLD_${GAME_FIELD_DIRECTION_HOLD_MS}MS" else "TAP"
+            val inputMode = when (command.target) {
+                GameTarget.MAP_FRONTIER -> "GAME_FIELD_TAP"
+                GameTarget.MINIMAP_DESTINATION -> "MINIMAP_TAP"
+                else -> "TAP"
+            }
             events.record(AutomationEvent("ACTION_DISPATCHED", "mode=$inputMode target=${command.target} framePixels=(${framePoint.x},${framePoint.y}) frame=${framePoint.frameWidth}x${framePoint.frameHeight} normalized=${command.point} expectedState=${command.expectedState} sourceCell=${command.sourcePlayerCell} expectedCell=${command.expectedPlayerCell} verifyIntermediate=${command.verifyIntermediateProgress} mapRevision=${observation.navigationProposal?.mapRevision}", now))
         } else {
             if (command.target == GameTarget.MAP_FRONTIER && command.sourcePlayerCell != null && command.expectedPlayerCell != null) {
@@ -641,7 +642,6 @@ class GameAutomationEngine(
     private companion object {
         const val MAXIMUM_PROGRESS_ACTION_DURATION_MILLIS = 60_000L
         const val MAX_DUNGEON_ENTRY_WAIT_MILLIS = 45_000L
-        const val GAME_FIELD_DIRECTION_HOLD_MS = 650L
         const val MAX_POSTCONDITION_RETRIES = 2
     }
 }

@@ -402,11 +402,12 @@ class GameAutomationEngineTest {
         var now = 1_000L
         var current = observation(start = GridPoint(1, 1), goal = GridPoint(2, 1), point = NormalizedPoint(0.20f, 0.70f))
         val input = RecordingInput()
+        val events = mutableListOf<AutomationEvent>()
         val engine = GameAutomationEngine(
             recognizer = GameScreenRecognizer { current },
             policy = GameAutomationPolicy(),
             input = input,
-            events = AutomationEventSink {},
+            events = AutomationEventSink { events += it },
             clockMillis = { now },
         )
         engine.start()
@@ -414,14 +415,16 @@ class GameAutomationEngineTest {
         val first = engine.process(frame(now))
         assertIs<BotCommand.Tap>(first.command)
         assertEquals(1, input.points.size)
-        assertTrue(input.holdDurations.isEmpty(), "A frontier direction must be a tap, not a stationary long press")
+        assertEquals(1, input.tapCount, "A frontier direction must use tapFramePixel")
+        assertTrue(events.last { it.name == "ACTION_DISPATCHED" }.detail.contains("mode=GAME_FIELD_TAP"))
 
         now = 3_000L
         current = observation(start = GridPoint(2, 1), goal = GridPoint(3, 1), point = NormalizedPoint(0.30f, 0.70f))
         val second = engine.process(frame(now))
         assertIs<BotCommand.Tap>(second.command)
         assertEquals(2, input.points.size)
-        assertTrue(input.holdDurations.isEmpty(), "Repeated frontier direction must remain tap-based")
+        assertEquals(2, input.tapCount, "Each frontier direction must be a separate frame-bound tap")
+        assertTrue(events.last { it.name == "ACTION_DISPATCHED" }.detail.contains("mode=GAME_FIELD_TAP"))
         assertEquals(FramePixelPoint(30, 69, 100, 100), input.points.last())
     }
 
@@ -770,7 +773,7 @@ class GameAutomationEngineTest {
 
     private class RecordingInput : InputController {
         val points = mutableListOf<FramePixelPoint>()
-        val holdDurations = mutableListOf<Long>()
+        var tapCount = 0
         var stopCalls = 0
         var cancelCalls = 0
         override suspend fun cancelPendingAction() { cancelCalls++ }
@@ -779,11 +782,7 @@ class GameAutomationEngineTest {
 
         override suspend fun tapFramePixel(point: FramePixelPoint): InputResult {
             points += point
-            return InputResult.Dispatched
-        }
-        override suspend fun holdFramePixel(point: FramePixelPoint, durationMillis: Long): InputResult {
-            points += point
-            holdDurations += durationMillis
+            tapCount++
             return InputResult.Dispatched
         }
         override suspend fun stop() { stopCalls++ }
