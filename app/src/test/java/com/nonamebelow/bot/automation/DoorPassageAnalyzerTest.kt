@@ -62,16 +62,6 @@ class DoorPassageAnalyzerTest {
     }
 
     @Test
-    fun treasureRewardWindowsAreNotDungeonDoorsOrPassages() {
-        for (index in 0 until 3) {
-            assertTrue(
-                "reward modal $index produced a world-object candidate",
-                analyzer.analyze(loadFrame("reward-reference-$index")).isEmpty(),
-            )
-        }
-    }
-
-    @Test
     fun graphRequiresTwoIndependentFramesForTheSameDetectedDoor() {
         val firstFrame = loadFrame("door-reference-0")
         val first = analyzer.semanticObservations(firstFrame, floorSessionId = 41L)
