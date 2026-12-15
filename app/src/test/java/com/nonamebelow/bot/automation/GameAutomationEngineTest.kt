@@ -238,6 +238,94 @@ class GameAutomationEngineTest {
     }
 
     @Test
+    fun incrementalMapRevisionPreservesSemanticGraphCoverageAndNavigationMemory() = runBlocking {
+        var now = 1_000L
+        var mapRevision = 1L
+        var sessionId = 0L
+        var emitSemanticEvidence = true
+        val start = GridPoint(3, 4)
+        val failedDestination = GridPoint(4, 4)
+        val navigation = NavigationProgressTracker()
+        val coverage = FloorCoverageTracker()
+        val recognizer = object : GameScreenRecognizer, SemanticFloorSessionAwareRecognizer {
+            override fun updateSemanticFloorSession(floorSessionId: Long) {
+                sessionId = floorSessionId
+            }
+
+            override suspend fun recognize(frame: ScreenFrame): GameObservation {
+                val semantic = if (emitSemanticEvidence) listOf(
+                    SemanticCandidateObservation(
+                        floorSessionId = sessionId,
+                        kind = SemanticNodeKind.ROOM,
+                        associationKey = "room:north",
+                        cell = start,
+                        evidence = SemanticEvidence(
+                            sourceFrameId = frame.capturedAtMillis,
+                            state = SemanticEvidenceState.CONFIRMED,
+                            quality = 0.95f,
+                            observedAtMillis = frame.capturedAtMillis,
+                            detectorId = "test-room-detector",
+                        ),
+                    ),
+                ) else emptyList()
+                return GameObservation(
+                    state = GameState.FLOOR_MAP,
+                    stateConfidence = 0.95f,
+                    targets = emptyList(),
+                    capturedAtMillis = frame.capturedAtMillis,
+                    frameWidth = 100,
+                    frameHeight = 100,
+                    navigationProposal = NavigationProposal(
+                        start = start,
+                        nextStep = null,
+                        goal = start,
+                        reachable = false,
+                        mapConfidence = 0.95f,
+                        playerConfidence = 0.95f,
+                        targetConfidence = 0f,
+                        mapRevision = mapRevision,
+                        sourceFrameTimestampMillis = frame.capturedAtMillis,
+                    ),
+                    semanticObservations = semantic,
+                )
+            }
+        }
+        val engine = GameAutomationEngine(
+            recognizer = recognizer,
+            policy = GameAutomationPolicy(),
+            input = RecordingInput(),
+            events = AutomationEventSink {},
+            clockMillis = { now },
+            navigationTracker = navigation,
+            floorCoverageTracker = coverage,
+        )
+        engine.start()
+
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        now += 1_000L
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        assertEquals(1, engine.semanticGraphSnapshot().nodes.size)
+        assertEquals(FloorObjectiveKind.ROOM, coverage.objectives.single().kind)
+
+        assertTrue(navigation.expectTransition(start, failedDestination, mapRevision))
+        assertEquals(NavigationProgressDecision.NO_PROGRESS, navigation.observe(start, mapRevision))
+        assertTrue(NavigationEdge(start, failedDestination) in navigation.failedDirectedEdges)
+
+        emitSemanticEvidence = false
+        mapRevision++
+        now += 1_000L
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+
+        assertEquals(1, engine.semanticGraphSnapshot().nodes.size, "Incremental reveal is not a new floor")
+        assertEquals(FloorObjectiveKind.ROOM, coverage.objectives.single().kind)
+        assertTrue(start in navigation.visitedCells)
+        assertTrue(
+            NavigationEdge(start, failedDestination) in navigation.failedDirectedEdges,
+            "A new map revision must not erase a previously failed directed edge",
+        )
+    }
+
+    @Test
     fun resumePreservesVisitedCellsAndFailedDirectedEdges() = runBlocking {
         val tracker = NavigationProgressTracker()
         val engine = GameAutomationEngine(
