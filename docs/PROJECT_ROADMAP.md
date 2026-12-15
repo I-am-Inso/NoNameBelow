@@ -1,3 +1,15 @@
+## Development update — 2026-12-15: incremental map-revision integration proof
+
+- **Added regression test:** `GameAutomationEngineTest.incrementalMapRevisionPreservesSemanticGraphCoverageAndNavigationMemory`.
+- The test creates a semantic room node from two independent FLOOR_MAP frames, records the corresponding coverage objective, records a failed directed movement edge, then advances the minimap map revision. It verifies the semantic graph, objective ledger, visited player cell and failed directed edge all survive. A map revision is not a floor transition.
+- **Test commit:** `0f30c4a5c3c269d075c8f830dceba3e8c20fcb7f`; no production code changed in this commit.
+- **CI:** push [#49478501102](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49478501102) and PR [#49478507487](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49478507487) both **PASS** for the exact commit: Kotlin core checks and all Android unit tests. APK build/publication skipped via `[no-apk]`.
+- **Branch/PR:** PR #10 remains OPEN/DRAFT and stacked on PR #9; both PRs remain separate. No merge or retarget.
+- **Device/game:** not tested; no APK was produced. Latest release remains `ci-build-715-1`, which predates these changes.
+- **Next:** obtain the first real closed-door gameplay reference and build a local positive/negative detector. Until then, the semantic graph remains a data model only and FULL_CLEAR remains gated.
+
+---
+
 ## Development update — 2026-12-15: typed proof for blocked frontiers
 
 - **Direction audit:** the accepted hybrid architecture remains the correct path. The existing minimap grid and route planner own geometry; the floor-local semantic graph owns room/door/POI identity; the existing engine remains the single observe-decide-act loop. No parallel controller, cloud vision, YOLO/ONNX runtime or new dependency was introduced.

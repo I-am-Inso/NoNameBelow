@@ -137,11 +137,11 @@ Do not create the optional semantic-observation files if an equivalent existing 
 - Engine updates floor graph/ledger only from confirmed evidence; combat cancels pending actions but preserves the current floor session.
 - Floor graph/coverage reset occurs only after a positively confirmed floor identity transition, not on map revision, pause/resume or temporary UNKNOWN.
 
-- [x] **Step 1: Add integration regression coverage.** Equivalent combined tests cover two-frame graph confirmation, combat preservation/cancellation, UNKNOWN/COMBAT evidence rejection, HUD transition debounce, confirmed floor reset and pause/resume memory. A dedicated combined map-revision + semantic-ledger test remains a follow-up.
+- [x] **Step 1: Add integration regression coverage.** Equivalent tests cover two-frame graph confirmation, combat preservation/cancellation, UNKNOWN/COMBAT evidence rejection, HUD transition debounce, confirmed floor reset and pause/resume memory. Added `incrementalMapRevisionPreservesSemanticGraphCoverageAndNavigationMemory` to verify the graph, ledger, visited cells and failed directed edges survive a map revision change.
 - [ ] **Step 2: Run** `.\gradlew.bat :app:testDebugUnitTest --tests "*GameAutomationEngineTest" --tests "*NavigationProgressTrackerTest"`. Expected: new lifecycle assertions fail.
 - [x] **Step 3: Integrate the graph** as a floor-session dependency with explicit lifecycle hooks; no second input controller, scheduler or movement loop was introduced.
-- [x] **Step 4: Run** engine, navigation, graph and coverage tests. The full Android unit-test suite passed in PR CI #49472380399.
-- [x] **Step 5: Commit** — integration and safety corrections are in `328d43975732f36a9f876d9a378e85b3cbf250bb` through `45cf4f91c2e3600f35f2d0c5961dd4c4015d2cf6`.
+- [x] **Step 4: Run** engine, navigation, graph and coverage tests. The full Android unit-test suite passed on test commit `0f30c4a5c3c269d075c8f830dceba3e8c20fcb7f` in push CI [#49478501102](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49478501102) and PR CI [#49478507487](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49478507487).
+- [x] **Step 5: Commit** — integration and safety corrections are in `328d43975732f36a9f876d9a378e85b3cbf250bb` through `45cf4f91c2e3600f35f2d0c5961dd4c4015d2cf6`; the combined map-revision regression is in `0f30c4a5c3c269d075c8f830dceba3e8c20fcb7f`.
 
 ### Task 5: Add evidence-backed room and passage discovery
 
@@ -214,7 +214,7 @@ Do not create the optional semantic-observation files if an equivalent existing 
 ## Execution notes
 
 - Work only on `fix/dungeon-entry-loading-and-overlay-safety`; verify live head before every write.
-- Latest verified PR #10 app-code head: `394b478569ae29ba89b2c0927a95f85dc5729e0b`; PR #10 remains OPEN/DRAFT, based on PR #9. Re-read branch head before each write.
+- Latest verified PR #10 app-code head: `394b478569ae29ba89b2c0927a95f85dc5729e0b`; latest integration-test head: `0f30c4a5c3c269d075c8f830dceba3e8c20fcb7f`. PR #10 remains OPEN/DRAFT, based on PR #9. Re-read branch head before each write.
 - The latest published APK is `ci-build-715-1` from `2ef49206ba64dfbfc35762a383ae5c8b0099c8be`; SHA-256 `8f2d89a9973905f8dd936978b0df8c7480ccb8393472f79d6ae7b280b0de6439`. It predates the evidence-gating fixes and does not verify movement.
 - The current user clarification is normative: the player may be directed by tapping either the main game field or the minimap, but minimap taps are legal only on confirmed open/revealed area.
 - Do not implement a speculative detector without real positive/negative game evidence. Keep the next deliverable useful and testable even if visual-reference collection blocks later object detectors.
