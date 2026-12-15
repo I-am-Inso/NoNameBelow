@@ -173,7 +173,7 @@ class GameAutomationEngine(
         if (observation.state == GameState.HOME) {
             if (lastObservedState != GameState.HOME) resetSemanticFloorSession()
             resetFloorSession(resetHudIdentity = true)
-        } else {
+        } else if (observation.state == GameState.FLOOR_MAP) {
             when (floorIdentityTracker.observe(observation.floorHudReading)) {
                 FloorIdentityUpdate.INITIALIZED -> events.record(AutomationEvent("FLOOR_IDENTITY_INITIALIZED", floorIdentityTracker.currentIdentity.toString(), now))
                 FloorIdentityUpdate.TRANSITION_CONFIRMED -> {

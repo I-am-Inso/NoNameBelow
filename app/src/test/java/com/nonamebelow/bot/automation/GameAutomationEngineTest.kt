@@ -120,6 +120,49 @@ class GameAutomationEngineTest {
     }
 
     @Test
+    fun combatHudReadingsCannotConfirmFloorTransitionOrResetCoverage() = runBlocking {
+        var now = 1_000L
+        var state = GameState.FLOOR_MAP
+        var identity = requireNotNull(FloorHudTextParser.parse("T2", "I", "/10", 0.95f))
+        val coverage = FloorCoverageTracker()
+        val events = mutableListOf<AutomationEvent>()
+        val recognizer = GameScreenRecognizer { frame ->
+            GameObservation(
+                state = state,
+                stateConfidence = if (state == GameState.COMBAT) 0.96f else 0.95f,
+                targets = emptyList(),
+                capturedAtMillis = frame.capturedAtMillis,
+                frameWidth = 100,
+                frameHeight = 100,
+                floorHudReading = FloorHudReading(identity, 0.99f, frame.capturedAtMillis),
+            )
+        }
+        val engine = GameAutomationEngine(
+            recognizer = recognizer,
+            policy = GameAutomationPolicy(),
+            input = RecordingInput(),
+            events = AutomationEventSink { events += it },
+            clockMillis = { now },
+            floorCoverageTracker = coverage,
+        )
+        engine.start()
+        engine.process(frame(now))
+        now += 1_000L
+        engine.process(frame(now))
+        coverage.discover("room:keep", FloorObjectiveKind.ROOM, GridPoint(4, 5))
+
+        identity = requireNotNull(FloorHudTextParser.parse("T2", "II", "/10", 0.95f))
+        state = GameState.COMBAT
+        now += 1_000L
+        engine.process(frame(now))
+        now += 1_000L
+        engine.process(frame(now))
+
+        assertEquals("room:keep", coverage.objectives.single().id)
+        assertTrue(events.none { it.name == "FLOOR_CHANGED" }, "Combat HUD pixels must not reset floor state")
+    }
+
+    @Test
     fun semanticGraphConfirmsOnTwoFramesSurvivesCombatAndResetsOnlyOnConfirmedFloorChange() = runBlocking {
         var now = 1_000L
         var identity = requireNotNull(FloorHudTextParser.parse("T2", "I", "/10", 0.95f))
