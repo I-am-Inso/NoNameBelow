@@ -13,7 +13,7 @@
 - **CI:** push [#655](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49367576789) and PR [#656](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49367593886) both **PASS**: Kotlin core checks, all 159 Android unit tests and debug APK packaging. Push #655 published the APK.
 - **APK:** [download `app-debug.apk`](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-655-1/app-debug.apk) · [release `ci-build-655-1`](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-655-1) · source `cb9d8820c8eac010427f79960b9b5f4a37b3ea74` · 33,367,644 bytes (33.4 MB) · SHA-256 `ddcf768549b52b75b0996015630cdd2a9045a9dfc515f1c442d829be7e6e0521`.
 - **Canonical entry references:** three original JPEGs in `docs/assets/reference/`, all 1220×2712: two open menus and one locked menu. Gradle generates compact runtime templates; the full JPEGs are not APK assets.
-- **Device/game verification:** first supervised real-game run on `ci-build-655-1` confirmed HOME → open dungeon-entry menu → loading → FLOOR_MAP and `POSTCONDITION_CONFIRMED FLOOR_MAP`. One `MAP_FRONTIER` action was dispatched, but the user stopped 7.774 seconds later, before the configured 15-second movement timeout; no movement confirmation was logged. Russian OCR/floor identity initialization and navigation are still not device-verified.
+- **Device/game verification (2026-12-15):** user confirms correct screen identification and transitions; the JSONL confirms HOME → open menu → loading → DUNGEON_ENTRY → FLOOR_MAP and `POSTCONDITION_CONFIRMED FLOOR_MAP`. The open menu was recognized by three structural template anchors, and the matcher-derived descend tap was accepted. This verifies the entry path on the tested device. The frontier move was stopped 7.774 seconds into its 15-second postcondition window; movement, HUD OCR/floor identity, combat wait/resume and full dungeon completion remain unverified.
 - **Next step:** perform one supervised frontier-movement check on the installed APK; let the 15-second movement postcondition finish or stop immediately after a clear movement result. Then check why no `FLOOR_IDENTITY_INITIALIZED` event appeared. Do not merge PRs.
 
 ---
@@ -745,3 +745,30 @@ GitHub и проверка:
 Проверка текущего коммита `0132cada8f7bcf3a748ae4f4d83a18dbb33db896`: push CI #589 и PR CI #590 завершились FAILURE на шаге Android unit tests; Kotlin core checks прошли. Сборка APK и публикация были пропущены, APK для этого коммита нет. Подробный вывод упавшего теста из доступной сводки GitHub не получен; первопричина пока не установлена. Последний опубликованный APK — `ci-build-587-1` из более раннего `363d7fefcf0984bd9a7949dc67ba1dd25975b8dc`, он не содержит генератор шаблонов из текущего коммита. На физическом устройстве и в игре три варианта не проверены. PR #10 остаётся OPEN/DRAFT, слияние не выполнялось.
 
 Следующий шаг: получить подробный лог Android unit tests для CI #589/#590 и устранить первопричину; только после PASS обоих CI собрать APK из точного проверенного коммита и проверить два открытых меню и закрытое меню в игре.
+
+
+## 2026-12-15 — Confirmed screen recognition, click dispatch and dungeon entry on device
+
+The user's follow-up confirms that the bot correctly identifies the screens and performs the expected transitions. Re-analysis of the captured JSONL from the supervised run on the installed `ci-build-655-1` agrees with that assessment for the tested segment: HOME → dungeon-entry menu → loading → DUNGEON_ENTRY → FLOOR_MAP, ending with `POSTCONDITION_CONFIRMED FLOOR_MAP`. This is real-device/in-game verification of the entry path, not merely a unit-test result.
+
+### What was actually verified
+- The engine classified the initial HOME screen before acting. It dispatched `ENTER_DUNGEON` at normalized frame point `(0.847, 0.319)` (captured frame 1220×2712).
+- The open dungeon menu was recognized on two fresh observations from structural templates. Panel, descend-action and Back anchors matched together under a consistent transform. The diagnostics were `entry-menu=open`; the OCR-assisted path (`open-ocr`) was not used. The menu's variable title/background/portraits were not needed for this strong three-anchor match.
+- The matcher supplied the descend target; the engine dispatched `DESCEND_DUNGEON` at normalized point approximately `(0.502, 0.930)`. The action point is derived from the matched button geometry, not from OCR text or a hard-coded screen pixel.
+- During the loading transition, the bot waited through UNKNOWN observations without issuing exploratory taps. It then recognized DUNGEON_ENTRY and FLOOR_MAP, and confirmed the expected FLOOR_MAP postcondition.
+- The first HOME→menu postcondition was interrupted by a COMBAT classification. The bot did not continue tapping on that observation; later fresh observations recognized the entry menu and the descent sequence completed. The log does not establish whether that early COMBAT label was a real transient screen or a false positive, so keep it as a monitoring item rather than changing thresholds.
+
+### Reusable screen-recognition and click procedure
+1. Process only a fresh captured frame; reject stale/invalid frames. Classify the current screen before choosing any action.
+2. For the initial screen, emit `INITIAL_SCREEN_CLASSIFIED` and wait for a subsequent consistent observation before the first tap.
+3. Evaluate structural entry/loading/combat states before the weaker HOME heuristic. For the entry menu, compare normalized local templates for the panel, open/locked action button and Back button; require their geometric transforms to agree. Strong independent anchors may confirm the menu without relying on its variable title. A locked match produces no descend target; ambiguous structure may be corroborated by fresh Russian OCR, but OCR never creates coordinates or authorizes a tap by itself.
+4. Obtain the click target from the relevant detector: HOME uses its recognized enter control anchor; dungeon descent uses `DungeonEntryTemplateMatcher.openDescendTarget()`. Keep targets normalized to the captured frame, then convert them to frame-pixel coordinates at dispatch. Do not reuse screen pixels from a different resolution, crop or stale frame.
+5. Dispatch one bounded action, retain its expected postcondition, and re-observe. A different recognized state supersedes/cancels the pending expectation; UNKNOWN/loading, combat and result states wait without movement input. Confirm success only when the expected screen is actually observed. If confirmation fails, use the bounded retry/pause policy rather than blind repeated taps.
+6. Preserve the safety invariants: no tap on UNKNOWN/locked/combat/loading; no OCR-derived tap coordinates; no action from stale frames; emergency Stop remains authoritative.
+
+### Evidence boundary and remaining work
+- Verified on the tested device/game: initial HOME recognition, enter click, open-menu structural recognition, descend click, loading wait, map recognition and FLOOR_MAP postcondition.
+- Automated verification remains Kotlin core checks + 159 Android unit tests + debug APK packaging PASS on build commit `cb9d8820` (push #655 / PR #656). Documentation-only commit `5313bc0` push CI #659 also completed successfully; it did not build an APK.
+- The installed APK is release `ci-build-655-1`, source `cb9d8820c8eac010427f79960b9b5f4a37b3ea74`, SHA-256 `ddcf768549b52b75b0996015630cdd2a9045a9dfc515f1c442d829be7e6e0521`.
+- Not yet verified: successful frontier movement (the user stopped 7.774 s after dispatch, before the 15 s postcondition timeout), minimap long-route taps, Russian HUD OCR/floor identity initialization, combat wait/resume end-to-end, chest/room/stairs recognition and a complete dungeon run.
+- Keep the current code/APK unchanged. Next practical test: one supervised frontier move with the full postcondition window; then address the missing `FLOOR_IDENTITY_INITIALIZED` event only if it remains absent.
