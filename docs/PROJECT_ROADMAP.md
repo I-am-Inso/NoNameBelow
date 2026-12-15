@@ -1,15 +1,15 @@
-## Development update — 2026-12-15: compact screen-aware overlay validation
+## Development update — 2026-12-15: compact controls and first bounded movement input
 
-- **Implementation:** one 48×48 dp collapsed launcher; expanded panel approximately 168 dp wide before optional details, with recognized-screen/run status, square 48×48 dp Start/Pause toggle and square 48×48 dp Stop action. Manual Log control removed.
-- **Screen status:** labels cover all current `GameState` values emitted by the recognizer, including entry, loading, floor map, movement, combat, chest, floor exit, route selection, retreat, result and recovery. Unknown states remain explicit.
-- **Stop/export:** Stop shuts down the engine, waits for queued journal writes, appends BOT_STOPPED, writes `NoNameBelow_yyyy-MM-dd_HH-mm-ss.jsonl` to app-private persistent storage, and opens Android share chooser.
-- **Follow-up fixes:** expanded-header status row now handles tap-vs-drag itself; label mapping and regression test cover every current recognized `GameState`.
-- **CI:** push run [#788](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49557272421) and PR run [#789](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49557279852) both **PASS** for exact source SHA `ac0aa526496748ded345eed76e86e7e40e220ffc`. Both completed Kotlin core checks and Android unit tests. APK build/publication was intentionally skipped by `[no-apk]`.
-- **APK:** the newest published APK is still `ci-build-779-1`, source `93f7d5d259279c13f3ccc1f95e8fa9fb22a103f5`; it predates the two follow-up fixes and is not the correct build for validating the latest overlay.
-- **Device/game verification:** the compact overlay and its follow-up fixes have not been tested on a physical phone or in-game. CI is not device validation.
-- **PR stack:** PR #9 and PR #10 remain OPEN/DRAFT; no merge, close or retarget.
-- **Next:** trigger a fresh APK build from the exact current code, verify its asset digest, then test compact layout, drag, labels, Start/Pause, Stop auto-save/share and game-input pass-through on device.
-
+- **Overlay correction:** replaced font-dependent Unicode button labels (which rendered as empty squares on the user's phone) with Canvas-drawn play, pause, stop and collapse glyphs. Visible control bodies are approximately 26×26 dp; clickable areas remain 48×48 dp for accessibility.
+- **Movement input:** added `InputController.holdFramePixel` and an Android AccessibilityService implementation that dispatches a stationary, bounded 650 ms touch on a fresh game-field frontier target. Duration is constrained to 150–900 ms; unsupported controllers fail closed rather than silently tapping. `GameAutomationEngine` uses this hold only for `MAP_FRONTIER`; `MINIMAP_DESTINATION` remains a tap on confirmed revealed routes.
+- **Safety:** field holds use the existing `GuardedInputController`, readiness/focus guard and `withTapAccess` overlay handoff. The Android gesture stroke is time-bounded below one second; existing visual postcondition timeout and no-progress pause policy remain active.
+- **Uncertainty:** this is an initial input experiment, not proof that a stationary hold matches the game's movement semantics. It is not a virtual-joystick drag. Verify on the real game before changing gesture type; failed movement is not obstruction evidence.
+- **Commits:** `adbcb59738cb5a567893b3c26748b994373bac1c` (hold + vector icons), `b67e31c3177ab286512586759955ea8705d0e4c3` (duration assertion), `893a9aa9cd8864dcaece8d80cd79fdbd2535ca89` (obsolete-field cleanup).
+- **CI:** push [#796](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49564070303) and PR [#797](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49564089994) both **PASS** for exact SHA `893a9aa9cd8864dcaece8d80cd79fdbd2535ca89`: Kotlin core checks, full Android unit tests and debug APK build.
+- **APK:** [`ci-build-796-1`](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-796-1), [direct download](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-796-1/app-debug.apk), source `893a9aa9cd8864dcaece8d80cd79fdbd2535ca89`, 33,400,987 bytes, SHA-256 `f5e49b7ddc5463d35089eac2d19f0f34b293cfd6b2b464f52258aae46da115bd`.
+- **Device/game:** not yet installed or tested on a physical phone; movement is not game-verified.
+- **PRs:** #9 and #10 remain OPEN/DRAFT; no merge, close or retarget.
+- **Next:** install this APK, verify the corrected controls, then allow one frontier action its full 15-second postcondition window. Inspect JSONL for `HOLD_650MS`, player-cell change and movement-progress events. If stationary hold does not move the character, inspect the actual control model before implementing bounded joystick drag; do not blindly increase duration.
 ---
 
 ---

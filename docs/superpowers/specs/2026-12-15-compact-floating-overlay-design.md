@@ -22,7 +22,7 @@ Reduce the always-visible overlay so it no longer hides a substantial part of th
 
 ## Non-goals
 
-- No changes to game recognition, navigation, automation policy, capture, or Accessibility gesture dispatch.
+- No changes to game recognition, navigation target selection, or capture. Movement-input behavior is specified separately in the hybrid exploration design.
 - No new permissions, dependencies, cloud services, Figma runtime, or analytics.
 - No automatic hiding or relocation based on guessed game UI regions.
 - No changes to notification controls or log-export semantics.
