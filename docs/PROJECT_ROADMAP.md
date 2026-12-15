@@ -1,3 +1,16 @@
+## Development update — 2026-12-15: hybrid floor semantics and safe minimap routes
+
+- **Implementation commit:** `328d43975732f36a9f876d9a378e85b3cbf250bb` on `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 remains OPEN/DRAFT and stacked on PR #9. Neither PR was merged, closed or retargeted.
+- **Implemented in code:** `FloorCoverageTracker` now permits FULL_CLEAR descent only when the frontier scan is complete, at least one required objective exists, every required objective is COMPLETED, and stairs are confirmed reachable. BLOCKED and UNCERTAIN required objectives now block descent. Optional objectives are explicit and default to required.
+- **Implemented in code:** new floor-local `FloorSemanticGraph` confirms a node only after matching CONFIRMED evidence from two distinct frame IDs; candidate/ambiguous evidence cannot create nodes, edges require confirmed endpoints, and floor transition clears the graph.
+- **Implemented in code:** minimap destination proposals now carry the full route's cells, classes, confidence values, destination cell and source-frame timestamp. Policy rejects minimap taps unless the complete route is orthogonally connected, every cell is WALKABLE above the existing 0.85 map threshold, the destination is inside the minimap ROI, and the proposal belongs to the current observation frame. Short frontier exploration remains a separate game-field action.
+- **Diagnostics:** observation events now include frame dimensions/age, detected targets, complete route evidence, floor objective states and HUD reading; policy decisions and action postconditions include target/source/destination/revision details. Existing bounded local JSONL rotation/export is retained; no screenshots or network upload are added.
+- **Automated checks:** regression tests were added/updated for strict required objectives, optional objectives, semantic evidence debounce/lifecycle, and invalid/stale minimap routes. CI for this exact commit is pending; previous CI #683 (push) and #684 (PR) PASS only for parent `86de49d`, not this app-code change.
+- **APK:** no APK from this commit is approved for user testing. Wait for the consolidated implementation and final CI before asking the user to install a build.
+- **Device/game verification:** not tested. Existing entry path remains the only confirmed real-game milestone. Movement, room/chest/stairs detection and full floor completion remain unverified.
+- **Reference evidence needed:** the repository currently contains only the three dungeon-entry menu images. Room/passage, chest, and stairs recognition must wait for representative in-game positive/negative frames; do not fabricate detectors or fixtures.
+- **Next:** integrate the semantic graph and required-objective ledger into the existing engine lifecycle, then complete evidence-backed recognition/log review before the single user-facing APK test.
+
 ## Canonical project state — 2026-12-14 (verified against GitHub)
 
 - **One repository:** [I-am-Inso/NoNameBelowBot](https://github.com/I-am-Inso/NoNameBelowBot). No parallel repository or duplicate project is needed.
