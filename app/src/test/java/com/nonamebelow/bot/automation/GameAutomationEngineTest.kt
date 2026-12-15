@@ -543,23 +543,30 @@ class GameAutomationEngineTest {
             frontierScanComplete = true,
             stairsConfirmedReachable = true,
         )
-        val current = GameObservation(
-            state = GameState.FLOOR_EXIT,
-            stateConfidence = 0.99f,
-            targets = listOf(DetectedTarget(GameTarget.FLOOR_EXIT, NormalizedPoint(0.5f, 0.5f), 0.99f)),
-            capturedAtMillis = now,
-            frameWidth = 100,
-            frameHeight = 100,
-            floorCoverageEvidence = evidence,
-        )
+        var state = GameState.FLOOR_MAP
         val engine = GameAutomationEngine(
-            recognizer = GameScreenRecognizer { current.copy(capturedAtMillis = now) },
+            recognizer = GameScreenRecognizer {
+                GameObservation(
+                    state = state,
+                    stateConfidence = 0.99f,
+                    targets = if (state == GameState.FLOOR_EXIT) {
+                        listOf(DetectedTarget(GameTarget.FLOOR_EXIT, NormalizedPoint(0.5f, 0.5f), 0.99f))
+                    } else emptyList(),
+                    capturedAtMillis = now,
+                    frameWidth = 100,
+                    frameHeight = 100,
+                    floorCoverageEvidence = if (state == GameState.FLOOR_MAP) evidence else null,
+                )
+            },
             policy = GameAutomationPolicy(),
             input = input,
             events = AutomationEventSink {},
             clockMillis = { now },
         )
         engine.start()
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        state = GameState.FLOOR_EXIT
+        now += 1_000L
         val result = engine.process(frame(now))
         val tap = assertIs<BotCommand.Tap>(result.command)
         assertEquals(GameTarget.FLOOR_EXIT, tap.target)
