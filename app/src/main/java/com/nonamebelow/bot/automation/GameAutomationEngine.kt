@@ -200,6 +200,11 @@ class GameAutomationEngine(
                 }
                 FloorIdentityUpdate.UNKNOWN, FloorIdentityUpdate.UNCHANGED -> Unit
             }
+        } else {
+            // A candidate floor change must be supported by consecutive map frames.
+            // Combat/loading/menu observations break that sequence without changing
+            // the currently confirmed floor identity.
+            floorIdentityTracker.observe(null)
         }
         lastObservedState = observation.state
         // Only a positively classified dungeon map frame may mutate floor-local

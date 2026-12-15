@@ -160,6 +160,15 @@ class GameAutomationEngineTest {
 
         assertEquals("room:keep", coverage.objectives.single().id)
         assertTrue(events.none { it.name == "FLOOR_CHANGED" }, "Combat HUD pixels must not reset floor state")
+
+        state = GameState.FLOOR_MAP
+        now += 1_000L
+        engine.process(frame(now))
+        assertEquals("room:keep", coverage.objectives.single().id, "One map frame after combat is not enough")
+        now += 1_000L
+        engine.process(frame(now))
+        assertTrue(coverage.objectives.isEmpty(), "Two consecutive map frames may confirm the actual floor change")
+        assertTrue(events.any { it.name == "FLOOR_CHANGED" })
     }
 
     @Test
