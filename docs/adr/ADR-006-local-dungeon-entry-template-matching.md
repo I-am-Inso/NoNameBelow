@@ -45,3 +45,8 @@ Automated regression tests and CI must pass for the exact commit. The open and l
 The three original JPEG references are committed and documented. The Gradle build-time template generator is implemented in app-code commit `0132cada`; its test fixture compile error was corrected in `084e017c`. Push CI #603 and PR CI #604 both PASS for Kotlin core checks and Android unit tests. APK build/release were intentionally skipped due to `[no-apk]`; no APK from this implementation exists yet. Open/locked behavior has not been verified on a physical device or in-game. The design and test status must not be mistaken for runtime validation.
 
 Next: create a normal CI build commit (without `[no-apk]`), wait for build PASS, then test two open menus and the locked menu on the real device.
+
+
+## 2026-12-15 — First real-game validation
+
+The current template matcher and entry-screen transition were verified on the user's device using release `ci-build-655-1`. The open menu matched the panel, descend-action and Back templates with agreeing transforms on two observations; the game then accepted the matcher-derived descend tap and the engine confirmed FLOOR_MAP after loading. The successful path used structural matching (`entry-menu=open`), not OCR. The locked-menu fail-closed behavior remains supported by unit tests and has not yet been independently exercised in this live run. This validation supersedes the previous statement that all device/game validation was pending, but it does not establish cross-device generality or full dungeon completion.
