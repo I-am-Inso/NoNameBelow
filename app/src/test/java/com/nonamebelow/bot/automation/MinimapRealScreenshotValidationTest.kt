@@ -98,6 +98,10 @@ class MinimapRealScreenshotValidationTest {
                 "reward modal " + index + " produced a navigation proposal",
                 observation.navigationProposal,
             )
+            assertTrue(
+                "reward modal " + index + " leaked world-object semantic observations",
+                observation.semanticObservations.isEmpty(),
+            )
         }
     }
 
