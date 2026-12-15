@@ -128,7 +128,7 @@ class FloorCoverageTracker(
             require(observed.id.isNotBlank())
             val previous = entries[observed.id]
             entries[observed.id] = if (previous == null) observed else {
-                val mergedStatus = mergeObservedStatus(previous.status, observed.status)
+                val mergedStatus = mergeObservedStatus(previous, observed)
                 observed.copy(
                     cell = observed.cell ?: previous.cell,
                     status = mergedStatus,
@@ -163,15 +163,19 @@ class FloorCoverageTracker(
      * objective after new evidence becomes available.
      */
     private fun mergeObservedStatus(
-        previous: FloorObjectiveStatus,
-        observed: FloorObjectiveStatus,
-    ): FloorObjectiveStatus = when (previous) {
+        previous: FloorObjective,
+        observed: FloorObjective,
+    ): FloorObjectiveStatus = when (previous.status) {
         FloorObjectiveStatus.COMPLETED -> FloorObjectiveStatus.COMPLETED
         FloorObjectiveStatus.BLOCKED, FloorObjectiveStatus.UNCERTAIN ->
-            if (observed == FloorObjectiveStatus.COMPLETED) observed else previous
+            when (observed.status) {
+                // IN_PROGRESS is an explicit fresh recheck, not a weaker passive frame.
+                FloorObjectiveStatus.IN_PROGRESS, FloorObjectiveStatus.COMPLETED -> observed.status
+                else -> previous.status
+            }
         FloorObjectiveStatus.IN_PROGRESS ->
-            if (observed == FloorObjectiveStatus.DISCOVERED) previous else observed
-        FloorObjectiveStatus.DISCOVERED -> observed
+            if (observed.status == FloorObjectiveStatus.DISCOVERED) previous.status else observed.status
+        FloorObjectiveStatus.DISCOVERED -> observed.status
     }
 
     /** Explicit evidence that the current map contains no remaining reachable frontier. */

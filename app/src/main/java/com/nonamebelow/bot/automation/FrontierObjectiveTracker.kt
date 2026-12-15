@@ -41,7 +41,7 @@ class FrontierObjectiveTracker {
                 )
             }
             val selected = objectives.getValue(id)
-            if (selected.status == FloorObjectiveStatus.DISCOVERED) {
+            if (selected.status == FloorObjectiveStatus.DISCOVERED || selected.status == FloorObjectiveStatus.UNCERTAIN) {
                 objectives[id] = selected.copy(status = FloorObjectiveStatus.IN_PROGRESS)
             }
             // A different planner choice is not evidence that the previous route is

@@ -8,7 +8,7 @@ import kotlin.test.assertNull
 
 class FrontierObjectiveTrackerTest {
     @Test
-    fun selectedFrontierIsDiscoveredButNeverClaimsFloorComplete() {
+    fun selectedFrontierIsInProgressButNeverClaimsFloorComplete() {
         val tracker = FrontierObjectiveTracker()
         val evidence = tracker.observe(null, GridPoint(12, 8))
         assertNotNull(evidence)
