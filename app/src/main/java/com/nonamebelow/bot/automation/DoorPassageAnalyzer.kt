@@ -199,28 +199,31 @@ class DoorPassageAnalyzer(
         normalizedTemplate: FloatArray,
     ): Float {
         val count = normalizedTemplate.size
-        val samples = IntArray(count)
         var sum = 0f
-        var index = 0
         for (row in 0 until DoorPassageTemplate.TEMPLATE_SAMPLE_HEIGHT) {
             val y = top + ((row + 0.5f) * template.sourceHeight /
                 DoorPassageTemplate.TEMPLATE_SAMPLE_HEIGHT).toInt().coerceIn(0, template.sourceHeight - 1)
             for (column in 0 until DoorPassageTemplate.TEMPLATE_SAMPLE_WIDTH) {
                 val x = left + ((column + 0.5f) * template.sourceWidth /
                     DoorPassageTemplate.TEMPLATE_SAMPLE_WIDTH).toInt().coerceIn(0, template.sourceWidth - 1)
-                val value = gray(frame, x, y)
-                samples[index++] = value
-                sum += value
+                sum += gray(frame, x, y)
             }
         }
 
         val mean = sum / count
         var candidateNormSquared = 0f
         var dot = 0f
-        for (sampleIndex in 0 until count) {
-            val centered = samples[sampleIndex] - mean
-            candidateNormSquared += centered * centered
-            dot += centered * normalizedTemplate[sampleIndex]
+        var sampleIndex = 0
+        for (row in 0 until DoorPassageTemplate.TEMPLATE_SAMPLE_HEIGHT) {
+            val y = top + ((row + 0.5f) * template.sourceHeight /
+                DoorPassageTemplate.TEMPLATE_SAMPLE_HEIGHT).toInt().coerceIn(0, template.sourceHeight - 1)
+            for (column in 0 until DoorPassageTemplate.TEMPLATE_SAMPLE_WIDTH) {
+                val x = left + ((column + 0.5f) * template.sourceWidth /
+                    DoorPassageTemplate.TEMPLATE_SAMPLE_WIDTH).toInt().coerceIn(0, template.sourceWidth - 1)
+                val centered = gray(frame, x, y) - mean
+                candidateNormSquared += centered * centered
+                dot += centered * normalizedTemplate[sampleIndex++]
+            }
         }
         if (candidateNormSquared <= MINIMUM_PATCH_VARIANCE) return 0f
         return (dot / sqrt(candidateNormSquared)).coerceIn(-1f, 1f)
