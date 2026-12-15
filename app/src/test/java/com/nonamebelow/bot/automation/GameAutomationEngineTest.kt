@@ -16,7 +16,7 @@ class GameAutomationEngineTest {
     @Test
     fun unknownFramesCannotMutateFloorCoverageOrSemanticGraph() = runBlocking {
         var now = 1_000L
-        var floorSessionId = 0L
+        var currentFloorSessionId = 0L
         val coverage = FloorCoverageTracker()
         val untrustedEvidence = FloorCoverageEvidence(
             objectives = listOf(FloorObjective("room:unknown-frame", FloorObjectiveKind.ROOM, GridPoint(4, 5), FloorObjectiveStatus.COMPLETED)),
@@ -24,13 +24,13 @@ class GameAutomationEngineTest {
             stairsConfirmedReachable = true,
         )
         val recognizer = object : GameScreenRecognizer, SemanticFloorSessionAwareRecognizer {
-            override fun updateSemanticFloorSession(floorSessionId: Long) { this.floorSessionId = floorSessionId }
+            override fun updateSemanticFloorSession(floorSessionId: Long) { currentFloorSessionId = floorSessionId }
             override suspend fun recognize(frame: ScreenFrame) = GameObservation(
                 state = GameState.UNKNOWN, stateConfidence = 0f, targets = emptyList(),
                 capturedAtMillis = frame.capturedAtMillis, frameWidth = 100, frameHeight = 100,
                 floorCoverageEvidence = untrustedEvidence,
                 semanticObservations = listOf(SemanticCandidateObservation(
-                    floorSessionId, SemanticNodeKind.ROOM, "room:unknown-frame", GridPoint(4, 5),
+                    currentFloorSessionId, SemanticNodeKind.ROOM, "room:unknown-frame", GridPoint(4, 5),
                     SemanticEvidence(frame.capturedAtMillis, SemanticEvidenceState.CONFIRMED, 1f, frame.capturedAtMillis, "test-detector"),
                 )),
             )
@@ -51,7 +51,7 @@ class GameAutomationEngineTest {
     @Test
     fun combatFramesCannotAddNewFloorObjectivesOrSemanticNodes() = runBlocking {
         var now = 1_000L
-        var floorSessionId = 0L
+        var currentFloorSessionId = 0L
         val coverage = FloorCoverageTracker()
         val untrustedEvidence = FloorCoverageEvidence(
             objectives = listOf(FloorObjective("room:combat-frame", FloorObjectiveKind.ROOM, GridPoint(7, 8), FloorObjectiveStatus.COMPLETED)),
@@ -59,13 +59,13 @@ class GameAutomationEngineTest {
             stairsConfirmedReachable = true,
         )
         val recognizer = object : GameScreenRecognizer, SemanticFloorSessionAwareRecognizer {
-            override fun updateSemanticFloorSession(floorSessionId: Long) { this.floorSessionId = floorSessionId }
+            override fun updateSemanticFloorSession(floorSessionId: Long) { currentFloorSessionId = floorSessionId }
             override suspend fun recognize(frame: ScreenFrame) = GameObservation(
                 state = GameState.COMBAT, stateConfidence = 0.96f, targets = emptyList(),
                 capturedAtMillis = frame.capturedAtMillis, frameWidth = 100, frameHeight = 100,
                 floorCoverageEvidence = untrustedEvidence,
                 semanticObservations = listOf(SemanticCandidateObservation(
-                    floorSessionId, SemanticNodeKind.ROOM, "room:combat-frame", GridPoint(7, 8),
+                    currentFloorSessionId, SemanticNodeKind.ROOM, "room:combat-frame", GridPoint(7, 8),
                     SemanticEvidence(frame.capturedAtMillis, SemanticEvidenceState.CONFIRMED, 1f, frame.capturedAtMillis, "test-detector"),
                 )),
             )
