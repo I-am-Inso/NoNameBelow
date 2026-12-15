@@ -119,10 +119,8 @@ class MinimapFrameAnalyzer(
         val red = frame.pixels[offset].toInt() and 0xFF
         val green = frame.pixels[offset + 1].toInt() and 0xFF
         val blue = frame.pixels[offset + 2].toInt() and 0xFF
-        // The player glyph is a bright ivory/gold dot. Darker gold room outlines
-        // must not become candidates merely because they form a larger component.
-        val goldMarker = red >= 200 && green >= 180 && blue >= 105 &&
-            red >= green * 0.90f && green >= blue * 0.78f
+        val goldMarker = red >= 180 && green >= 150 && blue >= 80 &&
+            red >= green * 0.90f && green >= blue * 0.80f
         // Some game builds/themes render the player marker violet rather than gold.
         // Keep this as a second candidate color; two-frame player stabilization still applies.
         val violetMarker = red >= 105 && blue >= 145 &&
@@ -138,10 +136,9 @@ class MinimapFrameAnalyzer(
         val area = region.width * region.height
         val visited = BooleanArray(area)
         val queue = IntArray(area)
-        var bestScore = 0f
+        var bestArea = 0
         var bestCenterX = 0f
         var bestCenterY = 0f
-        var bestConfidence = 0f
 
         for (startY in 0 until region.height) for (startX in 0 until region.width) {
             val start = startY * region.width + startX
@@ -156,19 +153,12 @@ class MinimapFrameAnalyzer(
             var minY = startY
             var maxY = startY
             var componentArea = 0
-            var redTotal = 0L
-            var greenTotal = 0L
-            var blueTotal = 0L
 
             while (head < tail) {
                 val current = queue[head++]
                 val x = current % region.width
                 val y = current / region.width
-                val offset = ((region.top + y) * frame.width + region.left + x) * ScreenFrame.BYTES_PER_PIXEL
                 componentArea++
-                redTotal += frame.pixels[offset].toInt() and 0xFF
-                greenTotal += frame.pixels[offset + 1].toInt() and 0xFF
-                blueTotal += frame.pixels[offset + 2].toInt() and 0xFF
                 minX = minOf(minX, x)
                 maxX = maxOf(maxX, x)
                 minY = minOf(minY, y)
@@ -191,26 +181,15 @@ class MinimapFrameAnalyzer(
             val boxHeight = maxY - minY + 1
             if (componentArea !in MIN_MARKER_AREA..MAX_MARKER_AREA) continue
             if (boxWidth > MAX_MARKER_EDGE || boxHeight > MAX_MARKER_EDGE) continue
-            val boxArea = boxWidth * boxHeight
-            val compactness = componentArea.toFloat() / boxArea
-            val aspectRatio = maxOf(boxWidth, boxHeight).toFloat() / minOf(boxWidth, boxHeight)
-            if (compactness < MIN_MARKER_COMPACTNESS || aspectRatio > MAX_MARKER_ASPECT_RATIO) continue
-
-            // Room outlines are larger connected gold components than the player glyph.
-            // Prefer a compact, bright, small component instead of blindly choosing the largest.
-            val meanBrightness = (redTotal + greenTotal + blueTotal).toFloat() /
-                (componentArea * 3f * 255f)
-            val sizeScore = (componentArea.toFloat() / TARGET_MARKER_AREA).coerceIn(0f, 1f)
-            val score = meanBrightness * compactness * sizeScore
-            if (score > bestScore) {
-                bestScore = score
+            if (componentArea > bestArea) {
+                bestArea = componentArea
                 bestCenterX = region.left + (minX + maxX) / 2f
                 bestCenterY = region.top + (minY + maxY) / 2f
-                bestConfidence = (0.78f + score * 0.20f).coerceIn(0.78f, 0.95f)
             }
         }
-        if (bestScore <= 0f) return null
-        return Triple(bestCenterX, bestCenterY, bestConfidence)
+        if (bestArea == 0) return null
+        val confidence = (0.82f + bestArea / 600f * 0.13f).coerceIn(0.82f, 0.95f)
+        return Triple(bestCenterX, bestCenterY, confidence)
     }
 
     private fun nearestWalkableCell(
@@ -258,12 +237,9 @@ class MinimapFrameAnalyzer(
         fun isPointInsideMinimap(point: com.nonamebelow.bot.platform.NormalizedPoint): Boolean =
             point.x >= MINIMAP_LEFT && point.x <= MINIMAP_RIGHT &&
                 point.y >= MINIMAP_TOP && point.y <= MINIMAP_BOTTOM
-        private const val MIN_MARKER_AREA = 6
-        private const val MAX_MARKER_AREA = 1_200
-        private const val MAX_MARKER_EDGE = 40
-        private const val MIN_MARKER_COMPACTNESS = 0.18f
-        private const val MAX_MARKER_ASPECT_RATIO = 2.5f
-        private const val TARGET_MARKER_AREA = 180f
+        private const val MIN_MARKER_AREA = 8
+        private const val MAX_MARKER_AREA = 2_000
+        private const val MAX_MARKER_EDGE = 100
         private const val WALKABLE_CONFIDENCE = 0.90f
         const val MINIMUM_GRID_CONFIDENCE = 0.85f
     }
