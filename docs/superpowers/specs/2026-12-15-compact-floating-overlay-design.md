@@ -10,7 +10,7 @@ Reduce the always-visible overlay so it no longer hides a substantial part of th
 ## Goals
 
 - Default to a compact 48×48 dp floating launcher.
-- Expanded controls fit in a compact panel approximately 168 dp wide and 96 dp high before optional details.
+- Expanded controls fit in a compact panel approximately 112 dp wide and 92 dp high before optional details.
 - Keep one compact square Start/Pause toggle and one compact square Stop action. The visible button body is approximately 26×26 dp with a 12–13 dp vector glyph; each clickable view retains a 48×48 dp touch target.
 - The toggle shows ▶ while stopped/paused and Ⅱ while running; tapping starts/resumes or pauses.
 - Show the currently recognized game screen instead of the bot name; unknown states display «Неизвестный экран».
@@ -30,13 +30,13 @@ Reduce the always-visible overlay so it no longer hides a substantial part of th
 ## Approaches
 
 1. Shrink the current always-expanded panel: least code, but status text and controls still permanently obscure the game.
-2. Two-state compact launcher + expanded action panel: selected. The collapsed launcher occupies 48×48 dp; the expanded panel keeps all four actions in a 224 dp-wide compact row. Detailed diagnostics are hidden until explicitly requested. This gives the best balance between unobstructed gameplay and immediate access to controls.
+2. Two-state compact launcher + expanded action panel: selected. The collapsed launcher occupies 48×48 dp; the expanded panel keeps a narrow screen-status header and a separate row with the two primary actions. Detailed diagnostics are hidden until explicitly requested.
 3. Split controls into multiple independent floating windows: rejected because it increases touch/pass-through complexity and can create overlapping application-overlay opacity issues.
 
 ## Layout and interaction
 
 - Collapsed state: one 48×48 dp draggable launcher; tapping it expands the panel.
-- Expanded state: approximately 150–180 dp wide; one-line recognized-screen/run status, two compact 26×26 dp visible icon bodies inside 48×48 dp accessible touch targets (Start/Pause toggle and Stop), and an optional details row.
+- Expanded state: approximately 112×92 dp before optional details; the screen-status label is 68 dp wide, the collapse target is 40×40 dp, and the Start/Pause and Stop controls retain 48×48 dp touch targets. Visible action-button bodies remain 26×26 dp.
 - Details are hidden initially. Tapping the status/details row reveals the existing diagnostic text; dragging the same row moves the panel.
 - A collapse control returns to the 48×48 dp launcher.
 - Dragging either the launcher or the expanded panel's header moves the same WindowManager window. The overlay remains a single window.
@@ -50,6 +50,7 @@ Reduce the always-visible overlay so it no longer hides a substantial part of th
 - Use dp-based dimensions and wrap-content height; do not hard-code physical display resolution or device model.
 - Preserve all existing labels/accessibility descriptions and use touch targets no smaller than 48 dp.
 - The visible control glyphs must be drawn independently of device font coverage.
+- Keep the screen-status label narrow and ellipsized rather than allowing it to dictate the expanded panel width.
 - Only one TYPE_APPLICATION_OVERLAY window is created.
 - No claim of in-game validation until exercised on a physical phone.
 
