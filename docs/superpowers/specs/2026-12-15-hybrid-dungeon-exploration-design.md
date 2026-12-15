@@ -103,6 +103,14 @@ Detect all geometry and objects from the full screen with a general detector or 
 The grid answers: “Can the player reach this known cell safely?”
 The graph answers: “Which room/object is this, how is it connected, and has its objective been resolved?”
 
+### 6.1.1 Movement input contract — two legal click surfaces
+
+The bot may direct the player using either of two distinct input surfaces:
+- **Main game field:** a fresh detector-derived point is used for a local direction/frontier action, especially when revealing or approaching unknown territory. The click is not a claim that the clicked map cell is already open.
+- **Minimap:** a destination tap is allowed only inside the currently visible/revealed open region. The destination cell and every route cell leading to it must be confirmed WALKABLE at the current map revision and meet the existing confidence threshold; unknown/fogged cells, blocked directed edges, stale map proposals and coordinates outside the minimap ROI are never tappable.
+
+The existing policy already distinguishes `MAP_FRONTIER` from `MINIMAP_DESTINATION` and uses game-field clicks for short frontier approaches versus minimap taps for longer known routes. The implementation must preserve that distinction and strengthen proof that a minimap tap is actually inside the open area. If that proof is missing, wait/pause; do not guess and do not silently substitute an unsafe click.
+
 ### 6.2 Evidence pipeline
 
 For each fresh accepted frame:
