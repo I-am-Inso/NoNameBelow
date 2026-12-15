@@ -40,10 +40,10 @@
 - toggleCollapsed(): OverlayPanelState changes only collapsed state.
 - toggleDetails(): OverlayPanelState changes only details visibility.
 
-- [ ] Step 1: Write tests for default collapsed/hidden details, collapse toggle, and details toggle.
-- [ ] Step 2: Run focused test with gradle --no-daemon testDebugUnitTest --tests com.nonamebelow.bot.platform.OverlayPanelStateTest; verify it fails because the model does not exist.
-- [ ] Step 3: Implement the immutable state model with the exact interface above.
-- [ ] Step 4: Re-run the focused test and verify all cases pass.
+- [x] Step 1: Tests cover default collapsed/hidden details, collapse/details toggles and screen labels.
+- [x] Step 2: Initial missing-model failure verified in CI.
+- [x] Step 3: Immutable presentation model implemented.
+- [x] Step 4: Full Android unit suite passes in CI for source commit 93f7d5d.
 
 ### Task 2: Render the compact single-window overlay
 
@@ -54,13 +54,13 @@
 - The service owns one OverlayPanelState and a single renderOverlayPresentation() method.
 - Reuse refreshControls, DragTouchListener and guarded input wrapper. Replace manual log sharing with automatic timestamped export on Stop.
 
-- [ ] Step 1: Keep the panel collapsed by default and add a 48×48 dp launcher that expands it.
-- [ ] Step 2: Render compact expanded panel with recognized-screen status and two square 48×48 dp icon actions.
-- [ ] Step 3: Use one toggle: ▶ starts/resumes and Ⅱ pauses; Stop is a separate ■ action.
-- [ ] Step 4: Hide detailed diagnostics by default and toggle them from the screen/details row.
-- [ ] Step 5: Collapse/expand must never call BotControlRuntime; dragging uses the same window.
-- [ ] Step 6: On Stop, flush pending event writes, save a timestamped JSONL file in app-private persistent storage, then open the share chooser. No separate Log button remains.
-- [ ] Step 7: Run full Android unit tests and inspect input handoff/emergency-stop behavior.
+- [x] Step 1: Collapsed 48×48 dp launcher implemented.
+- [x] Step 2: Recognized-screen status and two square 48×48 dp controls implemented.
+- [x] Step 3: ▶/Ⅱ Start/Pause toggle and ■ Stop implemented.
+- [x] Step 4: Details hidden by default; status row supports tap and drag.
+- [x] Step 5: Presentation changes do not call BotControlRuntime.
+- [x] Step 6: Stop flushes pending writes, saves timestamped JSONL and opens share chooser.
+- [x] Step 7: Full Android unit tests and debug APK packaging PASS for 93f7d5d; physical-device verification pending.
 
 ### Task 3: Update project status and verify the build
 
