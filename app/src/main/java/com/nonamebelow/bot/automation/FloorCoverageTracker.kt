@@ -169,8 +169,7 @@ class FloorCoverageTracker(
                     status = mergedStatus,
                     detail = when {
                         mergedStatus == FloorObjectiveStatus.COMPLETED -> null
-                        mergedObstructionEvidence != null -> mergedObstructionEvidence.reason
-                        else -> observed.detail ?: previous.detail
+                        else -> observed.detail ?: previous.detail ?: mergedObstructionEvidence?.reason
                     },
                     required = previous.required || observed.required,
                     obstructionEvidence = mergedObstructionEvidence,
