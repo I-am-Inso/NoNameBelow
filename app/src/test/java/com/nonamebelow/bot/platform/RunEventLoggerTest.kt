@@ -29,8 +29,8 @@ class RunEventLoggerTest {
 
         assertTrue(logger.exportTo(output))
         val exported = output.toString(Charsets.UTF_8.name())
-        assertTrue(exported.contains("\\"event\\":\\"OBSERVATION\\""))
-        assertTrue(exported.contains("\\"detail\\":\\"state=FLOOR_MAP\\""))
+        assertTrue(exported.contains("\"event\":\"OBSERVATION\""))
+        assertTrue(exported.contains("\"detail\":\"state=FLOOR_MAP\""))
         directory.deleteRecursively()
     }
 
