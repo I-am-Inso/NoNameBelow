@@ -118,11 +118,9 @@ class DoorPassageAnalyzer(
     ): List<SemanticCandidateObservation> {
         require(floorSessionId >= 0L)
         return analyze(frame).map { detection ->
-            val kind = if (detection.state == DoorPassageState.OPEN_PASSAGE) {
-                SemanticNodeKind.PASSAGE
-            } else {
-                SemanticNodeKind.DOOR
-            }
+            val isPassage = detection.state == DoorPassageState.OPEN_PASSAGE ||
+                (detection.state == DoorPassageState.AMBIGUOUS && detection.templateId.startsWith("open-"))
+            val kind = if (isPassage) SemanticNodeKind.PASSAGE else SemanticNodeKind.DOOR
             val evidenceState = if (detection.state == DoorPassageState.AMBIGUOUS) {
                 SemanticEvidenceState.AMBIGUOUS
             } else {
