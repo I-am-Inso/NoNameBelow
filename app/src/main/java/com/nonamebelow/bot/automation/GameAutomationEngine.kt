@@ -238,6 +238,24 @@ class GameAutomationEngine(
                     }
                 }
             }
+        } else if (observation.state == GameState.FLOOR_EXIT) {
+            observation.floorCoverageEvidence?.let { evidence ->
+                // A recognized exit may corroborate only current stair reachability.
+                // The objective ledger and frontier exhaustion are accepted from map
+                // frames only and cannot be rewritten by an exit overlay.
+                events.record(AutomationEvent(
+                    "FLOOR_EXIT_STAIRS_EVIDENCE",
+                    "stairsReachable=${evidence.stairsConfirmedReachable}; ignoredObjectives=${evidence.objectives.size}; ignoredFrontierScanComplete=${evidence.frontierScanComplete}",
+                    now,
+                ))
+            }
+            if (observation.semanticObservations.isNotEmpty()) {
+                events.record(AutomationEvent(
+                    "FLOOR_EVIDENCE_REJECTED",
+                    "state=FLOOR_EXIT coverage=false semantic=${observation.semanticObservations.size}",
+                    now,
+                ))
+            }
         } else if (observation.floorCoverageEvidence != null || observation.semanticObservations.isNotEmpty()) {
             events.record(AutomationEvent(
                 "FLOOR_EVIDENCE_REJECTED",

@@ -538,11 +538,17 @@ class GameAutomationEngineTest {
     fun fullClearAllowsExitOnlyAfterExplicitCompleteEvidence() = runBlocking {
         var now = 1_000L
         val input = RecordingInput()
-        val evidence = FloorCoverageEvidence(
+        val mapEvidence = FloorCoverageEvidence(
             objectives = listOf(FloorObjective("room-a", FloorObjectiveKind.ROOM, GridPoint(1, 1), FloorObjectiveStatus.COMPLETED)),
+            frontierScanComplete = true,
+            stairsConfirmedReachable = false,
+        )
+        val exitEvidence = FloorCoverageEvidence(
+            objectives = listOf(FloorObjective("fake-room", FloorObjectiveKind.ROOM, GridPoint(9, 9), FloorObjectiveStatus.COMPLETED)),
             frontierScanComplete = true,
             stairsConfirmedReachable = true,
         )
+        val coverage = FloorCoverageTracker()
         var state = GameState.FLOOR_MAP
         val engine = GameAutomationEngine(
             recognizer = GameScreenRecognizer {
@@ -555,19 +561,22 @@ class GameAutomationEngineTest {
                     capturedAtMillis = now,
                     frameWidth = 100,
                     frameHeight = 100,
-                    floorCoverageEvidence = if (state == GameState.FLOOR_MAP) evidence else null,
+                    floorCoverageEvidence = if (state == GameState.FLOOR_MAP) mapEvidence else exitEvidence,
                 )
             },
             policy = GameAutomationPolicy(),
             input = input,
             events = AutomationEventSink {},
             clockMillis = { now },
+            floorCoverageTracker = coverage,
         )
         engine.start()
         assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        assertEquals(listOf("room-a"), coverage.objectives.map { it.id })
         state = GameState.FLOOR_EXIT
         now += 1_000L
         val result = engine.process(frame(now))
+        assertEquals(listOf("room-a"), coverage.objectives.map { it.id }, "Exit overlay cannot inject or complete objectives")
         val tap = assertIs<BotCommand.Tap>(result.command)
         assertEquals(GameTarget.FLOOR_EXIT, tap.target)
         assertEquals(1, input.points.size)
