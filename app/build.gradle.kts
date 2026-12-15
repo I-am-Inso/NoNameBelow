@@ -138,12 +138,16 @@ val generatedDungeonEntrySourceFile = generatedDungeonEntrySourceDir.map {
 val generatedDoorPassageSourceFile = generatedDungeonEntrySourceDir.map {
     it.file("com/nonamebelow/bot/automation/DoorPassageTemplateBank.kt")
 }
+val generatedChestSourceFile = generatedDungeonEntrySourceDir.map {
+    it.file("com/nonamebelow/bot/automation/ChestTemplateBank.kt")
+}
 val generatedDungeonEntryTestResourcesDir = layout.buildDirectory.dir("generated/testResources/dungeonEntryReferences")
 
 val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplates") {
     inputs.files(dungeonEntryReferenceFiles + dungeonMinimapReferenceFiles)
     outputs.file(generatedDungeonEntrySourceFile)
     outputs.file(generatedDoorPassageSourceFile)
+    outputs.file(generatedChestSourceFile)
     outputs.dir(generatedDungeonEntryTestResourcesDir)
 
     doLast {
@@ -321,6 +325,59 @@ val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplate
         doorSourceFile.parentFile.mkdirs()
         doorSourceFile.writeText(doorSource.toString())
 
+        // Three real world-chest references, each with its own manually reviewed object ROI.
+        // ROIs include a small margin but exclude the player/minimap/HUD.
+        data class ChestTemplateSpec(
+            val id: String,
+            val imageIndex: Int,
+            val left: Int,
+            val top: Int,
+            val right: Int,
+            val bottom: Int,
+        )
+        val chestTemplateSpecs = listOf(
+            ChestTemplateSpec("chest-top", 7, 565, 970, 675, 1080),
+            ChestTemplateSpec("chest-left", 8, 315, 1325, 425, 1435),
+            ChestTemplateSpec("chest-right", 9, 810, 1325, 920, 1435),
+        )
+        val chestSource = StringBuilder()
+        chestSource.appendLine("package com.nonamebelow.bot.automation")
+        chestSource.appendLine()
+        chestSource.appendLine("import java.util.Base64")
+        chestSource.appendLine()
+        chestSource.appendLine("/** Generated from the three real world-chest screenshots; do not edit by hand. */")
+        chestSource.appendLine("internal object ChestTemplateBank {")
+        chestSource.appendLine("    val templates: List<ChestTemplate> = listOf(")
+        chestTemplateSpecs.forEach { spec ->
+            val image = minimapImages[spec.imageIndex]
+            require(spec.left >= 0 && spec.top >= 0 && spec.right <= image.width && spec.bottom <= image.height)
+            val pixels = ByteArray(8 * 12) { index ->
+                val row = index / 8
+                val column = index % 8
+                val x = (spec.left + (column + 0.5f) * (spec.right - spec.left) / 8)
+                    .toInt().coerceIn(spec.left, spec.right - 1)
+                val y = (spec.top + (row + 0.5f) * (spec.bottom - spec.top) / 12)
+                    .toInt().coerceIn(spec.top, spec.bottom - 1)
+                val rgb = image.getRGB(x, y)
+                val red = (rgb ushr 16) and 0xFF
+                val green = (rgb ushr 8) and 0xFF
+                val blue = rgb and 0xFF
+                ((red * 299 + green * 587 + blue * 114) / 1000).toByte()
+            }
+            val encoded = Base64.getEncoder().encodeToString(pixels)
+            chestSource.appendLine(
+                "        ChestTemplate(\\" + spec.id + "\\", " +
+                    (spec.right - spec.left) + ", " + (spec.bottom - spec.top) +
+                    ", decode(\\"$encoded\\")),"
+            )
+        }
+        chestSource.appendLine("    )")
+        chestSource.appendLine("    private fun decode(value: String): ByteArray = Base64.getDecoder().decode(value)")
+        chestSource.appendLine("}")
+        val chestSourceFile = generatedChestSourceFile.get().asFile
+        chestSourceFile.parentFile.mkdirs()
+        chestSourceFile.writeText(chestSource.toString())
+
         fun writeRgbaFixture(
             target: File,
             image: java.awt.image.BufferedImage,
@@ -353,7 +410,8 @@ val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplate
                 it.name.startsWith("minimap-reference-") ||
                     it.name.startsWith("reward-reference-") ||
                     it.name.startsWith("door-reference-") ||
-                    it.name.startsWith("door-full-reference-")
+                    it.name.startsWith("door-full-reference-") ||
+                    it.name.startsWith("chest-reference-")
             }
             ?.forEach { check(it.delete()) { "Cannot replace stale test fixture: ${it.path}" } }
 
@@ -398,6 +456,22 @@ val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplate
                 bottom - top,
             )
         }
+        // Three real chest frames are test-only game-field crops.
+        minimapImages.subList(7, 10).forEachIndexed { index, image ->
+            val left = (image.width * 0.02f).toInt()
+            val top = (image.height * 0.15f).toInt()
+            val right = (image.width * 0.98f).toInt()
+            val bottom = (image.height * 0.80f).toInt()
+            writeRgbaFixture(
+                File(testResourcesDir, "chest-reference-$index.rgba.gz.b64"),
+                image,
+                left,
+                top,
+                right - left,
+                bottom - top,
+            )
+        }
+
         // One full frame verifies recognizer handoff and absence of tap targets.
         writeRgbaFixture(
             File(testResourcesDir, "door-full-reference-0.rgba.gz.b64"),
