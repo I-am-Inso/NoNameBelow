@@ -78,13 +78,18 @@ class FloorCoverageTracker(
         }
 
     /** Add a newly observed room/frontier/chest/stairs objective without erasing its progress. */
-    fun discover(id: String, kind: FloorObjectiveKind, cell: GridPoint?): FloorObjective {
+    fun discover(
+        id: String,
+        kind: FloorObjectiveKind,
+        cell: GridPoint?,
+        required: Boolean = true,
+    ): FloorObjective {
         require(id.isNotBlank())
         val existing = entries[id]
         val updated = if (existing == null) {
-            FloorObjective(id, kind, cell, FloorObjectiveStatus.DISCOVERED)
+            FloorObjective(id, kind, cell, FloorObjectiveStatus.DISCOVERED, required = required)
         } else {
-            existing.copy(kind = kind, cell = cell ?: existing.cell)
+            existing.copy(kind = kind, cell = cell ?: existing.cell, required = existing.required || required)
         }
         entries[id] = updated
         if (kind == FloorObjectiveKind.FRONTIER && existing == null) frontierScanComplete = false

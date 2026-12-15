@@ -32,8 +32,8 @@ class FloorSemanticGraphTest {
         val node = assertNotNull(graph.observe(observation(13L)))
         assertEquals(FloorObjectiveStatus.DISCOVERED, node.status)
         assertEquals(2, node.evidence.size)
-        assertEquals(node.id, graph.observe(observation(14L, SemanticEvidenceState.CANDIDATE)) ?: node.let { null } ?: node)
-        assertEquals(1, graph.snapshot().nodes.size)
+        assertNull(graph.observe(observation(14L, SemanticEvidenceState.CANDIDATE)))
+        assertEquals(node.id, graph.snapshot().nodes.single().id)
     }
 
     @Test

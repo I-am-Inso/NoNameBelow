@@ -40,7 +40,7 @@ class FloorCoverageTrackerTest {
         val tracker = FloorCoverageTracker()
         tracker.discover("required-room", FloorObjectiveKind.ROOM, GridPoint(1, 1))
         tracker.markUncertain("required-room", "Occluded")
-        tracker.discover("optional-chest", FloorObjectiveKind.CHEST, GridPoint(2, 1))
+        tracker.discover("optional-chest", FloorObjectiveKind.CHEST, GridPoint(2, 1), required = false)
         tracker.applyEvidence(
             FloorCoverageEvidence(
                 objectives = listOf(
