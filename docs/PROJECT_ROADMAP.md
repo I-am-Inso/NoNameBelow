@@ -772,3 +772,14 @@ The user's follow-up confirms that the bot correctly identifies the screens and 
 - The installed APK is release `ci-build-655-1`, source `cb9d8820c8eac010427f79960b9b5f4a37b3ea74`, SHA-256 `ddcf768549b52b75b0996015630cdd2a9045a9dfc515f1c442d829be7e6e0521`.
 - Not yet verified: successful frontier movement (the user stopped 7.774 s after dispatch, before the 15 s postcondition timeout), minimap long-route taps, Russian HUD OCR/floor identity initialization, combat wait/resume end-to-end, chest/room/stairs recognition and a complete dungeon run.
 - Keep the current code/APK unchanged. Next practical test: one supervised frontier move with the full postcondition window; then address the missing `FLOOR_IDENTITY_INITIALIZED` event only if it remains absent.
+
+## 2026-12-15 — Hybrid dungeon exploration design (variant B)
+
+- User selected **variant B: existing minimap grid + floor-local semantic graph of rooms, passages and points of interest** as the canonical direction.
+- Proposed design saved at [`docs/superpowers/specs/2026-12-15-hybrid-dungeon-exploration-design.md`](superpowers/specs/2026-12-15-hybrid-dungeon-exploration-design.md), commit `1b6f0459549c5d212b45adaa9494297ac4b7bbf6`.
+- Reuses the current `MinimapFrameAnalyzer`, `NavigationGrid`, `FrontierRoutePlanner`, `NavigationProgressTracker`, `GameAutomationPolicy`, `GameAutomationEngine`, local Russian Tesseract OCR and combat wait/resume behavior; does not create a second movement/input stack.
+- The design explicitly addresses the current FULL_CLEAR gate defect: BLOCKED/UNCERTAIN objectives must not be silently treated as cleared. Strict descent requires all required objectives completed, frontier exhaustion confirmed and stairs positively confirmed reachable/activated. FAST_EXIT remains separate.
+- Proposed implementation order: strict floor-clear contract → semantic graph model → evidence-backed room/passage recognition → graph/frontier integration → chest lifecycle → stairs/descent → supervised one-floor run → multi-floor expansion.
+- **Status:** design document is awaiting user approval. No application code, dependency, implementation plan, APK or release was changed/created for this feature. No device/game test was performed.
+- **Current active line:** PR #10 OPEN/DRAFT, base PR #9; PR #9 OPEN/DRAFT. No PR merged, closed or retargeted.
+- **Next step:** user reviews and approves the design; only then prepare the detailed implementation plan. No code before approval of both design and plan.
