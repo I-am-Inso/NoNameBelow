@@ -1,3 +1,19 @@
+## Development update — 2026-12-15: typed proof for blocked frontiers
+
+- **Direction audit:** the accepted hybrid architecture remains the correct path. The existing minimap grid and route planner own geometry; the floor-local semantic graph owns room/door/POI identity; the existing engine remains the single observe-decide-act loop. No parallel controller, cloud vision, YOLO/ONNX runtime or new dependency was introduced.
+- **Root cause:** `FloorCoverageTracker.isResolvedForFullClear()` treated any `BLOCKED FRONTIER` as resolved. `applyEvidence()` could therefore bypass `markBlocked()`'s nonblank-reason check; a free-form string or no-progress explanation could falsely satisfy FULL_CLEAR.
+- **Test-first evidence:** commit `efa613f1db09de565fe06e0abd7fbc1ce946fab0` added `freeFormBlockedFrontierReasonCannotProveAnActualObstruction`. CI correctly went RED: 175 tests, one expected failure (`unresolvedCount` was 0 instead of 1).
+- **Implemented:** `ConfirmedObstructionEvidence` now requires a nonblank detector ID, two distinct source frame IDs, observation timestamp and nonblank reason. `FloorObjective` carries this typed proof; `markBlocked()` accepts the proof rather than a string. FULL_CLEAR resolves a blocked frontier only when the proof is present. BLOCKED ROOM/CHEST/STAIRS remain unresolved.
+- **Lifecycle:** explicit recheck to IN_PROGRESS or completion clears the old obstruction proof. Weaker repeated observations preserve an existing BLOCKED proof and preserve the objective's original detail text.
+- **Specification:** ADR-007, the hybrid exploration spec and implementation plan now explicitly state that failed movement, timeout, generic no-progress or free-form detail is not obstruction evidence.
+- **Final app-code commit:** `394b478569ae29ba89b2c0927a95f85dc5729e0b`.
+- **CI:** push [#49476807745](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49476807745) and PR [#49476814696](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49476814696) both **PASS** on the exact app-code commit: Kotlin core checks and all Android unit tests. The first implementation attempt exposed an existing detail-preservation regression; it was corrected in `394b478` and both final workflows passed.
+- **APK/release:** no APK was built or published for this `[no-apk]` change. Latest release remains `ci-build-715-1`, source `2ef49206ba64dfbfc35762a383ae5c8b0099c8be`, SHA-256 `8f2d89a9973905f8dd936978b0df8c7480ccb8393472f79d6ae7b280b0de6439`; it predates this change and is not a validation build.
+- **Device/game:** not tested. The previously verified live milestone is still HOME → entry menu → loading → FLOOR_MAP. Current recognizer still emits only minimap/player/frontier evidence; it does not yet detect rooms, doors, chests, stairs or trustworthy frontier exhaustion. FULL_CLEAR therefore remains fail-closed.
+- **Next:** continue with real gameplay evidence. Verify a bounded movement on a consolidated APK when the next substantial feature set is ready; then use the planned real closed-door reference to build the first local door detector. Do not infer blocked doors or frontier exhaustion from movement failures.
+
+---
+
 ## Development update — 2026-12-15: floor evidence and transition safety
 
 - **Active line:** `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT based on PR #9's `feature/minimap-navigation-reliability`. PR #9 remains OPEN/DRAFT for navigation reliability. Their scopes remain separate; no merge, close or retarget was performed.

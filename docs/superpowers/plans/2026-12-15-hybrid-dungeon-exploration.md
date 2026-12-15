@@ -71,12 +71,12 @@ Do not create the optional semantic-observation files if an equivalent existing 
 - Consumes: existing `FloorObjective`, `FloorObjectiveStatus`, `FloorExplorationMode`, `FloorCoverageEvidence`.
 - Produces: `canDescend(stairsConfirmedReachable: Boolean): Boolean` and `isFullClearSatisfied`; keep `isPerfectClear` only as a deprecated compatibility alias. A required BLOCKED FRONTIER resolves only as an inaccessible route; BLOCKED ROOM/CHEST/STAIRS and every UNCERTAIN objective remain unresolved. FAST_EXIT remains separate.
 
-- [x] **Step 1: Write failing tests** proving a confirmed BLOCKED FRONTIER does not block FULL_CLEAR after reachable work is resolved; a BLOCKED ROOM/CHEST still blocks; UNCERTAIN frontier/objectives block; and replanning preserves earlier frontiers as IN_PROGRESS and allows later recheck. Retain tests for DISCOVERED/IN_PROGRESS, frontier exhaustion, stairs reachability, optional objectives and FAST_EXIT.
+- [x] **Step 1: Write failing tests** proving a confirmed BLOCKED FRONTIER does not block FULL_CLEAR after reachable work is resolved; a BLOCKED ROOM/CHEST still blocks; UNCERTAIN frontier/objectives block; and replanning preserves earlier frontiers as IN_PROGRESS and allows later recheck. Added `freeFormBlockedFrontierReasonCannotProveAnActualObstruction` to prove that a missing proof or no-progress text cannot resolve a frontier; typed evidence validation rejects duplicate source-frame IDs.
 - [ ] **Step 2: Run the focused Windows test command** with `.\gradlew.bat :app:testDebugUnitTest --tests "*FloorCoverageTrackerTest"`. This standalone focused invocation was not run; the complete Android unit-test suite covered these tests and passed in PR CI.
 - [x] **Step 3: Implement the resolution rule** in `FloorCoverageTracker`: required objectives resolve when COMPLETED, or when kind=FRONTIER and status=BLOCKED with typed `ConfirmedObstructionEvidence` containing one detector ID and two distinct source frame IDs. Free-form reasons/timeouts do not qualify. BLOCKED ROOM/CHEST/STAIRS and all UNCERTAIN/DISCOVERED/IN_PROGRESS objectives remain unresolved. FULL_CLEAR still requires a nonempty required ledger, frontier scan completion and reachable stairs. Coverage percentage remains informational; FAST_EXIT remains separate.
 - [x] **Step 4: Fix `FrontierObjectiveTracker`** so selecting a different goal does not mark the previous goal UNCERTAIN; both remain IN_PROGRESS until each is reached or explicit evidence resolves it. Re-selecting an old frontier must reuse its objective ID and allow it to complete.
-- [x] **Step 5: Run focused and neighboring tests.** The full Android unit-test suite passed in PR CI run [#49464260282](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49464260282) for commit `c4990e6245f273575d850f918db835f2ce79adc8`.
-- [x] **Step 6: Commit** — implementation and follow-up commits: `a80df045ee17ab5b3bbc5c956e48f020c4488412`, `12b2f32a0defcffb51a101850ef76394e5eea7b5`, `c4990e6245f273575d850f918db835f2ce79adc8`.
+- [x] **Step 5: Run focused and neighboring tests.** Full Android unit tests and Kotlin core checks passed on final app-code commit `394b478569ae29ba89b2c0927a95f85dc5729e0b` in push CI [#49476807745](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49476807745) and PR CI [#49476814696](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49476814696).
+- [x] **Step 6: Commit** — original implementation commits `a80df045ee17ab5b3bbc5c956e48f020c4488412`, `12b2f32a0defcffb51a101850ef76394e5eea7b5`, `c4990e6245f273575d850f918db835f2ce79adc8`; evidence-integrity correction `e321ed4a27b16e07731599af11cf92ac49da62ff`; final detail-preservation fix `394b478569ae29ba89b2c0927a95f85dc5729e0b`.
 
 ### Task 2: Add a floor-local semantic graph
 
@@ -214,7 +214,7 @@ Do not create the optional semantic-observation files if an equivalent existing 
 ## Execution notes
 
 - Work only on `fix/dungeon-entry-loading-and-overlay-safety`; verify live head before every write.
-- Latest verified PR #10 app-code head: `45cf4f91c2e3600f35f2d0c5961dd4c4015d2cf6`; PR #10 remains OPEN/DRAFT, based on PR #9. Re-read branch head before each write.
-- The latest published APK is `ci-build-715-1` from `2ef49206ba64dfbfc35762a383ae5c8b0099c8be`; it predates the evidence-gating fixes and does not verify movement.
+- Latest verified PR #10 app-code head: `394b478569ae29ba89b2c0927a95f85dc5729e0b`; PR #10 remains OPEN/DRAFT, based on PR #9. Re-read branch head before each write.
+- The latest published APK is `ci-build-715-1` from `2ef49206ba64dfbfc35762a383ae5c8b0099c8be`; SHA-256 `8f2d89a9973905f8dd936978b0df8c7480ccb8393472f79d6ae7b280b0de6439`. It predates the evidence-gating fixes and does not verify movement.
 - The current user clarification is normative: the player may be directed by tapping either the main game field or the minimap, but minimap taps are legal only on confirmed open/revealed area.
 - Do not implement a speculative detector without real positive/negative game evidence. Keep the next deliverable useful and testable even if visual-reference collection blocks later object detectors.
