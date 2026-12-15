@@ -276,9 +276,9 @@ val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplate
             DoorTemplateSpec("closed-north-c", 2, "CLOSED_DOOR", 640, 845, 845, 1090),
             DoorTemplateSpec("closed-south-a", 3, "CLOSED_DOOR", 735, 1220, 930, 1470),
             DoorTemplateSpec("closed-south-b", 4, "CLOSED_DOOR", 520, 1215, 720, 1480),
-            DoorTemplateSpec("closed-west", 5, "CLOSED_DOOR", 100, 1220, 205, 1360),
-            DoorTemplateSpec("closed-east", 5, "CLOSED_DOOR", 900, 1160, 1000, 1300),
-            DoorTemplateSpec("locked-south", 6, "KEY_LOCKED_DOOR", 510, 1480, 735, 1735),
+            DoorTemplateSpec("closed-west", 5, "CLOSED_DOOR", 120, 1238, 168, 1326),
+            DoorTemplateSpec("closed-east", 5, "CLOSED_DOOR", 936, 1190, 984, 1278),
+            DoorTemplateSpec("locked-south", 6, "KEY_LOCKED_DOOR", 568, 1510, 680, 1694),
             DoorTemplateSpec("open-arch-south-east", 2, "OPEN_PASSAGE", 895, 1580, 1115, 2090),
         )
         val descriptorWidth = 8
@@ -336,9 +336,9 @@ val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplate
             val bottom: Int,
         )
         val chestTemplateSpecs = listOf(
-            ChestTemplateSpec("chest-top", 7, 565, 970, 675, 1080),
-            ChestTemplateSpec("chest-left", 8, 315, 1325, 425, 1435),
-            ChestTemplateSpec("chest-right", 9, 810, 1325, 920, 1435),
+            ChestTemplateSpec("chest-top", 7, 568, 982, 664, 1062),
+            ChestTemplateSpec("chest-left", 8, 328, 1350, 416, 1430),
+            ChestTemplateSpec("chest-right", 9, 824, 1350, 912, 1430),
         )
         val chestSource = StringBuilder()
         chestSource.appendLine("package com.nonamebelow.bot.automation")
