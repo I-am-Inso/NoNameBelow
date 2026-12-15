@@ -18,11 +18,12 @@ class GameAutomationEngineTest {
         var now = 1_000L
         var identity = requireNotNull(FloorHudTextParser.parse("T2", "I", "/10", 0.95f))
         var sessionId = 0L
+        var state = GameState.FLOOR_MAP
         var emitSemantic = true
         val recognizer = object : GameScreenRecognizer, SemanticFloorSessionAwareRecognizer {
             override fun updateSemanticFloorSession(floorSessionId: Long) { sessionId = floorSessionId }
             override suspend fun recognize(frame: ScreenFrame): GameObservation {
-                val evidence = if (emitSemantic) listOf(
+                val evidence = if (emitSemantic && state == GameState.FLOOR_MAP) listOf(
                     SemanticCandidateObservation(
                         floorSessionId = sessionId,
                         kind = SemanticNodeKind.ROOM,
@@ -38,8 +39,8 @@ class GameAutomationEngineTest {
                     ),
                 ) else emptyList()
                 return GameObservation(
-                    state = GameState.FLOOR_MAP,
-                    stateConfidence = 0.95f,
+                    state = state,
+                    stateConfidence = if (state == GameState.COMBAT) 0.96f else 0.95f,
                     targets = emptyList(),
                     capturedAtMillis = frame.capturedAtMillis,
                     frameWidth = 100,
@@ -63,31 +64,18 @@ class GameAutomationEngineTest {
         assertEquals(1, engine.semanticGraphSnapshot().nodes.size)
 
         emitSemantic = false
+        state = GameState.COMBAT
         now += 1_000L
-        val combat = GameObservation(
-            state = GameState.COMBAT,
-            stateConfidence = 0.96f,
-            targets = emptyList(),
-            capturedAtMillis = now,
-            frameWidth = 100,
-            frameHeight = 100,
-        )
-        val combatEngine = GameAutomationEngine(
-            recognizer = GameScreenRecognizer { combat.copy(capturedAtMillis = it.capturedAtMillis) },
-            policy = GameAutomationPolicy(),
-            input = RecordingInput(),
-            events = AutomationEventSink {},
-            clockMillis = { now },
-        )
-        // The same engine remains active during combat; it must not reset the semantic session.
-        assertEquals(1, engine.semanticGraphSnapshot().nodes.size)
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        assertEquals(1, engine.semanticGraphSnapshot().nodes.size, "combat must preserve floor-local semantic state")
 
+        state = GameState.FLOOR_MAP
         identity = requireNotNull(FloorHudTextParser.parse("T2", "II", "/10", 0.95f))
         now += 1_000L
         engine.process(frame(now))
         now += 1_000L
         engine.process(frame(now))
-        assertTrue(engine.semanticGraphSnapshot().nodes.isEmpty())
+        assertTrue(engine.semanticGraphSnapshot().nodes.isEmpty(), "only a confirmed floor identity transition resets the graph")
         assertTrue(sessionId > 0L)
     }
 
