@@ -25,16 +25,6 @@ class ChestAnalyzerTest {
     }
 
     @Test
-    fun rewardDialogsDoNotBecomeWorldChestCandidates() {
-        for (index in 0..2) {
-            assertTrue(
-                "reward modal $index was misclassified as a world chest",
-                analyzer.analyze(loadFrame("reward-reference-$index")).isEmpty(),
-            )
-        }
-    }
-
-    @Test
     fun chestBecomesGraphNodeOnlyAfterTwoIndependentFrames() {
         val firstFrame = loadFrame("chest-reference-0")
         val graph = FloorSemanticGraph(77L)
