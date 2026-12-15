@@ -2,7 +2,7 @@
 
 > For agentic workers: REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox syntax for tracking.
 
-**Goal:** Replace the large always-visible floating controls with a 48 dp launcher and a compact expandable control panel.
+**Goal:** Replace the large always-visible floating controls with a 48 dp launcher and a compact expandable control panel with two square icon controls.
 
 **Architecture:** Keep the existing single FloatingBotOverlayService WindowManager overlay and existing control callbacks. Add a small immutable presentation-state model for collapsed/details-expanded state; the service renders that state without changing bot lifecycle.
 
@@ -52,14 +52,15 @@
 
 **Interfaces:**
 - The service owns one OverlayPanelState and a single renderOverlayPresentation() method.
-- Reuse the existing smallButton, refreshControls, DragTouchListener, shareRunLog, and guarded input wrapper where practical.
+- Reuse refreshControls, DragTouchListener and guarded input wrapper. Replace manual log sharing with automatic timestamped export on Stop.
 
 - [ ] Step 1: Keep the panel collapsed by default and add a 48×48 dp launcher that expands it.
-- [ ] Step 2: Render an expanded panel no wider than 224 dp with a compact header, one-line status, and four 48×48 dp actions.
-- [ ] Step 3: Hide detailed diagnostics by default and toggle them from the status/details row.
-- [ ] Step 4: Add an explicit collapse control; ensure all presentation toggles only update view visibility/state and never call BotControlRuntime.
-- [ ] Step 5: Support dragging from the launcher and expanded header using the same WindowManager.LayoutParams.
-- [ ] Step 6: Run the complete Android unit-test suite and inspect the diff for unchanged control callbacks and input pass-through.
+- [ ] Step 2: Render compact expanded panel with recognized-screen status and two square 48×48 dp icon actions.
+- [ ] Step 3: Use one toggle: ▶ starts/resumes and Ⅱ pauses; Stop is a separate ■ action.
+- [ ] Step 4: Hide detailed diagnostics by default and toggle them from the screen/details row.
+- [ ] Step 5: Collapse/expand must never call BotControlRuntime; dragging uses the same window.
+- [ ] Step 6: On Stop, flush pending event writes, save a timestamped JSONL file in app-private persistent storage, then open the share chooser. No separate Log button remains.
+- [ ] Step 7: Run full Android unit tests and inspect input handoff/emergency-stop behavior.
 
 ### Task 3: Update project status and verify the build
 
