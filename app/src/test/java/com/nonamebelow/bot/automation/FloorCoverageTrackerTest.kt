@@ -136,6 +136,35 @@ class FloorCoverageTrackerTest {
     }
 
     @Test
+    fun freeFormBlockedFrontierReasonCannotProveAnActualObstruction() {
+        for (reason in listOf(null, "Нет движения после тайм-аута")) {
+            val tracker = FloorCoverageTracker()
+            tracker.applyEvidence(
+                FloorCoverageEvidence(
+                    objectives = listOf(
+                        FloorObjective(
+                            "room:done", FloorObjectiveKind.ROOM, GridPoint(1, 1),
+                            FloorObjectiveStatus.COMPLETED,
+                        ),
+                        FloorObjective(
+                            "frontier:unverified", FloorObjectiveKind.FRONTIER, GridPoint(2, 1),
+                            FloorObjectiveStatus.BLOCKED, detail = reason,
+                        ),
+                    ),
+                    frontierScanComplete = true,
+                    stairsConfirmedReachable = true,
+                ),
+            )
+
+            assertFalse(
+                tracker.canDescend(stairsConfirmedReachable = true),
+                "A free-form reason must not turn a frontier into a confirmed obstruction: $reason",
+            )
+            assertEquals(1, tracker.unresolvedCount)
+        }
+    }
+
+    @Test
     fun blockedFrontierCanBeReopenedWhenFreshRouteEvidenceSelectsItAgain() {
         val tracker = FloorCoverageTracker()
         tracker.applyEvidence(
