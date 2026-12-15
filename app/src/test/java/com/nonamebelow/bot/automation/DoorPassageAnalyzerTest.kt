@@ -5,7 +5,6 @@ import java.io.ByteArrayInputStream
 import java.io.DataInputStream
 import java.util.Base64
 import java.util.zip.GZIPInputStream
-import javax.imageio.ImageIO
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -95,27 +94,13 @@ class DoorPassageAnalyzerTest {
     fun floorMapObservationCarriesSemanticEvidenceButNoAutomaticTapTarget() {
         val observation = kotlinx.coroutines.runBlocking {
             DungeonScreenRecognizer(doorPassageAnalyzer = analyzer)
-                .recognize(loadFrame("door-reference-0"))
+                .recognize(loadFrame("door-full-reference-0"))
         }
         assertTrue(observation.targets.isEmpty())
         assertTrue(observation.semanticObservations.any { it.kind == SemanticNodeKind.DOOR && it.evidence.state == SemanticEvidenceState.CONFIRMED })
     }
 
     private fun loadFrame(stem: String): ScreenFrame {
-        if (stem.startsWith("door-reference-")) {
-            val image = ImageIO.read(requireNotNull(javaClass.getResourceAsStream("/$stem.jpg")))
-            val pixels = ByteArray(image.width * image.height * ScreenFrame.BYTES_PER_PIXEL)
-            for (y in 0 until image.height) for (x in 0 until image.width) {
-                val argb = image.getRGB(x, y)
-                val offset = (y * image.width + x) * ScreenFrame.BYTES_PER_PIXEL
-                pixels[offset] = ((argb ushr 16) and 0xFF).toByte()
-                pixels[offset + 1] = ((argb ushr 8) and 0xFF).toByte()
-                pixels[offset + 2] = (argb and 0xFF).toByte()
-                pixels[offset + 3] = ((argb ushr 24) and 0xFF).toByte()
-            }
-            return ScreenFrame(image.width, image.height, 1_000L, pixels)
-        }
-
         val encoded = requireNotNull(
             javaClass.getResourceAsStream("/$stem.rgba.gz.b64"),
         ).bufferedReader().use { it.readText() }
