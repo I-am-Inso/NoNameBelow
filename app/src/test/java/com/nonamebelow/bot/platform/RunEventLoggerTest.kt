@@ -1,6 +1,7 @@
 package com.nonamebelow.bot.platform
 
 import com.nonamebelow.bot.automation.AutomationEvent
+import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -19,4 +20,18 @@ class RunEventLoggerTest {
         assertTrue(backup.readText().contains("\\\""))
         directory.deleteRecursively()
     }
+    @Test
+    fun exportsTheJournalSnapshotThroughTheLogger() {
+        val directory = Files.createTempDirectory("no-name-below-log-export").toFile()
+        val logger = RunEventLogger(directory)
+        logger.record(AutomationEvent("OBSERVATION", "state=FLOOR_MAP", 456L))
+        val output = ByteArrayOutputStream()
+
+        assertTrue(logger.exportTo(output))
+        val exported = output.toString(Charsets.UTF_8.name())
+        assertTrue(exported.contains("\\"event\\":\\"OBSERVATION\\""))
+        assertTrue(exported.contains("\\"detail\\":\\"state=FLOOR_MAP\\""))
+        directory.deleteRecursively()
+    }
+
 }
