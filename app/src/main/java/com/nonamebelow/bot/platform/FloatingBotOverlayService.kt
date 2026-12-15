@@ -106,7 +106,7 @@ class FloatingBotOverlayService : Service() {
         events = AutomationEventSink { event ->
             latestEngineEvent = "${event.name}: ${event.detail}"
             BotControlRuntime.publishDiagnostic(latestEngineEvent ?: event.name)
-            scope.launch(Dispatchers.IO) { runCatching { runEventLogger.record(event) } }
+            recordEventAsync(event)
         },
         clockMillis = { SystemClock.elapsedRealtime() },
     )
@@ -120,6 +120,11 @@ class FloatingBotOverlayService : Service() {
     private var analysisJob: Job? = null
     private var lastAnalysisAt = 0L
     private var frameDiagnostics = OverlayFrameDiagnostics()
+    private var panelState = OverlayPanelState()
+    private var screenStatusText: TextView? = null
+    private var detailsText: TextView? = null
+    private var toggleRunButton: Button? = null
+    private val pendingLogWrites = mutableListOf<Job>()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -165,72 +170,67 @@ class FloatingBotOverlayService : Service() {
     private fun createOverlay() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(6), dp(5), dp(6), dp(5))
-            background = GradientDrawable().apply {
-                setColor(Color.argb(140, 24, 27, 33))
-                cornerRadius = dp(11).toFloat()
-                setStroke(dp(1), Color.argb(90, 255, 255, 255))
-            }
+            setPadding(dp(4), dp(4), dp(4), dp(4))
+            background = roundedBackground(Color.argb(155, 24, 27, 33), 10)
             elevation = dp(8).toFloat()
         }
-        val header = TextView(this).apply {
-            text = "NO NAME BELOW  •  БОТ"
-            maxLines = 1
-            setTextColor(Color.WHITE)
-            textSize = 9f
-            minHeight = dp(24)
-            setPadding(dp(3), dp(2), dp(3), dp(3))
-            setOnTouchListener(DragTouchListener())
-        }
-        root.addView(header)
-        statusText = TextView(this).apply {
-            text = "ОЖИДАНИЕ…"
-            setTextColor(Color.WHITE)
-            textSize = 8.5f
-            maxLines = 8
-            minWidth = dp(210)
-            maxWidth = dp(220)
-            setPadding(dp(3), 0, dp(3), dp(4))
-        }
-        root.addView(statusText)
-        val controls = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        pauseButton = smallButton("Пауза") { BotControlRuntime.pause() }
-        controls.addView(pauseButton, buttonParams())
-        resumeButton = smallButton("Старт") { startOrResumeFromUser() }
-        controls.addView(resumeButton, buttonParams())
-        controls.addView(smallButton("Стоп") { stopBot() }, buttonParams())
-        controls.addView(smallButton("Лог") { shareRunLog() }, buttonParams())
-        root.addView(controls)
-
         overlay = root
+        renderOverlayPresentation()
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-            else {
-                @Suppress("DEPRECATION")
-                WindowManager.LayoutParams.TYPE_PHONE
-            },
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-            PixelFormat.TRANSLUCENT,
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = dp(12)
-            y = dp(110)
-        }
-        try {
-            windowManager?.addView(root, params)
-        } catch (_: SecurityException) {
-            overlay = null
-            stopSelf()
-        } catch (_: WindowManager.BadTokenException) {
-            overlay = null
-            stopSelf()
-        }
+            WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY else WindowManager.LayoutParams.TYPE_PHONE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL, PixelFormat.TRANSLUCENT,
+        ).apply { gravity = Gravity.TOP or Gravity.START; x = dp(12); y = dp(110) }
+        try { windowManager?.addView(root, params) } catch (_: SecurityException) { overlay = null; stopSelf() } catch (_: WindowManager.BadTokenException) { overlay = null; stopSelf() }
     }
+
+    private fun renderOverlayPresentation() {
+        val root = overlay as? LinearLayout ?: return
+        root.removeAllViews()
+        screenStatusText = null; detailsText = null; toggleRunButton = null
+        if (panelState.isCollapsed) {
+            val launcher = TextView(this).apply {
+                text = "●"; textSize = 24f; gravity = Gravity.CENTER
+                setTextColor(Color.rgb(95, 235, 145)); contentDescription = "Открыть управление ботом"
+                minWidth = dp(48); minHeight = dp(48); background = roundedBackground(Color.argb(210, 35, 42, 58), 12)
+                setOnTouchListener(DragTouchListener { panelState = panelState.toggleCollapsed(); renderOverlayPresentation() })
+            }
+            root.addView(launcher, LinearLayout.LayoutParams(dp(48), dp(48))); return
+        }
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setOnTouchListener(DragTouchListener()) }
+        screenStatusText = TextView(this).apply {
+            text = OverlayScreenLabel.fromStateName(frameDiagnostics.lastScreenState); textSize = 10f; maxLines = 1
+            setTextColor(Color.WHITE); setPadding(dp(4), dp(2), dp(4), dp(2)); contentDescription = "Текущий экран; показать подробности"
+            setOnClickListener { panelState = panelState.toggleDetails(); renderOverlayPresentation() }
+        }
+        header.addView(screenStatusText, LinearLayout.LayoutParams(0, dp(40), 1f))
+        header.addView(smallIconButton("⌄", "Свернуть окно") { panelState = panelState.toggleCollapsed(); renderOverlayPresentation() }, LinearLayout.LayoutParams(dp(40), dp(40)))
+        root.addView(header)
+        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        toggleRunButton = smallIconButton("▶", "Запустить или продолжить бота") {
+            when (BotControlRuntime.state.value) { BotRunState.RUNNING -> BotControlRuntime.pause(); BotRunState.PAUSED, BotRunState.STOPPED -> startOrResumeFromUser() }
+        }
+        controls.addView(toggleRunButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(4) })
+        controls.addView(smallIconButton("■", "Остановить и сохранить лог") { stopBot() }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        root.addView(controls)
+        if (panelState.areDetailsExpanded) {
+            detailsText = TextView(this).apply { textSize = 9f; maxLines = 8; setTextColor(Color.LTGRAY); setPadding(dp(4), dp(3), dp(4), dp(3)) }
+            root.addView(detailsText)
+        }
+        refreshControls()
+    }
+
+    private fun roundedBackground(color: Int, radiusDp: Int) = GradientDrawable().apply {
+        setColor(color); cornerRadius = dp(radiusDp).toFloat(); setStroke(dp(1), Color.argb(65, 255, 255, 255))
+    }
+
+    private fun smallIconButton(icon: String, description: String, action: () -> Unit): Button =
+        Button(this).apply {
+            text = icon; textSize = 19f; minWidth = dp(48); minimumWidth = dp(48)
+            minHeight = dp(48); minimumHeight = dp(48); setPadding(0, 0, 0, 0)
+            contentDescription = description; background = roundedBackground(Color.argb(190, 50, 58, 78), 10)
+            setOnClickListener { action() }
+        }
 
     private fun observeState() {
         scope.launch {
@@ -296,7 +296,7 @@ class FloatingBotOverlayService : Service() {
         latestEngineEvent = "$name: $detail"
         BotControlRuntime.publishDiagnostic(detail)
         val event = AutomationEvent(name, detail, SystemClock.elapsedRealtime())
-        scope.launch(Dispatchers.IO) { runCatching { runEventLogger.record(event) } }
+        recordEventAsync(event)
     }
 
     private fun startOrResumeFromUser() {
@@ -343,22 +343,26 @@ class FloatingBotOverlayService : Service() {
         val focusReady = ForegroundAppRuntime.isTargetForeground.value
         val hasForegroundPackage = ForegroundAppRuntime.latestExternalPackage.value != null
         val state = BotControlRuntime.state.value
-        val label = when {
-            state == BotRunState.RUNNING -> "● РАБОТАЕТ"
-            state == BotRunState.PAUSED && !focusReady -> "Ⅱ ПАУЗА — вернись в игру"
-            state == BotRunState.PAUSED -> "Ⅱ ПАУЗА"
-            !captureReady -> "■ ОЖИДАЕТ ЗАХВАТА"
-            !inputReady -> "⚠ НЕТ ACCESSIBILITY"
-            !hasForegroundPackage -> "⚠ ОТКРОЙ ИГРУ ДЛЯ СТАРТА"
-            else -> "○ ГОТОВ К ЗАПУСКУ"
+        val stateLabel = when {
+            state == BotRunState.RUNNING -> "Работает"
+            state == BotRunState.PAUSED && !focusReady -> "Пауза · вернись в игру"
+            state == BotRunState.PAUSED -> "Пауза"
+            !captureReady -> "Ожидает захвата"
+            !inputReady -> "Нет Accessibility"
+            !hasForegroundPackage -> "Открой игру"
+            else -> "Готов к запуску"
         }
-        val renderedStatus = "$label\n${frameDiagnostics.summary(SystemClock.elapsedRealtime())}\n${BotControlRuntime.diagnostic.value}"
-        if (statusText?.text?.toString() != renderedStatus) statusText?.text = renderedStatus
-        pauseButton?.isEnabled = captureReady && state == BotRunState.RUNNING
-        resumeButton?.text = if (state == BotRunState.PAUSED) "Продолжить" else "Старт"
-        val canStart = state == BotRunState.STOPPED && hasForegroundPackage
-        val canResume = state == BotRunState.PAUSED && focusReady
-        resumeButton?.isEnabled = captureReady && inputReady && (canStart || canResume)
+        screenStatusText?.text = "${OverlayScreenLabel.fromStateName(frameDiagnostics.lastScreenState)} · $stateLabel"
+        toggleRunButton?.apply {
+            text = if (state == BotRunState.RUNNING) "Ⅱ" else "▶"
+            contentDescription = if (state == BotRunState.RUNNING) "Приостановить бота" else "Запустить или продолжить бота"
+            isEnabled = when (state) {
+                BotRunState.RUNNING -> true
+                BotRunState.PAUSED -> captureReady && inputReady && focusReady
+                BotRunState.STOPPED -> captureReady && inputReady && hasForegroundPackage
+            }
+        }
+        detailsText?.text = frameDiagnostics.summary(SystemClock.elapsedRealtime()) + "\n" + BotControlRuntime.diagnostic.value
     }
 
     private fun observeFrames() {
@@ -437,51 +441,51 @@ class FloatingBotOverlayService : Service() {
         }
     }
 
-    private fun shareRunLog() {
-        try {
-            val exportDirectory = File(cacheDir, "diagnostics")
-            if (!exportDirectory.exists() && !exportDirectory.mkdirs()) {
-                error("Не удалось создать каталог экспорта")
-            }
-            val exportFile = File(exportDirectory, "run-events-export.jsonl")
+    private fun recordEventAsync(event: AutomationEvent) {
+        val job = scope.launch(Dispatchers.IO) { runCatching { runEventLogger.record(event) } }
+        synchronized(pendingLogWrites) { pendingLogWrites.removeAll { it.isCompleted }; pendingLogWrites.add(job) }
+    }
+
+    private suspend fun flushPendingLogWrites() {
+        synchronized(pendingLogWrites) { pendingLogWrites.toList() }.forEach { it.join() }
+    }
+
+    private fun saveStoppedRunLog(): File? {
+        val directory = File(filesDir, "diagnostics/exports")
+        if (!directory.exists() && !directory.mkdirs()) return null
+        val timestamp = java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", java.util.Locale.US).format(java.util.Date())
+        val exportFile = File(directory, "NoNameBelow_$timestamp.jsonl")
+        return runCatching {
+            runEventLogger.record(AutomationEvent("BOT_STOPPED", "Остановлен пользователем; лог сохранён автоматически", SystemClock.elapsedRealtime()))
             val exported = exportFile.outputStream().buffered().use(runEventLogger::exportTo)
-            if (!exported) {
-                BotControlRuntime.publishDiagnostic("Журнал пока пуст — сначала запусти бота")
-                refreshControls()
-                return
-            }
-            val uri = FileProvider.getUriForFile(
-                this,
-                "$packageName.fileprovider",
-                exportFile,
-            )
+            if (exported && exportFile.isFile && exportFile.length() > 0L) exportFile else null
+        }.getOrNull()
+    }
+
+    private fun shareSavedLog(file: File) {
+        runCatching {
+            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
             val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/plain"
-                putExtra(Intent.EXTRA_STREAM, uri)
-                clipData = ClipData.newUri(contentResolver, "Журнал No Name Below Bot", uri)
+                type = "application/x-ndjson"; putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newUri(contentResolver, file.name, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            startActivity(
-                Intent.createChooser(sendIntent, "Отправить журнал бота")
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-            )
-            BotControlRuntime.publishDiagnostic("Журнал JSONL подготовлен для отправки")
-        } catch (error: Exception) {
-            BotControlRuntime.publishDiagnostic(
-                "Не удалось экспортировать журнал: ${error.message ?: error.javaClass.simpleName}",
-            )
+            startActivity(Intent.createChooser(sendIntent, "Сохранённый журнал бота").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { error ->
+            BotControlRuntime.publishDiagnostic("Лог сохранён (${file.name}), но не удалось открыть отправку: ${error.message ?: error.javaClass.simpleName}")
         }
-        refreshControls()
     }
 
     private fun stopBot() {
-        analysisJob?.cancel()
-        engineStarted = false
-        ForegroundAppRuntime.clearSession()
-        BotControlRuntime.stop()
+        analysisJob?.cancel(); engineStarted = false; ForegroundAppRuntime.clearSession(); BotControlRuntime.stop()
         scope.launch {
             automationEngine.stop("Остановлен пользователем")
-            BotControlRuntime.publishDiagnostic("захват и управление остановлены")
+            flushPendingLogWrites()
+            val savedLog = withContext(Dispatchers.IO) { saveStoppedRunLog() }
+            if (savedLog != null) {
+                BotControlRuntime.publishDiagnostic("Лог сохранён: ${savedLog.name}")
+                shareSavedLog(savedLog)
+            } else BotControlRuntime.publishDiagnostic("Не удалось сохранить лог остановленного забега")
             startService(Intent(this@FloatingBotOverlayService, MediaProjectionCaptureService::class.java).setAction(MediaProjectionCaptureService.ACTION_STOP))
             stopSelf()
         }
@@ -493,43 +497,26 @@ class FloatingBotOverlayService : Service() {
         overlay = null
     }
 
-    private fun smallButton(label: String, action: () -> Unit): Button =
-        Button(this).apply {
-            text = label
-            textSize = 9f
-            minHeight = dp(40)
-            minimumHeight = dp(40)
-            minWidth = 0
-            setPadding(dp(3), 0, dp(3), 0)
-            setOnClickListener { action() }
-        }
-
-    private fun buttonParams() = LinearLayout.LayoutParams(0, dp(40), 1f).apply { marginEnd = dp(2) }
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
-    private inner class DragTouchListener : View.OnTouchListener {
+    private inner class DragTouchListener(private val onClick: (() -> Unit)? = null) : View.OnTouchListener {
         private var startX = 0
         private var startY = 0
         private var touchX = 0f
         private var touchY = 0f
-
+        private var moved = false
         override fun onTouch(view: View, event: MotionEvent): Boolean {
             val params = overlay?.layoutParams as? WindowManager.LayoutParams ?: return false
             when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    startX = params.x
-                    startY = params.y
-                    touchX = event.rawX
-                    touchY = event.rawY
-                    return true
-                }
+                MotionEvent.ACTION_DOWN -> { startX = params.x; startY = params.y; touchX = event.rawX; touchY = event.rawY; moved = false; return true }
                 MotionEvent.ACTION_MOVE -> {
-                    params.x = startX + (event.rawX - touchX).toInt()
-                    params.y = startY + (event.rawY - touchY).toInt()
-                    try { windowManager?.updateViewLayout(overlay, params) } catch (_: Exception) { }
+                    val dx = event.rawX - touchX; val dy = event.rawY - touchY
+                    if (kotlin.math.abs(dx) > dp(6) || kotlin.math.abs(dy) > dp(6)) moved = true
+                    if (moved) { params.x = startX + dx.toInt(); params.y = startY + dy.toInt(); try { windowManager?.updateViewLayout(overlay, params) } catch (_: Exception) { } }
                     return true
                 }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> return true
+                MotionEvent.ACTION_UP -> { if (!moved) onClick?.invoke(); return true }
+                MotionEvent.ACTION_CANCEL -> return true
             }
             return false
         }
