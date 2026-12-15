@@ -1,3 +1,19 @@
+## Development update — 2026-12-15: one-tap local diagnostics export
+
+- **Root cause:** the app already wrote a bounded JSONL event journal and had a tested `RunEventLogExporter`, but the floating overlay had no user-facing way to retrieve the log. This made supervised device runs unnecessarily difficult to diagnose.
+- **Implemented:** added a **Лог** button to the existing floating controls. It snapshots the current and rotated JSONL segments, writes the export only to the app cache, and opens the Android share chooser using a non-exported AndroidX `FileProvider` with a narrowly scoped cache path. Export is explicit and user-triggered; no screenshots, video, cloud upload, or new runtime dependency are involved.
+- **Concurrency:** `RunEventLogger.exportTo()` shares the logger's synchronization lock with `record()`, so an export does not read a partially appended event line.
+- **Regression coverage:** `RunEventLoggerTest.exportsTheJournalSnapshotThroughTheLogger` verifies the logger-level export path. The first CI attempt exposed incorrect escaping in the new test strings; the test was corrected in `0b7e580`.
+- **App-code commit:** `c00e3db93ba6d9de908453ad1a0d0283bd06047d`.
+- **Test-fix commit / current head:** `0b7e58060313314cce89207f1a7e52bf451b8b56`.
+- **CI:** push [#49491572270](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49491572270) and PR [#49491579921](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49491579921) both **PASS**: Kotlin core checks and full Android unit-test suite. APK build/publication skipped via `[no-apk]`.
+- **PR:** #10 remains OPEN/DRAFT, based on PR #9; PR #9 and #10 remain separate. No merge, close, or retarget.
+- **APK:** no APK was built. Latest release remains `ci-build-715-1`, which predates the export button.
+- **Device/game:** export button itself has not yet been exercised on a phone. No movement, room, door, chest, stairs, or full-clear claim is changed by this work.
+- **Existing visual candidate:** previously uploaded Library media include `Screenshot_2026-12-13-12-59-48-813_com.elsegate.nonamebelow.jpg` and `Screenrecorder-2026-12-14-12-06-57-344.mp4`; both show an arched dark door-like object. These are candidate references only, not accepted detector fixtures; they have not been committed to the repository. User confirmation is needed before treating them as closed-door positives.
+- **Next:** confirm whether the existing arched door examples represent the closed-door obstacle of interest. Then collect/approve an open-passage negative reference and implement a local detector with positive and hard-negative validation. In parallel, the next supervised APK should verify a bounded movement and confirm that the **Лог** button produces a shareable JSONL file.
+
+---
 ## Development update — 2026-12-15: incremental map-revision integration proof
 
 - **Added regression test:** `GameAutomationEngineTest.incrementalMapRevisionPreservesSemanticGraphCoverageAndNavigationMemory`.

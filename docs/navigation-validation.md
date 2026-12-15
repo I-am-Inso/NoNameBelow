@@ -65,7 +65,7 @@ Automation events are appended to private app storage:
 - files/diagnostics/run-events.jsonl
 - files/diagnostics/run-events.previous.jsonl (one rotated backup)
 
-The journal is bounded to approximately 512 KiB per active file, written asynchronously on the IO dispatcher, and contains timestamps, event names and compact details. It does not store screenshots or video and does not upload anything to GitHub. There is currently no in-app export/share control, so the journal is not yet conveniently accessible to the user.
+The journal is bounded to approximately 512 KiB per active file, written asynchronously on the IO dispatcher, and contains timestamps, event names and compact details. It does not store screenshots or video and does not upload anything to GitHub. Since app-code commit `c00e3db`, the floating overlay has a **Лог** button: on explicit tap it snapshots both journal segments into the app cache and opens the Android share chooser through a scoped `FileProvider`. Push CI #49491572270 and PR CI #49491579921 both PASS on test-fix commit `0b7e580`; no APK was built, and the share action has not yet been exercised on a phone.
 
 ## Source observations and local media review
 
@@ -147,3 +147,11 @@ The user's follow-up confirms that the bot correctly identifies the screens and 
 - The installed APK is release `ci-build-655-1`, source `cb9d8820c8eac010427f79960b9b5f4a37b3ea74`, SHA-256 `ddcf768549b52b75b0996015630cdd2a9045a9dfc515f1c442d829be7e6e0521`.
 - Not yet verified: successful frontier movement (the user stopped 7.774 s after dispatch, before the 15 s postcondition timeout), minimap long-route taps, Russian HUD OCR/floor identity initialization, combat wait/resume end-to-end, chest/room/stairs recognition and a complete dungeon run.
 - Keep the current code/APK unchanged. Next practical test: one supervised frontier move with the full postcondition window; then address the missing `FLOOR_IDENTITY_INITIALIZED` event only if it remains absent.
+
+### 2026-12-15 — Existing closed-door visual candidates (not yet approved as fixtures)
+
+A local review of the previously uploaded Library material found two additional candidate views:
+- `Screenshot_2026-12-13-12-59-48-813_com.elsegate.nonamebelow.jpg` shows a dark arched panel at the end of an upper corridor.
+- `Screenrecorder-2026-12-14-12-06-57-344.mp4` shows a similar arched dark panel at the end of a lower corridor.
+
+They look door-like and are useful to ask the user about, but have not been confirmed as the game's closed-door state. The media/crops remain in the user's Library/working analysis only and are not committed. Do not use them as detector fixtures or emit BLOCKED evidence until the user confirms the interpretation and a representative open-passage negative is available.
