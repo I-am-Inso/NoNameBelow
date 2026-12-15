@@ -75,7 +75,7 @@ class DoorPassageAnalyzerTest {
     fun graphRequiresTwoIndependentFramesForTheSameDetectedDoor() {
         val firstFrame = loadFrame("door-reference-0")
         val first = analyzer.semanticObservations(firstFrame, floorSessionId = 41L)
-            .first { it.kind == SemanticNodeKind.DOOR }
+            .first { it.kind == SemanticNodeKind.DOOR && it.evidence.state == SemanticEvidenceState.CONFIRMED }
         val graph = FloorSemanticGraph(41L)
 
         assertNull(graph.observe(first))
@@ -97,7 +97,7 @@ class DoorPassageAnalyzerTest {
                 .recognize(loadFrame("door-full-reference-0"))
         }
         assertTrue(observation.targets.isEmpty())
-        assertTrue(observation.semanticObservations.any { it.kind == SemanticNodeKind.DOOR })
+        assertTrue(observation.semanticObservations.any { it.kind == SemanticNodeKind.DOOR && it.evidence.state == SemanticEvidenceState.CONFIRMED })
     }
 
     private fun loadFrame(stem: String): ScreenFrame {
