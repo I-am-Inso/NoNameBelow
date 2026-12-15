@@ -366,7 +366,7 @@ val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplate
             }
             val encoded = Base64.getEncoder().encodeToString(pixels)
             chestSource.appendLine(
-                "        ChestTemplate(\\" + spec.id + "\\", " +
+                "        ChestTemplate(\"" + spec.id + "\", " +
                     (spec.right - spec.left) + ", " + (spec.bottom - spec.top) +
                     ", decode(\\"$encoded\\")),"
             )
