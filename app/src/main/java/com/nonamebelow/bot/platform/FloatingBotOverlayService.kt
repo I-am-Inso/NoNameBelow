@@ -203,7 +203,10 @@ class FloatingBotOverlayService : Service() {
             ellipsize = android.text.TextUtils.TruncateAt.END
             minWidth = dp(112); maxWidth = dp(112)
             setTextColor(Color.WHITE); setPadding(dp(4), dp(2), dp(4), dp(2)); contentDescription = "Текущий экран; показать подробности"
-            setOnClickListener { panelState = panelState.toggleDetails(); renderOverlayPresentation() }
+            setOnTouchListener(DragTouchListener {
+                panelState = panelState.toggleDetails()
+                renderOverlayPresentation()
+            })
         }
         header.addView(screenStatusText, LinearLayout.LayoutParams(dp(112), dp(40)))
         header.addView(smallIconButton("⌄", "Свернуть окно") { panelState = panelState.toggleCollapsed(); renderOverlayPresentation() }, LinearLayout.LayoutParams(dp(40), dp(40)))
