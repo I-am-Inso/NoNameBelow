@@ -24,15 +24,19 @@ class FloorCoverageTrackerTest {
     }
 
     @Test
-    fun blockedOrUncertainObjectivesNeverCountAsPerfectClear() {
+    fun confirmedBlockedFrontierDoesNotPreventFullClearAfterOtherWorkIsDone() {
         val tracker = FloorCoverageTracker()
+        tracker.discover("north-room", FloorObjectiveKind.ROOM, GridPoint(5, 2))
+        tracker.complete("north-room")
         tracker.discover("locked-door", FloorObjectiveKind.FRONTIER, GridPoint(8, 1))
-        tracker.markBlocked("locked-door", "Key required")
+        tracker.markBlocked("locked-door", "Закрытая дверь подтверждена")
         tracker.markFrontierScanComplete()
 
-        assertFalse(tracker.canDescend(stairsConfirmedReachable = true))
-        assertFalse(tracker.isPerfectClear)
-        assertEquals(0, tracker.coveragePercent)
+        assertTrue(tracker.canDescend(stairsConfirmedReachable = true))
+        assertTrue(tracker.isFullClearSatisfied)
+        assertEquals(0, tracker.unresolvedCount)
+        // Informational completion percentage is not the FULL_CLEAR gate.
+        assertEquals(50, tracker.coveragePercent)
     }
 
     @Test
@@ -65,7 +69,6 @@ class FloorCoverageTrackerTest {
         for (status in listOf(
             FloorObjectiveStatus.DISCOVERED,
             FloorObjectiveStatus.IN_PROGRESS,
-            FloorObjectiveStatus.BLOCKED,
             FloorObjectiveStatus.UNCERTAIN,
         )) {
             val tracker = FloorCoverageTracker()
@@ -80,6 +83,28 @@ class FloorCoverageTrackerTest {
             )
             assertFalse(tracker.canDescend(stairsConfirmedReachable = true), "$status must block FULL_CLEAR")
         }
+    }
+
+    @Test
+    fun blockedRequiredRoomStillPreventsFullClear() {
+        val tracker = FloorCoverageTracker()
+        tracker.discover("required-room", FloorObjectiveKind.ROOM, GridPoint(4, 4))
+        tracker.markBlocked("required-room", "Комната недоступна, но не доказано, что это только закрытый проход")
+        tracker.markFrontierScanComplete()
+
+        assertFalse(tracker.canDescend(stairsConfirmedReachable = true))
+        assertEquals(1, tracker.unresolvedCount)
+    }
+
+    @Test
+    fun uncertainFrontierStillPreventsFullClear() {
+        val tracker = FloorCoverageTracker()
+        tracker.discover("uncertain-frontier", FloorObjectiveKind.FRONTIER, GridPoint(8, 1))
+        tracker.markUncertain("uncertain-frontier", "Результат исследования не подтверждён")
+        tracker.markFrontierScanComplete()
+
+        assertFalse(tracker.canDescend(stairsConfirmedReachable = true))
+        assertEquals(1, tracker.unresolvedCount)
     }
 
     @Test
