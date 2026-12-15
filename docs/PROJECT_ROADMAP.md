@@ -1,3 +1,17 @@
+## Development update — 2026-12-15: correct frontier movement input
+
+- **Re-analysis correction:** the earlier suspected planner bug that could select the current player cell as its own frontier was not valid: `FrontierRoutePlanner` already excludes `start` with `current != start`. Unknown minimap cells are deliberately not route destinations. Frontier exploration is intended to approach the boundary with a game-field direction tap.
+- **Confirmed implementation defect:** `GameAutomationEngine` routed `MAP_FRONTIER` through a 650 ms AccessibilityService stroke whose path contained only one `moveTo(x, y)`. Android documents a zero-length path as a touch that does not move; a longer duration makes it a stationary long press, not a directional drag. The code therefore diverged from accepted ADR-001 and the hybrid-exploration contract.
+- **Decision:** recorded in [ADR-008](adr/ADR-008-game-field-frontier-tap.md). Use one frame-bound tap for `MAP_FRONTIER` at the fresh detector-derived game-field direction point. Keep `MINIMAP_DESTINATION` as a tap only for the already validated current-frame WALKABLE route. Do not introduce joystick dragging without evidence of that control model.
+- **Implemented:** `GameAutomationEngine` now dispatches both movement surfaces through `tapFramePixel`; event logs distinguish `GAME_FIELD_TAP`, `MINIMAP_TAP` and generic `TAP`. Removed `holdFramePixel` from `InputController`, `GuardedInputController` and `BotAccessibilityService`. Updated the hybrid specification and implementation plan.
+- **Regression test:** CI #808 first failed at the expected assertion because the old implementation still called the stationary-hold path. The test was corrected and the implementation then passed the full suite.
+- **Commits:** test `101910b3edacf3b6a6365e8775744427c76ad1d2`; ADR `3e6922cabe0a8ae5d6a01631b7cb75a2a9142b79`; app-code + spec/plan correction `b0056bf2d9c9b108d0732bdd64ecac6ad297669a`.
+- **CI:** push [#812](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49582759290) and PR [#813](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49582782859) both **PASS** for exact app-code SHA `b0056bf2d9c9b108d0732bdd64ecac6ad297669a`: Kotlin core checks, full Android unit tests, debug APK build and release publication.
+- **APK:** [`ci-build-812-1`](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-812-1), [direct download](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-812-1/app-debug.apk), 33,384,603 bytes, SHA-256 `87c367ef85e25702dded7d3c6efbd93bf6252d26d6225088751e1e6c1c4a503a`.
+- **Device/game:** not installed or verified on a physical phone. The last game-verified APK remains `ci-build-655-1`, which confirmed entry through FLOOR_MAP only. No full-floor movement or clear is claimed.
+- **Next:** install `ci-build-812-1`, perform one supervised frontier tap, wait the full 15-second postcondition and inspect the JSONL. If the tap does not move the character, investigate the actual game control semantics from observed evidence; do not infer a closed door or add a joystick drag by guesswork.
+---
+
 ## Development update — 2026-12-15: reduce expanded overlay footprint
 
 - **User feedback:** the expanded panel remained visually oversized after the button glyphs were reduced.
@@ -9,19 +23,12 @@
 - **Next:** inspect CI for this exact commit, then install the resulting APK and verify the compact panel on the phone. Continue supervised movement validation separately.
 ---
 
-## Development update — 2026-12-15: compact controls and first bounded movement input
+## Historical update — 2026-12-15: compact controls and superseded stationary-hold experiment
 
-- **Overlay correction:** replaced font-dependent Unicode button labels (which rendered as empty squares on the user's phone) with Canvas-drawn play, pause, stop and collapse glyphs. Visible control bodies are approximately 26×26 dp; clickable areas remain 48×48 dp for accessibility.
-- **Movement input:** added `InputController.holdFramePixel` and an Android AccessibilityService implementation that dispatches a stationary, bounded 650 ms touch on a fresh game-field frontier target. Duration is constrained to 150–900 ms; unsupported controllers fail closed rather than silently tapping. `GameAutomationEngine` uses this hold only for `MAP_FRONTIER`; `MINIMAP_DESTINATION` remains a tap on confirmed revealed routes.
-- **Safety:** field holds use the existing `GuardedInputController`, readiness/focus guard and `withTapAccess` overlay handoff. The Android gesture stroke is time-bounded below one second; existing visual postcondition timeout and no-progress pause policy remain active.
-- **Uncertainty:** this is an initial input experiment, not proof that a stationary hold matches the game's movement semantics. It is not a virtual-joystick drag. Verify on the real game before changing gesture type; failed movement is not obstruction evidence.
-- **Commits:** `adbcb59738cb5a567893b3c26748b994373bac1c` (hold + vector icons), `b67e31c3177ab286512586759955ea8705d0e4c3` (duration assertion), `893a9aa9cd8864dcaece8d80cd79fdbd2535ca89` (obsolete-field cleanup).
-- **CI:** push [#796](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49564070303) and PR [#797](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49564089994) both **PASS** for exact SHA `893a9aa9cd8864dcaece8d80cd79fdbd2535ca89`: Kotlin core checks, full Android unit tests and debug APK build.
-- **APK:** [`ci-build-796-1`](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-796-1), [direct download](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-796-1/app-debug.apk), source `893a9aa9cd8864dcaece8d80cd79fdbd2535ca89`, 33,400,987 bytes, SHA-256 `f5e49b7ddc5463d35089eac2d19f0f34b293cfd6b2b464f52258aae46da115bd`.
-- **Device/game:** not yet installed or tested on a physical phone; movement is not game-verified.
-- **PRs:** #9 and #10 remain OPEN/DRAFT; no merge, close or retarget.
-- **Next:** install this APK, verify the corrected controls, then allow one frontier action its full 15-second postcondition window. Inspect JSONL for `HOLD_650MS`, player-cell change and movement-progress events. If stationary hold does not move the character, inspect the actual control model before implementing bounded joystick drag; do not blindly increase duration.
----
+- **Overlay correction:** replaced font-dependent Unicode button labels with Canvas-drawn play, pause, stop and collapse glyphs. Visible control bodies are approximately 26×26 dp; clickable areas remain 48×48 dp.
+- **Superseded movement experiment:** the first `MAP_FRONTIER` implementation used a stationary 650 ms hold. That implementation was removed by app-code commit `b0056bf2d9c9b108d0732bdd64ecac6ad297669a`; see the newer roadmap entry above and [ADR-008](adr/ADR-008-game-field-frontier-tap.md). Do not use `HOLD_650MS` as a current mode or implement joystick dragging without evidence.
+- **Historical verification:** CI push #796 and PR #797 passed for the prior SHA `893a9aa9cd8864dcaece8d80cd79fdbd2535ca89`; APK `ci-build-796-1` is superseded for frontier-movement validation by `ci-build-812-1`.
+- **Device/game:** the old APK was not verified on a physical phone; no in-game movement claim was made.
 
 ---
 
