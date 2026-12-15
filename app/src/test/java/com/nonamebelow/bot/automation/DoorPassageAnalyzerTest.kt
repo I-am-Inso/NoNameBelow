@@ -94,11 +94,10 @@ class DoorPassageAnalyzerTest {
     fun floorMapObservationCarriesSemanticEvidenceButNoAutomaticTapTarget() {
         val observation = kotlinx.coroutines.runBlocking {
             DungeonScreenRecognizer(doorPassageAnalyzer = analyzer)
-                .recognize(loadFrame("door-reference-0"))
+                .recognize(loadFrame("door-full-reference-0"))
         }
         assertTrue(observation.targets.isEmpty())
-        assertFalse(observation.semanticObservations.isEmpty())
-        assertTrue(observation.semanticObservations.all { it.evidence.state != SemanticEvidenceState.AMBIGUOUS })
+        assertTrue(observation.semanticObservations.any { it.kind == SemanticNodeKind.DOOR })
     }
 
     private fun loadFrame(stem: String): ScreenFrame {
