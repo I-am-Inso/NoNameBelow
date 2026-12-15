@@ -1,0 +1,213 @@
+# Hybrid Dungeon Exploration Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Make the bot safely explore a floor using confirmed open minimap cells and game-field movement, maintain a semantic record of rooms and objectives, resolve chests, and descend only after a verified strict full clear.
+
+**Architecture:** Keep `NavigationGrid`/`FrontierRoutePlanner` as the only geometric routing layer. Add a floor-local semantic graph and evidence ledger alongside it; the existing `GameAutomationPolicy` continues to dispatch one bounded action at a time through `GameAutomationEngine`. Long-distance taps on the minimap are permitted only when the destination and complete route are composed of freshly confirmed open cells; local frontier movement uses a detector-derived game-field target and is verified from the next frames.
+
+**Tech Stack:** Kotlin, existing Android/JVM test setup, existing MediaProjection frame pipeline, AccessibilityService input; no new runtime dependency.
+
+**Spec:** `docs/superpowers/specs/2026-12-15-hybrid-dungeon-exploration-design.md`
+
+## Global Constraints
+
+- All screen analysis and decisions remain local on-device; no cloud vision, paid model, frame upload or network-protocol interaction.
+- No root, anti-cheat bypass or automation stealth.
+- Every action requires a fresh accepted frame, a recognized safe game state and a current detector-derived target.
+- Unknown minimap cells are never treated as open or as valid minimap tap destinations.
+- A minimap route must contain only confirmed WALKABLE cells at the required confidence; never tap a guessed coordinate in fog/unknown territory.
+- Game-field frontier taps are distinct from minimap destination taps and must be derived from current frame evidence.
+- One action/postcondition may be pending at a time; combat, loading, UNKNOWN, stale frames and failed verification cause wait/cancel/pause.
+- Preserve visited cells and failed directed edges across incremental map revisions; reset floor state only after a positively confirmed floor transition.
+- FULL_CLEAR requires frontier exhaustion, all required objectives COMPLETED, and stairs positively confirmed reachable/activated. BLOCKED and UNCERTAIN are unresolved.
+- OCR may corroborate labels/counters but never creates tap coordinates or independently authorizes descent.
+- Keep existing package `com.nonamebelow.bot` and project Kotlin conventions; no physical screen resolution or device model hard-coding.
+
+## Review Focus
+
+1. **Fog-of-war destination:** a requested minimap tap lands on UNKNOWN or low-confidence terrain — assert no minimap tap is emitted and the planner selects another confirmed route or waits.
+2. **Route crosses a narrow unknown gap:** assert the entire path, not only its endpoint, is confirmed WALKABLE and each directed edge is not blocked.
+3. **Incremental reveal changes map revision:** assert player visits, blocked edges and graph identity survive; only explicit new-floor confirmation resets them.
+4. **Contradictory or disappearing object evidence:** assert confirmed completion is not undone, but a single ambiguous frame cannot create/complete an entity.
+5. **Combat or stale frame during an action:** assert pending input is cancelled safely and neither the semantic ledger nor navigation tracker falsely records success/failure.
+
+---
+
+## File map
+
+### Existing files to modify
+- `app/src/main/java/com/nonamebelow/bot/automation/FloorCoverageTracker.kt` — strict FULL_CLEAR completion contract and required/optional objective semantics.
+- `app/src/main/java/com/nonamebelow/bot/automation/GameModel.kt` — typed evidence/graph references and navigation proposal data only where needed.
+- `app/src/main/java/com/nonamebelow/bot/automation/GameAutomationPolicy.kt` — preserve separate game-field/minimap movement paths; add fail-closed minimap target checks.
+- `app/src/main/java/com/nonamebelow/bot/automation/GameAutomationEngine.kt` — connect confirmed floor-session lifecycle and graph/ledger updates without changing the input stack.
+- `app/src/main/java/com/nonamebelow/bot/automation/MinimapFrameAnalyzer.kt` — expose enough map evidence for validation; do not loosen WALKABLE classification.
+- `app/src/main/java/com/nonamebelow/bot/automation/FrontierRoutePlanner.kt` — retain confirmed-walkable BFS and expose/validate route cells if current proposal lacks them.
+- `app/src/test/java/com/nonamebelow/bot/automation/FloorCoverageTrackerTest.kt`
+- `app/src/test/java/com/nonamebelow/bot/automation/GameAutomationPolicyTest.kt`
+- `app/src/test/java/com/nonamebelow/bot/automation/GameAutomationEngineTest.kt`
+- `app/src/test/java/com/nonamebelow/bot/automation/NavigationProgressTrackerTest.kt`
+
+### New files
+- `app/src/main/java/com/nonamebelow/bot/automation/FloorSemanticGraph.kt` — floor-scoped semantic nodes, relations, evidence identity and monotonic merge rules.
+- `app/src/test/java/com/nonamebelow/bot/automation/FloorSemanticGraphTest.kt` — stable association, ambiguity and lifecycle tests.
+- `app/src/main/java/com/nonamebelow/bot/automation/SemanticObservation.kt` — typed candidate/confirmed/absent/ambiguous evidence contract only if no equivalent type exists after final code search.
+- `app/src/test/java/com/nonamebelow/bot/automation/SemanticObservationTest.kt` — evidence validation/debounce tests if that file is created.
+
+Do not create the optional semantic-observation files if an equivalent existing contract is found during implementation.
+
+---
+
+### Task 1: Make FULL_CLEAR a strict, testable contract
+
+**Files:**
+- Modify: `app/src/main/java/com/nonamebelow/bot/automation/FloorCoverageTracker.kt`
+- Modify: `app/src/test/java/com/nonamebelow/bot/automation/FloorCoverageTrackerTest.kt`
+
+**Interfaces:**
+- Consumes: existing `FloorObjective`, `FloorObjectiveStatus`, `FloorExplorationMode`, `FloorCoverageEvidence`.
+- Produces: `canDescend(stairsConfirmedReachable: Boolean): Boolean` and `isPerfectClear` with identical strict meaning for FULL_CLEAR; FAST_EXIT remains a separately named policy.
+
+- [ ] **Step 1: Write failing tests** named `fullClearRejectsBlockedObjective`, `fullClearRejectsUncertainObjective`, `fullClearRejectsDiscoveredAndInProgressObjectives`, `fullClearRequiresFrontierExhaustionAndReachableStairs`, `fullClearAcceptsOnlyAllCompletedRequiredObjectives`, and `fastExitRemainsDistinctFromFullClear`. Assert each unresolved status blocks descent even when stairs are reachable.
+- [ ] **Step 2: Run the focused test** with `.\gradlew.bat :app:testDebugUnitTest --tests "*FloorCoverageTrackerTest"`. Expected: new strict-gate tests fail against current implementation.
+- [ ] **Step 3: Implement the strict gate** in `FloorCoverageTracker.canDescend`. For FULL_CLEAR require a non-empty required objective set, frontier scan complete, stairs reachable, and every required objective COMPLETED. Add explicit required/optional metadata only if existing product semantics require it; do not infer requiredness from objective kind. Preserve FAST_EXIT as an explicit early-exit mode.
+- [ ] **Step 4: Run focused and neighboring tests.** Expected: all `FloorCoverageTrackerTest` cases pass; no test treats BLOCKED/UNCERTAIN as cleared.
+- [ ] **Step 5: Commit** as `fix: require strict objective completion before full-clear descent`.
+
+### Task 2: Add a floor-local semantic graph
+
+**Files:**
+- Create: `app/src/main/java/com/nonamebelow/bot/automation/FloorSemanticGraph.kt`
+- Create: `app/src/test/java/com/nonamebelow/bot/automation/FloorSemanticGraphTest.kt`
+
+**Interfaces:**
+- `enum class SemanticNodeKind { ROOM, PASSAGE, DOOR, CHEST, STAIRS, POINT_OF_INTEREST }`
+- `enum class SemanticRelationKind { CONNECTS_TO, LOCATED_IN, APPROACHES, LEADS_TO }`
+- `enum class SemanticEvidenceState { CANDIDATE, CONFIRMED, ABSENT, AMBIGUOUS }`
+- `data class SemanticEvidence(val sourceFrameId: Long, val state: SemanticEvidenceState, val quality: Float, val observedAtMillis: Long, val detectorId: String)`
+- `data class SemanticNode(val id: String, val kind: SemanticNodeKind, val floorSessionId: Long, val cell: GridPoint?, val status: FloorObjectiveStatus, val evidence: List<SemanticEvidence>)`
+- `data class SemanticEdge(val fromId: String, val toId: String, val kind: SemanticRelationKind)`
+- `class FloorSemanticGraph { fun observeCandidate(...); fun confirm(...); fun connect(...); fun snapshot(): FloorSemanticGraphSnapshot; fun resetForNewFloor(floorSessionId: Long) }`
+- IDs are floor-session scoped and stable after confirmation; ambiguous evidence cannot merge entities or create actionable tap targets.
+
+- [ ] **Step 1: Write failing tests** for `ambiguousEvidenceDoesNotCreateConfirmedNode`, `twoIndependentFramesCanConfirmCandidate`, `confirmedNodeSurvivesWeakerLaterObservation`, `sameRoomObservationsMergeOnlyWithStableAssociation`, `differentRoomsDoNotMergeByTitleAlone`, `edgesRequireConfirmedEndpoints`, and `newFloorResetClearsOnlyFloorLocalGraph`.
+- [ ] **Step 2: Run** `.\gradlew.bat :app:testDebugUnitTest --tests "*FloorSemanticGraphTest"`. Expected: tests fail because the graph does not exist.
+- [ ] **Step 3: Implement the graph** with immutable snapshots and deterministic local IDs. Association must use a stable detector-provided identity/region key plus temporal evidence; never merge on title text or raw one-frame coordinates alone. Require independent fresh frame IDs for confirmation.
+- [ ] **Step 4: Run graph and coverage tests.** Expected: all graph lifecycle and merge tests pass.
+- [ ] **Step 5: Commit** as `feat: add floor-local semantic graph`.
+
+### Task 3: Make minimap and game-field movement contracts explicit
+
+**Files:**
+- Modify: `app/src/main/java/com/nonamebelow/bot/automation/GameModel.kt`
+- Modify: `app/src/main/java/com/nonamebelow/bot/automation/FrontierRoutePlanner.kt`
+- Modify: `app/src/main/java/com/nonamebelow/bot/automation/GameAutomationPolicy.kt`
+- Modify: `app/src/main/java/com/nonamebelow/bot/automation/MinimapFrameAnalyzer.kt` only if required to expose current confirmed cell/route evidence.
+- Modify: `app/src/test/java/com/nonamebelow/bot/automation/GameAutomationPolicyTest.kt`
+
+**Interfaces:**
+- Keep `GameTarget.MINIMAP_DESTINATION` for clicking a destination inside the minimap's confirmed open area.
+- Keep `GameTarget.MAP_FRONTIER` for clicking the main game field to move toward/reveal a frontier.
+- `NavigationProposal` must carry the current map revision and enough route evidence to prove that the selected minimap destination and route are confirmed WALKABLE; it must not be accepted on endpoint coordinates alone.
+
+- [ ] **Step 1: Write failing tests** named `longRouteUsesMinimapOnlyForConfirmedOpenDestination`, `minimapTapRejectedWhenDestinationIsUnknown`, `minimapTapRejectedWhenAnyRouteCellIsUnknown`, `minimapTapRejectedWhenRouteRevisionIsStale`, `shortFrontierUsesGameFieldTarget`, and `unknownFrontierNeverBecomesMinimapTarget`. Assert distinct targets and no input for unsafe minimap proposals.
+- [ ] **Step 2: Run** `.\gradlew.bat :app:testDebugUnitTest --tests "*GameAutomationPolicyTest"`. Expected: new validation cases fail before implementation.
+- [ ] **Step 3: Implement fail-closed validation.** For long routes, the tap point must map inside the current minimap ROI and into a WALKABLE cell meeting the existing minimum confidence; all route cells and directed edges must be valid in the same map revision. If not, return Wait/Pause; never silently convert to a game-field tap unless a fresh frontier target exists.
+- [ ] **Step 4: Verify game-field behavior remains independent.** Short frontier approaches still use a fresh game-field target from the recognizer, and unknown cells are never clicked on the minimap.
+- [ ] **Step 5: Run** policy, route planner, minimap analyzer and navigation progress tests. Expected: existing BFS and blocked-edge behavior remains intact.
+- [ ] **Step 6: Commit** as `fix: validate minimap destinations against confirmed open map`.
+
+### Task 4: Integrate graph and objective lifecycle with the existing engine
+
+**Files:**
+- Modify: `app/src/main/java/com/nonamebelow/bot/automation/GameAutomationEngine.kt`
+- Modify: `app/src/main/java/com/nonamebelow/bot/automation/GameModel.kt`
+- Modify: `app/src/test/java/com/nonamebelow/bot/automation/GameAutomationEngineTest.kt`
+- Modify: `app/src/test/java/com/nonamebelow/bot/automation/NavigationProgressTrackerTest.kt`
+
+**Interfaces:**
+- Engine consumes the accepted `GameObservation`, navigation tracker and semantic evidence snapshot.
+- Engine updates floor graph/ledger only from confirmed evidence; combat cancels pending actions but preserves the current floor session.
+- Floor graph/coverage reset occurs only after a positively confirmed floor identity transition, not on map revision, pause/resume or temporary UNKNOWN.
+
+- [ ] **Step 1: Write failing integration tests** named `incrementalMapRevisionPreservesSemanticGraphAndCoverage`, `combatCancelsPendingMoveButPreservesFloorObjectives`, `unknownFrameDoesNotMutateSemanticCompletion`, `confirmedFloorTransitionResetsGraphExactlyOnce`, and `pauseResumePreservesFloorSession`.
+- [ ] **Step 2: Run** `.\gradlew.bat :app:testDebugUnitTest --tests "*GameAutomationEngineTest" --tests "*NavigationProgressTrackerTest"`. Expected: new lifecycle assertions fail.
+- [ ] **Step 3: Integrate the graph** as a floor-session dependency with explicit lifecycle hooks; do not introduce a second input controller, scheduler or movement loop.
+- [ ] **Step 4: Run** engine, navigation, graph and coverage tests. Expected: one coherent floor-session lifecycle, no duplicate resets.
+- [ ] **Step 5: Commit** as `feat: preserve semantic floor state across exploration`.
+
+### Task 5: Add evidence-backed room and passage discovery
+
+**Files:**
+- Modify: existing local screen-recognition pipeline after locating its current ROI/template analyzer; do not create a duplicate global screen classifier.
+- Modify: `app/src/main/java/com/nonamebelow/bot/automation/GameModel.kt` only for the typed semantic observation handoff.
+- Test: the matching existing recognition test suite; create a focused `RoomPassageRecognitionTest.kt` only if no suitable suite exists.
+
+**Interfaces:**
+- A detector result must be one of candidate, confirmed, absent or ambiguous, with detector ID, frame ID, quality and normalized bounding region.
+- A confirmed room/passage observation may create/update graph nodes and grid associations; candidate/ambiguous observations cannot become objectives or tap targets.
+
+- [ ] **Step 1: Inspect the exact recognition pipeline and committed reference assets** on the active branch. Record the available representative positive and negative frames and their licenses/source.
+- [ ] **Step 2: If evidence is sufficient, write tests** for stable room association across two independent frames, ambiguous title/doorway rejection, occlusion, different room instances sharing a title, and graph association to the confirmed player region.
+- [ ] **Step 3: Implement one bounded-ROI local room/passage detector** using existing pixel/template/OCR infrastructure only. OCR is corroboration; target coordinates come from visual geometry.
+- [ ] **Step 4: If repository evidence is insufficient, do not invent a detector or fabricate fixtures.** Keep the graph interface and discovery producer behind a disabled/unwired boundary, document the exact missing representative references, and proceed only with tasks that do not claim room detection.
+- [ ] **Step 5: Run focused recognition and graph integration tests.** Expected: positives and hard negatives are both covered; no detector output can authorize a tap from an ambiguous frame.
+- [ ] **Step 6: Commit** as `feat: recognize stable room and passage evidence` only if the detector is genuinely backed by repository evidence; otherwise commit the bounded interface/documentation separately.
+
+### Task 6: Add chest discovery and verified interaction
+
+**Files:**
+- Modify: existing local recognition/target pipeline and `GameAutomationEngine.kt`.
+- Modify: `app/src/main/java/com/nonamebelow/bot/automation/GameModel.kt` for chest lifecycle evidence if needed.
+- Test: existing engine/policy tests or a focused `ChestObjectiveWorkflowTest.kt`.
+
+**Interfaces:**
+- Chest lifecycle: `CANDIDATE → DISCOVERED → APPROACHING → INTERACTION_PENDING → OPENED | EMPTY | LOCKED | UNCERTAIN`.
+- A chest target is actionable only from current-frame confirmed geometry and a reachable route; opening requires a fresh visual postcondition.
+
+- [ ] **Step 1: Search repository assets and recognition code for real chest positive/negative references.** Do not infer a chest detector from dungeon-entry images.
+- [ ] **Step 2: Write tests** for stable discovery, safe approach, one interaction dispatch, opened/reward postcondition, locked/empty outcome, occlusion and timeout.
+- [ ] **Step 3: Implement the state workflow** using the existing single-action/postcondition engine. Never mark a chest complete because it disappeared or because a tap was dispatched.
+- [ ] **Step 4: If suitable references are absent, leave the chest detector disabled and request only the missing game reference set when this task becomes the blocker.** Do not fabricate sample frames or use cloud detection.
+- [ ] **Step 5: Run focused tests** and existing combat/reward regression tests.
+- [ ] **Step 6: Commit** as `feat: verify chest objective interactions` only when positive/negative evidence supports the detector.
+
+### Task 7: Add stairs reachability, strict descent and floor transition
+
+**Files:**
+- Modify: existing local recognition/target pipeline, `FloorCoverageTracker.kt`, `GameAutomationEngine.kt`, `GameModel.kt`.
+- Test: `FloorCoverageTrackerTest.kt`, `GameAutomationEngineTest.kt`, and focused stairs recognition tests if supported by assets.
+
+**Interfaces:**
+- Stairs recognition produces a confirmed semantic node; descent is gated by Task 1 and current reachable player route.
+- A new floor session starts only after a fresh floor identity/map transition is confirmed.
+
+- [ ] **Step 1: Write tests** for stairs candidate vs confirmed, unreachable stairs, unresolved objective, strict full clear, FAST_EXIT distinction, failed descent postcondition and exactly-once floor reset.
+- [ ] **Step 2: Implement the stairs workflow** with the same single-action/postcondition mechanism as entry; OCR may corroborate floor identity but never supply tap coordinates.
+- [ ] **Step 3: Verify the next floor** from stable screen/HUD/minimap evidence before clearing prior floor graph/ledger.
+- [ ] **Step 4: If stairs reference evidence is unavailable, keep descent gated and document the blocker rather than guessing a target.**
+- [ ] **Step 5: Run all floor, graph, engine and screen-recognition tests.**
+- [ ] **Step 6: Commit** as `feat: gate floor descent on verified full clear`.
+
+### Task 8: End-to-end verification and supervised floor run
+
+**Files:**
+- Modify: `docs/PROJECT_ROADMAP.md`
+- Modify: `docs/navigation-validation.md` only when recording actual device evidence.
+- Modify: relevant spec/ADR only when implementation changes a decision.
+
+- [ ] **Step 1: Run the full Windows-compatible test/build checks** using the repository's documented commands and `.\gradlew.bat`; inspect the exact CI commit.
+- [ ] **Step 2: Review the complete diff** for stale-frame input, unknown-cell taps, accidental reset, unbounded retries, privacy regressions and changes outside scope.
+- [ ] **Step 3: Require CI PASS for the exact app-code commit** before any APK publication.
+- [ ] **Step 4: Build/publish an APK only through the repository's existing CI release path after CI passes.** Record exact asset URL and SHA-256.
+- [ ] **Step 5: Supervised phone test:** verify both movement modes separately — a short frontier move via the main game field and a long route tap on a visibly open minimap cell. Confirm player position changes after each. Then verify combat wait/resume, one room association, one chest lifecycle, stairs and strict floor descent as those detectors become available.
+- [ ] **Step 6: Do not claim a complete floor until logs show all reachable frontiers exhausted, all required objectives completed, stairs confirmed/reached and the next-floor transition postcondition confirmed.**
+- [ ] **Step 7: Update roadmap** with app-code commit, PR, CI run, APK/hash if built, device/game results, remaining blockers and the next concrete action. Keep PR #10 OPEN/DRAFT; do not merge or close it.
+
+## Execution notes
+
+- Work only on `fix/dungeon-entry-loading-and-overlay-safety`; verify live head before every write.
+- The latest known PR #10 head before this plan is `a4e1801e10c2e86002d3cd092961971fa9d1d605`; PR #10 remains OPEN/DRAFT, based on PR #9. Re-read branch head before each commit.
+- The latest published APK remains `ci-build-655-1` from the older verified build commit; it does not include this design/plan and has not verified movement.
+- The current user clarification is normative: the player may be directed by tapping either the main game field or the minimap, but minimap taps are legal only on confirmed open/revealed area.
+- Do not implement a speculative detector without real positive/negative game evidence. Keep the next deliverable useful and testable even if visual-reference collection blocks later object detectors.
