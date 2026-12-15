@@ -87,3 +87,11 @@
 - Log confirms two-frame geometric open-menu match, DESCEND dispatch, loading UNKNOWN wait, DUNGEON_ENTRY, FLOOR_MAP and `POSTCONDITION_CONFIRMED FLOOR_MAP`.
 - Entry diagnostics did not contain `open-ocr`; Russian entry-button OCR was not exercised. No `FLOOR_IDENTITY_INITIALIZED` event appeared during the repeated FLOOR_MAP frames, so the HUD OCR path is not yet validated on device.
 - One MAP_FRONTIER action was dispatched; the user stopped 7.774 seconds later, before the 15-second movement timeout. No movement success/failure can be concluded.
+
+
+## Follow-up device result — 2026-12-15
+
+- User confirms correct screen identification and transitions. The JSONL from the supervised run supports this for HOME → menu → loading → DUNGEON_ENTRY → FLOOR_MAP.
+- Successful menu classification was structural (`entry-menu=open`), using panel/action/Back template anchors with agreeing transforms; it was not an OCR-assisted (`open-ocr`) decision.
+- Descend click coordinates came from the template match, then were dispatched in captured-frame coordinates. Loading/UNKNOWN was handled by waiting, and FLOOR_MAP was confirmed as the postcondition.
+- This is device/game validation of entry recognition and clicks. It is not proof of OCR HUD initialization or movement/navigation; no `FLOOR_IDENTITY_INITIALIZED` appeared and the first frontier action was stopped before the 15 s timeout.
