@@ -77,6 +77,11 @@ class GameAutomationPolicyTest {
             targetPoint = NormalizedPoint(0.68f, 0.43f),
             routeLength = 10,
             minimapTargetPoint = minimapPoint,
+            routeCells = (2..12).map { GridPoint(it, 3) },
+            routeCellClasses = List(11) { MinimapCellClass.WALKABLE },
+            routeCellConfidences = List(11) { 0.90f },
+            minimapDestinationCell = goal,
+            sourceFrameTimestampMillis = 100L,
         )
 
         val tap = assertIs<BotCommand.Tap>(
@@ -86,6 +91,26 @@ class GameAutomationPolicyTest {
         assertEquals(minimapPoint, tap.point)
         assertEquals(goal, tap.expectedPlayerCell)
         assertEquals(start, tap.sourcePlayerCell)
+    }
+
+    @Test fun minimapTapIsRejectedWhenAnyRouteCellIsUnknownOrFrameIsStale() {
+        val valid = NavigationProposal(
+            start = GridPoint(2, 3), nextStep = GridPoint(3, 3), goal = GridPoint(6, 3), reachable = true,
+            mapConfidence = 0.95f, playerConfidence = 0.90f, targetConfidence = 0.92f, mapRevision = 7L,
+            targetPoint = NormalizedPoint(0.68f, 0.43f), routeLength = 4,
+            minimapTargetPoint = NormalizedPoint(0.18f, 0.79f),
+            routeCells = (2..6).map { GridPoint(it, 3) },
+            routeCellClasses = List(5) { MinimapCellClass.WALKABLE },
+            routeCellConfidences = List(5) { 0.90f },
+            minimapDestinationCell = GridPoint(6, 3), sourceFrameTimestampMillis = 100L,
+        )
+        val unknownRoute = valid.copy(routeCellClasses = listOf(
+            MinimapCellClass.WALKABLE, MinimapCellClass.WALKABLE, MinimapCellClass.UNKNOWN,
+            MinimapCellClass.WALKABLE, MinimapCellClass.WALKABLE,
+        ))
+        assertIs<BotCommand.Pause>(policy.decide(observation(GameState.FLOOR_MAP, 0.95f).copy(navigationProposal = unknownRoute)))
+        assertIs<BotCommand.Pause>(policy.decide(observation(GameState.FLOOR_MAP, 0.95f).copy(navigationProposal = valid.copy(sourceFrameTimestampMillis = 99L))))
+        assertIs<BotCommand.Pause>(policy.decide(observation(GameState.FLOOR_MAP, 0.95f).copy(navigationProposal = valid.copy(minimapTargetPoint = NormalizedPoint(0.50f, 0.50f)))))
     }
 
     @Test fun shortRouteKeepsGameFieldExplorationInputEvenWhenMinimapPointExists() {

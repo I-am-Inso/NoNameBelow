@@ -226,13 +226,18 @@ class MinimapFrameAnalyzer(
         return hash and Long.MAX_VALUE
     }
 
-    private companion object {
-        const val GRID_WIDTH = 60
-        const val GRID_HEIGHT = 65
-        const val MINIMAP_LEFT = 0.049f
-        const val MINIMAP_TOP = 0.734f
-        const val MINIMAP_RIGHT = 0.246f
-        const val MINIMAP_BOTTOM = 0.830f
+    companion object {
+        const val MINIMUM_GRID_CONFIDENCE = 0.85f
+        private const val GRID_WIDTH = 60
+        private const val GRID_HEIGHT = 65
+        private const val MINIMAP_LEFT = 0.049f
+        private const val MINIMAP_TOP = 0.734f
+        private const val MINIMAP_RIGHT = 0.246f
+        private const val MINIMAP_BOTTOM = 0.830f
+
+        fun isPointInsideMinimap(point: com.nonamebelow.bot.platform.NormalizedPoint): Boolean =
+            point.x >= MINIMAP_LEFT && point.x <= MINIMAP_RIGHT &&
+                point.y >= MINIMAP_TOP && point.y <= MINIMAP_BOTTOM
         const val MIN_MARKER_AREA = 8
         const val MAX_MARKER_AREA = 2_000
         const val MAX_MARKER_EDGE = 100

@@ -204,6 +204,11 @@ class DungeonScreenRecognizer(
                     targetPoint = gameFieldDirectionPoint(route.nextStep?.let { it.x - cell!!.x } ?: 0, route.nextStep?.let { it.y - cell!!.y } ?: 0),
                     routeLength = (route.path.size - 1).coerceAtLeast(0),
                     minimapTargetPoint = minimapDestinationPoint(route.goal),
+                    routeCells = route.path,
+                    routeCellClasses = route.path.map { minimap.grid.classAt(it) ?: MinimapCellClass.UNKNOWN },
+                    routeCellConfidences = route.path.map { minimap.grid.confidenceAt(it) ?: 0f },
+                    minimapDestinationCell = route.goal,
+                    sourceFrameTimestampMillis = frame.capturedAtMillis,
                 )
             }
         } else null

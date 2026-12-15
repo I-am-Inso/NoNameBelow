@@ -32,6 +32,8 @@ data class FloorObjective(
     val cell: GridPoint?,
     val status: FloorObjectiveStatus,
     val detail: String? = null,
+    /** Optional objectives are explicit; all objectives fail closed by default. */
+    val required: Boolean = true,
 ) {
     init { require(id.isNotBlank()) }
 }
@@ -56,20 +58,23 @@ class FloorCoverageTracker(
         get() = entries.values.toList()
 
     val unresolvedCount: Int
-        get() = entries.values.count {
-            it.status == FloorObjectiveStatus.DISCOVERED ||
-                it.status == FloorObjectiveStatus.IN_PROGRESS
-        }
+        get() = entries.values.count { it.required && it.status != FloorObjectiveStatus.COMPLETED }
 
     val isPerfectClear: Boolean
-        get() = entries.isNotEmpty() &&
-            frontierScanComplete && entries.values.all { it.status == FloorObjectiveStatus.COMPLETED }
+        get() {
+            val requiredObjectives = entries.values.filter { it.required }
+            return requiredObjectives.isNotEmpty() && frontierScanComplete &&
+                requiredObjectives.all { it.status == FloorObjectiveStatus.COMPLETED }
+        }
 
     val coveragePercent: Int
         get() = if (entries.isEmpty()) 0
         else {
-            val raw = (entries.values.count { it.status == FloorObjectiveStatus.COMPLETED } * 100) / entries.size
-            if (frontierScanComplete) raw else raw.coerceAtMost(99)
+            val requiredObjectives = entries.values.filter { it.required }
+            if (requiredObjectives.isEmpty()) 0 else {
+                val raw = (requiredObjectives.count { it.status == FloorObjectiveStatus.COMPLETED } * 100) / requiredObjectives.size
+                if (frontierScanComplete) raw else raw.coerceAtMost(99)
+            }
         }
 
     /** Add a newly observed room/frontier/chest/stairs objective without erasing its progress. */
@@ -112,6 +117,7 @@ class FloorCoverageTracker(
                     } else {
                         observed.detail ?: previous.detail
                     },
+                    required = previous.required || observed.required,
                 )
             }
         }
@@ -153,12 +159,9 @@ class FloorCoverageTracker(
         frontierScanComplete = true
     }
 
-    /**
-     * In FULL_CLEAR, the exit is gated by actionable discovered work.
-     * BLOCKED/UNCERTAIN entries permit a safe partial descent but prevent a 100% claim.
-     */
+    /** FULL_CLEAR is strict: every required objective must be completed, not merely actionable. */
     fun canDescend(stairsConfirmedReachable: Boolean): Boolean =
-        stairsConfirmedReachable && (mode == FloorExplorationMode.FAST_EXIT || (entries.isNotEmpty() && frontierScanComplete && unresolvedCount == 0))
+        stairsConfirmedReachable && (mode == FloorExplorationMode.FAST_EXIT || isPerfectClear)
 
     fun resetForNewFloor() {
         entries.clear()

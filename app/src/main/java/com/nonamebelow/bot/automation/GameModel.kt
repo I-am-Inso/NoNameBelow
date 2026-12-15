@@ -37,6 +37,12 @@ data class NavigationProposal(
     val targetPoint: NormalizedPoint? = null,
     val routeLength: Int = 0,
     val minimapTargetPoint: NormalizedPoint? = null,
+    /** Complete route snapshot from the same accepted minimap frame. */
+    val routeCells: List<GridPoint> = emptyList(),
+    val routeCellClasses: List<MinimapCellClass> = emptyList(),
+    val routeCellConfidences: List<Float> = emptyList(),
+    val minimapDestinationCell: GridPoint? = null,
+    val sourceFrameTimestampMillis: Long = -1L,
 ) {
     init {
         require(mapConfidence.isFinite() && mapConfidence in 0f..1f)
@@ -44,6 +50,12 @@ data class NavigationProposal(
         require(targetConfidence.isFinite() && targetConfidence in 0f..1f)
         require(mapRevision >= 0L)
         require(routeLength >= 0)
+        require(sourceFrameTimestampMillis >= -1L)
+        require(routeCellConfidences.all { it.isFinite() && it in 0f..1f })
+        val hasRouteEvidence = routeCells.isNotEmpty() || routeCellClasses.isNotEmpty() || routeCellConfidences.isNotEmpty()
+        if (hasRouteEvidence) {
+            require(routeCells.size == routeCellClasses.size && routeCells.size == routeCellConfidences.size)
+        }
         require(!reachable || nextStep != null || start == goal)
     }
 }

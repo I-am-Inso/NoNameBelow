@@ -180,8 +180,30 @@ class GameAutomationEngine(
             }
         }
         val observationDetail = buildString {
-            append("${observation.state} confidence=${observation.stateConfidence}")
-            observation.recognitionDiagnostics?.let { append(" | ").append(it) }
+            append("state=${observation.state} confidence=${observation.stateConfidence}")
+            append(" frame=${observation.frameWidth}x${observation.frameHeight} ageMs=${age}")
+            append(" targets=").append(observation.targets.joinToString(prefix = "[", postfix = "]") {
+                "${it.kind}@${it.point}#${it.confidence}"
+            })
+            observation.navigationProposal?.let { proposal ->
+                append(" nav={start:${proposal.start},next:${proposal.nextStep},goal:${proposal.goal}")
+                append(",reachable:${proposal.reachable},mapConfidence:${proposal.mapConfidence}")
+                append(",playerConfidence:${proposal.playerConfidence},targetConfidence:${proposal.targetConfidence}")
+                append(",mapRevision:${proposal.mapRevision},routeLength:${proposal.routeLength}")
+                append(",sourceFrame:${proposal.sourceFrameTimestampMillis},destinationCell:${proposal.minimapDestinationCell}")
+                append(",routeCells:${proposal.routeCells.joinToString(";")}")
+                append(",routeClasses:${proposal.routeCellClasses.joinToString(",")}")
+                append(",routeConfidences:${proposal.routeCellConfidences.joinToString(",")}")
+                append(",minimapPoint:${proposal.minimapTargetPoint},fieldPoint:${proposal.targetPoint}}")
+            }
+            observation.floorCoverageEvidence?.let { evidence ->
+                append(" objectives=").append(evidence.objectives.joinToString(prefix = "[", postfix = "]") {
+                    "${it.id}:${it.kind}:${it.status}:required=${it.required}:cell=${it.cell}"
+                })
+                append(" frontierComplete=${evidence.frontierScanComplete} stairsReachable=${evidence.stairsConfirmedReachable}")
+            }
+            observation.floorHudReading?.let { append(" floorHud=").append(it) }
+            observation.recognitionDiagnostics?.let { append(" diagnostics=").append(it) }
         }
         events.record(AutomationEvent("OBSERVATION", observationDetail, now))
 
@@ -402,6 +424,11 @@ class GameAutomationEngine(
             navigationTracker.observe(stableProposal.start, stableProposal.mapRevision)
         }
         val command = policy.decide(observation)
+        events.record(AutomationEvent("POLICY_DECISION", when (command) {
+            is BotCommand.Tap -> "TAP target=${command.target} point=${command.point} expected=${command.expectedState} source=${command.sourcePlayerCell} destination=${command.expectedPlayerCell}"
+            is BotCommand.Wait -> "WAIT reason=${command.reason}"
+            is BotCommand.Pause -> "PAUSE reason=${command.reason}"
+        }, now))
         if (command is BotCommand.Tap && command.target == GameTarget.FLOOR_EXIT) {
             val stairsConfirmed = observation.floorCoverageEvidence?.stairsConfirmedReachable == true
             if (!floorCoverageTracker.canDescend(stairsConfirmed)) {
@@ -500,7 +527,7 @@ class GameAutomationEngine(
             pendingVerifyIntermediateProgress = command.verifyIntermediateProgress
             pendingActionStartedAtMillis = now
             pendingSinceMillis = now
-            events.record(AutomationEvent("ACTION_DISPATCHED", "${command.target} at framePixels=(${framePoint.x},${framePoint.y}) frame=${framePoint.frameWidth}x${framePoint.frameHeight} normalized=${command.point}", now))
+            events.record(AutomationEvent("ACTION_DISPATCHED", "target=${command.target} framePixels=(${framePoint.x},${framePoint.y}) frame=${framePoint.frameWidth}x${framePoint.frameHeight} normalized=${command.point} expectedState=${command.expectedState} sourceCell=${command.sourcePlayerCell} expectedCell=${command.expectedPlayerCell} verifyIntermediate=${command.verifyIntermediateProgress} mapRevision=${observation.navigationProposal?.mapRevision}", now))
         } else {
             if (command.target == GameTarget.MAP_FRONTIER && command.sourcePlayerCell != null && command.expectedPlayerCell != null) {
                 navigationTracker.cancelExpectedTransition(command.sourcePlayerCell, command.expectedPlayerCell)

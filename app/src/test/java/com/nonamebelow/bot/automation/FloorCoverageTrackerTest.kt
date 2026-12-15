@@ -30,9 +30,56 @@ class FloorCoverageTrackerTest {
         tracker.markBlocked("locked-door", "Key required")
         tracker.markFrontierScanComplete()
 
-        assertTrue(tracker.canDescend(stairsConfirmedReachable = true))
+        assertFalse(tracker.canDescend(stairsConfirmedReachable = true))
         assertFalse(tracker.isPerfectClear)
         assertEquals(0, tracker.coveragePercent)
+    }
+
+    @Test
+    fun fullClearRejectsUncertainRequiredObjectiveAndAllowsExplicitOptionalWork() {
+        val tracker = FloorCoverageTracker()
+        tracker.discover("required-room", FloorObjectiveKind.ROOM, GridPoint(1, 1))
+        tracker.markUncertain("required-room", "Occluded")
+        tracker.discover("optional-chest", FloorObjectiveKind.CHEST, GridPoint(2, 1))
+        tracker.applyEvidence(
+            FloorCoverageEvidence(
+                objectives = listOf(
+                    FloorObjective(
+                        "optional-chest", FloorObjectiveKind.CHEST, GridPoint(2, 1),
+                        FloorObjectiveStatus.DISCOVERED, required = false,
+                    ),
+                ),
+                frontierScanComplete = true,
+                stairsConfirmedReachable = true,
+            ),
+        )
+        assertFalse(tracker.canDescend(stairsConfirmedReachable = true))
+        tracker.complete("required-room")
+        assertTrue(tracker.canDescend(stairsConfirmedReachable = true))
+        assertEquals(100, tracker.coveragePercent)
+        assertEquals(0, tracker.unresolvedCount)
+    }
+
+    @Test
+    fun everyUncompletedRequiredStatusBlocksFullClear() {
+        for (status in listOf(
+            FloorObjectiveStatus.DISCOVERED,
+            FloorObjectiveStatus.IN_PROGRESS,
+            FloorObjectiveStatus.BLOCKED,
+            FloorObjectiveStatus.UNCERTAIN,
+        )) {
+            val tracker = FloorCoverageTracker()
+            tracker.applyEvidence(
+                FloorCoverageEvidence(
+                    objectives = listOf(
+                        FloorObjective("required", FloorObjectiveKind.ROOM, null, status),
+                    ),
+                    frontierScanComplete = true,
+                    stairsConfirmedReachable = true,
+                ),
+            )
+            assertFalse(tracker.canDescend(stairsConfirmedReachable = true), "$status must block FULL_CLEAR")
+        }
     }
 
     @Test

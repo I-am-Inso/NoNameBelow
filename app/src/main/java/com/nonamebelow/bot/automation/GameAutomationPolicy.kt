@@ -53,6 +53,9 @@ class GameAutomationPolicy(
         // use the main game field to reveal the unknown passage.
         val minimapPoint = proposal.minimapTargetPoint
         if (proposal.routeLength >= MINIMAP_TRAVEL_MIN_STEPS && minimapPoint != null) {
+            if (!isSafeMinimapRoute(proposal, observation, minimapPoint)) {
+                return BotCommand.Pause("Маршрут мини-карты не подтверждён целиком на текущем кадре; касание запрещено")
+            }
             return BotCommand.Tap(
                 target = GameTarget.MINIMAP_DESTINATION,
                 point = minimapPoint,
@@ -72,6 +75,25 @@ class GameAutomationPolicy(
             expectedPlayerCell = nextStep,
             sourcePlayerCell = proposal.start,
         )
+    }
+
+    private fun isSafeMinimapRoute(
+        proposal: NavigationProposal,
+        observation: GameObservation,
+        tapPoint: com.nonamebelow.bot.platform.NormalizedPoint,
+    ): Boolean {
+        val cells = proposal.routeCells
+        if (proposal.sourceFrameTimestampMillis != observation.capturedAtMillis) return false
+        if (!MinimapFrameAnalyzer.isPointInsideMinimap(tapPoint)) return false
+        if (proposal.minimapDestinationCell != proposal.goal) return false
+        if (cells.size < MINIMAP_TRAVEL_MIN_STEPS + 1 || cells.firstOrNull() != proposal.start || cells.lastOrNull() != proposal.goal) return false
+        if (proposal.routeLength != cells.size - 1) return false
+        if (proposal.routeCellClasses.size != cells.size || proposal.routeCellConfidences.size != cells.size) return false
+        if (proposal.routeCellClasses.any { it != MinimapCellClass.WALKABLE }) return false
+        if (proposal.routeCellConfidences.any { it < MinimapFrameAnalyzer.MINIMUM_GRID_CONFIDENCE }) return false
+        return cells.zipWithNext().all { (a, b) ->
+            kotlin.math.abs(a.x - b.x) + kotlin.math.abs(a.y - b.y) == 1
+        }
     }
 
     private fun tap(observation: GameObservation, target: GameTarget, expectedState: GameState): BotCommand {
