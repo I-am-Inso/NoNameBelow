@@ -1,8 +1,10 @@
 package com.nonamebelow.bot.automation
 
 import com.nonamebelow.bot.platform.ScreenFrame
-import java.util.Properties
-import javax.imageio.ImageIO
+import java.io.ByteArrayInputStream
+import java.io.DataInputStream
+import java.util.Base64
+import java.util.zip.GZIPInputStream
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -15,7 +17,7 @@ import kotlin.math.abs
 /**
  * Validates the existing minimap detector against the real 1220x2712 dungeon references.
  * Expected cells are manually annotated from the bright gold player marker in each minimap.
- * Only cropped minimap PNGs and three modal negatives are generated under the JVM test source set.
+ * Fixtures are generated as cropped/full RGBA data on the JVM test classpath, never in the APK.
  */
 class MinimapRealScreenshotValidationTest {
     @Test
@@ -35,7 +37,7 @@ class MinimapRealScreenshotValidationTest {
         val analyzer = MinimapFrameAnalyzer()
 
         references.forEach { reference ->
-            val analysis = analyzer.analyze(loadMinimapFrame(reference.index))
+            val analysis = analyzer.analyze(loadFrameFixture("minimap-reference-" + reference.index))
             assertNotNull(
                 reference.name + ": player marker missing; walkable=" + analysis.walkableCellCount,
                 analysis.playerCell,
@@ -61,7 +63,7 @@ class MinimapRealScreenshotValidationTest {
             assertEquals(player, requireNotNull(analysis.routeProposal).path.first())
             assertTrue(
                 reference.name + ": route contains a non-WALKABLE cell",
-                analysis.routeProposal.path.all {
+                requireNotNull(analysis.routeProposal).path.all {
                     analysis.grid.isTraversable(it, MinimapFrameAnalyzer.MINIMUM_GRID_CONFIDENCE)
                 },
             )
@@ -71,7 +73,7 @@ class MinimapRealScreenshotValidationTest {
     @Test
     fun treasureRewardModalsNeverProduceFloorNavigation() = runBlocking {
         for (index in 0 until REWARD_REFERENCE_COUNT) {
-            val frame = loadRewardFrame(index)
+            val frame = loadFrameFixture("reward-reference-" + index)
             val observation = DungeonScreenRecognizer().recognize(frame)
             assertNotEquals(
                 "reward modal " + index + " was incorrectly recognized as FLOOR_MAP",
@@ -85,33 +87,28 @@ class MinimapRealScreenshotValidationTest {
         }
     }
 
-    private fun loadMinimapFrame(index: Int): ScreenFrame {
-        val crop = ImageIO.read(
-            requireNotNull(javaClass.getResourceAsStream("/minimap-reference-" + index + ".png")),
-        )
-        val properties = Properties().apply {
-            requireNotNull(javaClass.getResourceAsStream("/minimap-reference-" + index + ".properties")).use {
-                load(it)
+    private fun loadFrameFixture(resourceStem: String): ScreenFrame {
+        val encoded = requireNotNull(
+            javaClass.getResourceAsStream("/" + resourceStem + ".rgba.gz.b64"),
+        ).bufferedReader().use { it.readText() }
+        val compressed = Base64.getDecoder().decode(encoded)
+        return DataInputStream(GZIPInputStream(ByteArrayInputStream(compressed))).use { data ->
+            val width = data.readInt()
+            val height = data.readInt()
+            val left = data.readInt()
+            val top = data.readInt()
+            val cropWidth = data.readInt()
+            val cropHeight = data.readInt()
+            val pixels = opaqueBlackFrame(width, height)
+            for (y in 0 until cropHeight) for (x in 0 until cropWidth) {
+                val offset = ((top + y) * width + left + x) * ScreenFrame.BYTES_PER_PIXEL
+                pixels[offset] = data.readUnsignedByte().toByte()
+                pixels[offset + 1] = data.readUnsignedByte().toByte()
+                pixels[offset + 2] = data.readUnsignedByte().toByte()
+                pixels[offset + 3] = data.readUnsignedByte().toByte()
             }
+            ScreenFrame(width, height, FIXTURE_TIMESTAMP, pixels)
         }
-        val width = properties.getProperty("frameWidth").toInt()
-        val height = properties.getProperty("frameHeight").toInt()
-        val left = properties.getProperty("left").toInt()
-        val top = properties.getProperty("top").toInt()
-        val pixels = opaqueBlackFrame(width, height)
-        copyImageIntoFrame(crop, pixels, width, left, top)
-        return ScreenFrame(width, height, 1_000L + index, pixels)
-    }
-
-    private fun loadRewardFrame(index: Int): ScreenFrame {
-        val image = ImageIO.read(
-            requireNotNull(javaClass.getResourceAsStream("/reward-reference-" + index + ".jpg")),
-        )
-        val width = image.width
-        val height = image.height
-        val pixels = ByteArray(width * height * ScreenFrame.BYTES_PER_PIXEL)
-        copyImageIntoFrame(image, pixels, width, 0, 0)
-        return ScreenFrame(width, height, 2_000L + index, pixels)
     }
 
     private fun opaqueBlackFrame(width: Int, height: Int): ByteArray {
@@ -120,23 +117,6 @@ class MinimapRealScreenshotValidationTest {
             pixels[offset] = 0xFF.toByte()
         }
         return pixels
-    }
-
-    private fun copyImageIntoFrame(
-        image: java.awt.image.BufferedImage,
-        pixels: ByteArray,
-        frameWidth: Int,
-        left: Int,
-        top: Int,
-    ) {
-        for (y in 0 until image.height) for (x in 0 until image.width) {
-            val argb = image.getRGB(x, y)
-            val offset = ((top + y) * frameWidth + left + x) * ScreenFrame.BYTES_PER_PIXEL
-            pixels[offset] = ((argb ushr 16) and 0xFF).toByte()
-            pixels[offset + 1] = ((argb ushr 8) and 0xFF).toByte()
-            pixels[offset + 2] = (argb and 0xFF).toByte()
-            pixels[offset + 3] = ((argb ushr 24) and 0xFF).toByte()
-        }
     }
 
     private data class ExpectedPlayer(
@@ -149,5 +129,6 @@ class MinimapRealScreenshotValidationTest {
         const val PLAYER_CELL_TOLERANCE = 7
         const val MINIMUM_WALKABLE_CELLS = 12
         const val REWARD_REFERENCE_COUNT = 3
+        const val FIXTURE_TIMESTAMP = 1_000L
     }
 }

@@ -238,6 +238,7 @@ val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplate
                 .writeText(Base64.getEncoder().encodeToString(compressed.toByteArray()))
         }
 
+
         // Real minimap screenshots are reduced to their exact analyzer ROI and generated
         // as JVM test resources. Full-screen originals stay in docs/ and never enter the APK.
         val minimapImages = dungeonMinimapReferenceFiles.map { file ->
@@ -249,20 +250,61 @@ val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplate
             }
             image
         }
+
+        fun writeRgbaFixture(
+            target: File,
+            image: java.awt.image.BufferedImage,
+            left: Int,
+            top: Int,
+            cropWidth: Int,
+            cropHeight: Int,
+        ) {
+            val compressed = ByteArrayOutputStream()
+            DataOutputStream(GZIPOutputStream(compressed)).use { data ->
+                data.writeInt(image.width)
+                data.writeInt(image.height)
+                data.writeInt(left)
+                data.writeInt(top)
+                data.writeInt(cropWidth)
+                data.writeInt(cropHeight)
+                for (y in top until top + cropHeight) for (x in left until left + cropWidth) {
+                    val argb = image.getRGB(x, y)
+                    data.writeByte((argb ushr 16) and 0xFF)
+                    data.writeByte((argb ushr 8) and 0xFF)
+                    data.writeByte(argb and 0xFF)
+                    data.writeByte((argb ushr 24) and 0xFF)
+                }
+            }
+            target.writeText(Base64.getEncoder().encodeToString(compressed.toByteArray()))
+        }
+
+        testResourcesDir.listFiles()
+            ?.filter { it.name.startsWith("minimap-reference-") || it.name.startsWith("reward-reference-") }
+            ?.forEach { check(it.delete()) { "Cannot replace stale test fixture: ${it.path}" } }
+
         minimapImages.forEachIndexed { index, image ->
             val left = (image.width * 0.049f).toInt().coerceIn(0, image.width - 1)
             val top = (image.height * 0.734f).toInt().coerceIn(0, image.height - 1)
             val right = (image.width * 0.246f).toInt().coerceIn(left + 1, image.width)
             val bottom = (image.height * 0.830f).toInt().coerceIn(top + 1, image.height)
-            val crop = image.getSubimage(left, top, right - left, bottom - top)
-            val cropFile = File(testResourcesDir, "minimap-reference-$index.png")
-            check(ImageIO.write(crop, "png", cropFile)) { "Cannot write ${cropFile.path}" }
-            File(testResourcesDir, "minimap-reference-$index.properties").writeText(
-                "frameWidth=${image.width}\nframeHeight=${image.height}\nleft=$left\ntop=$top\n",
+            writeRgbaFixture(
+                File(testResourcesDir, "minimap-reference-$index.rgba.gz.b64"),
+                image,
+                left,
+                top,
+                right - left,
+                bottom - top,
             )
         }
-        dungeonMinimapReferenceFiles.takeLast(3).forEachIndexed { index, file ->
-            file.copyTo(File(testResourcesDir, "reward-reference-$index.jpg"), overwrite = true)
+        minimapImages.takeLast(3).forEachIndexed { index, image ->
+            writeRgbaFixture(
+                File(testResourcesDir, "reward-reference-$index.rgba.gz.b64"),
+                image,
+                0,
+                0,
+                image.width,
+                image.height,
+            )
         }
 
     }
