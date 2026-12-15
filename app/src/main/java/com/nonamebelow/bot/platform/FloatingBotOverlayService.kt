@@ -4,7 +4,10 @@ import android.app.Service
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -16,7 +19,6 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import java.io.File
-import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.content.FileProvider
@@ -123,7 +125,7 @@ class FloatingBotOverlayService : Service() {
     private var panelState = OverlayPanelState()
     private var screenStatusText: TextView? = null
     private var detailsText: TextView? = null
-    private var toggleRunButton: Button? = null
+    private var toggleRunButton: OverlayIconButton? = null
     private val pendingLogWrites = mutableListOf<Job>()
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -209,14 +211,14 @@ class FloatingBotOverlayService : Service() {
             })
         }
         header.addView(screenStatusText, LinearLayout.LayoutParams(dp(112), dp(40)))
-        header.addView(smallIconButton("⌄", "Свернуть окно") { panelState = panelState.toggleCollapsed(); renderOverlayPresentation() }, LinearLayout.LayoutParams(dp(40), dp(40)))
+        header.addView(iconButton(OverlayIcon.COLLAPSE, "Свернуть окно") { panelState = panelState.toggleCollapsed(); renderOverlayPresentation() }, LinearLayout.LayoutParams(dp(40), dp(40)))
         root.addView(header)
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
-        toggleRunButton = smallIconButton("▶", "Запустить или продолжить бота") {
+        toggleRunButton = iconButton(OverlayIcon.PLAY, "Запустить или продолжить бота") {
             when (BotControlRuntime.state.value) { BotRunState.RUNNING -> BotControlRuntime.pause(); BotRunState.PAUSED, BotRunState.STOPPED -> startOrResumeFromUser() }
         }
-        controls.addView(toggleRunButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(4) })
-        controls.addView(smallIconButton("■", "Остановить и сохранить лог") { stopBot() }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        controls.addView(toggleRunButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(2) })
+        controls.addView(iconButton(OverlayIcon.STOP, "Остановить и сохранить лог") { stopBot() }, LinearLayout.LayoutParams(dp(48), dp(48)))
         root.addView(controls)
         if (panelState.areDetailsExpanded) {
             detailsText = TextView(this).apply { textSize = 9f; maxLines = 8; setTextColor(Color.LTGRAY); setPadding(dp(4), dp(3), dp(4), dp(3)) }
@@ -229,13 +231,80 @@ class FloatingBotOverlayService : Service() {
         setColor(color); cornerRadius = dp(radiusDp).toFloat(); setStroke(dp(1), Color.argb(65, 255, 255, 255))
     }
 
-    private fun smallIconButton(icon: String, description: String, action: () -> Unit): Button =
-        Button(this).apply {
-            text = icon; textSize = 19f; minWidth = dp(48); minimumWidth = dp(48)
-            minHeight = dp(48); minimumHeight = dp(48); setPadding(0, 0, 0, 0)
-            contentDescription = description; background = roundedBackground(Color.argb(190, 50, 58, 78), 10)
+    private enum class OverlayIcon { PLAY, PAUSE, STOP, COLLAPSE }
+
+    private fun iconButton(icon: OverlayIcon, description: String, action: () -> Unit) =
+        OverlayIconButton(this, icon, description, action)
+
+    /**
+     * The clickable View stays 48dp for accessibility; only its drawn button and glyph
+     * are compact (26dp / 12dp). Canvas paths avoid font fallback squares on OEM builds.
+     */
+    private inner class OverlayIconButton(
+        context: Context,
+        initialIcon: OverlayIcon,
+        description: String,
+        action: () -> Unit,
+    ) : View(context) {
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        var icon: OverlayIcon = initialIcon
+            set(value) { field = value; invalidate() }
+
+        init {
+            contentDescription = description
+            isClickable = true
+            isFocusable = true
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
             setOnClickListener { action() }
         }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val centerX = width / 2f
+            val centerY = height / 2f
+            val buttonHalf = dp(13).toFloat()
+            paint.style = Paint.Style.FILL
+            paint.color = if (isEnabled) Color.argb(235, 48, 59, 82) else Color.argb(150, 70, 70, 70)
+            canvas.drawRoundRect(
+                centerX - buttonHalf, centerY - buttonHalf,
+                centerX + buttonHalf, centerY + buttonHalf,
+                dp(7).toFloat(), dp(7).toFloat(), paint,
+            )
+            paint.color = if (isEnabled) Color.WHITE else Color.LTGRAY
+            when (icon) {
+                OverlayIcon.PLAY -> {
+                    val path = Path().apply {
+                        moveTo(centerX - dp(4), centerY - dp(6))
+                        lineTo(centerX + dp(6), centerY)
+                        lineTo(centerX - dp(4), centerY + dp(6))
+                        close()
+                    }
+                    canvas.drawPath(path, paint)
+                }
+                OverlayIcon.PAUSE -> {
+                    val halfHeight = dp(6).toFloat()
+                    canvas.drawRoundRect(centerX - dp(5), centerY - halfHeight, centerX - dp(2), centerY + halfHeight, dp(1).toFloat(), dp(1).toFloat(), paint)
+                    canvas.drawRoundRect(centerX + dp(2), centerY - halfHeight, centerX + dp(5), centerY + halfHeight, dp(1).toFloat(), dp(1).toFloat(), paint)
+                }
+                OverlayIcon.STOP -> {
+                    val half = dp(5).toFloat()
+                    canvas.drawRoundRect(centerX - half, centerY - half, centerX + half, centerY + half, dp(1).toFloat(), dp(1).toFloat(), paint)
+                }
+                OverlayIcon.COLLAPSE -> {
+                    paint.style = Paint.Style.STROKE
+                    paint.strokeWidth = dp(2).toFloat()
+                    paint.strokeCap = Paint.Cap.ROUND
+                    paint.strokeJoin = Paint.Join.ROUND
+                    val path = Path().apply {
+                        moveTo(centerX - dp(5), centerY - dp(2))
+                        lineTo(centerX, centerY + dp(3))
+                        lineTo(centerX + dp(5), centerY - dp(2))
+                    }
+                    canvas.drawPath(path, paint)
+                }
+            }
+        }
+    }
 
     private fun observeState() {
         scope.launch {
@@ -359,7 +428,7 @@ class FloatingBotOverlayService : Service() {
         }
         screenStatusText?.text = "${OverlayScreenLabel.fromStateName(frameDiagnostics.lastScreenState)} · $stateLabel"
         toggleRunButton?.apply {
-            text = if (state == BotRunState.RUNNING) "Ⅱ" else "▶"
+            icon = if (state == BotRunState.RUNNING) OverlayIcon.PAUSE else OverlayIcon.PLAY
             contentDescription = if (state == BotRunState.RUNNING) "Приостановить бота" else "Запустить или продолжить бота"
             isEnabled = when (state) {
                 BotRunState.RUNNING -> true

@@ -414,12 +414,14 @@ class GameAutomationEngineTest {
         val first = engine.process(frame(now))
         assertIs<BotCommand.Tap>(first.command)
         assertEquals(1, input.points.size)
+        assertEquals(listOf(GameAutomationEngine.GAME_FIELD_DIRECTION_HOLD_MS), input.holdDurations)
 
         now = 3_000L
         current = observation(start = GridPoint(2, 1), goal = GridPoint(3, 1), point = NormalizedPoint(0.30f, 0.70f))
         val second = engine.process(frame(now))
         assertIs<BotCommand.Tap>(second.command)
         assertEquals(2, input.points.size)
+        assertEquals(listOf(650L, 650L), input.holdDurations)
         assertEquals(FramePixelPoint(30, 69, 100, 100), input.points.last())
     }
 
@@ -768,6 +770,7 @@ class GameAutomationEngineTest {
 
     private class RecordingInput : InputController {
         val points = mutableListOf<FramePixelPoint>()
+        val holdDurations = mutableListOf<Long>()
         var stopCalls = 0
         var cancelCalls = 0
         override suspend fun cancelPendingAction() { cancelCalls++ }
@@ -776,6 +779,11 @@ class GameAutomationEngineTest {
 
         override suspend fun tapFramePixel(point: FramePixelPoint): InputResult {
             points += point
+            return InputResult.Dispatched
+        }
+        override suspend fun holdFramePixel(point: FramePixelPoint, durationMillis: Long): InputResult {
+            points += point
+            holdDurations += durationMillis
             return InputResult.Dispatched
         }
         override suspend fun stop() { stopCalls++ }

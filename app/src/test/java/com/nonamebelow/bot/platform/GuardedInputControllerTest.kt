@@ -37,6 +37,31 @@ class GuardedInputControllerTest {
     }
 
     @Test
+    fun movementHoldUsesTheSameOverlayAndReadinessGuard() = runBlocking {
+        val delegate = RecordingInputController()
+        var overlayPrepared = false
+        var overlayRestored = false
+        val controller = GuardedInputController(
+            delegate = delegate,
+            isReady = { true },
+            withTapAccess = { dispatch ->
+                overlayPrepared = true
+                try { dispatch() } finally { overlayRestored = true }
+            },
+            unavailableReason = "Bot is not running",
+        )
+        val point = FramePixelPoint(40, 60, 100, 200)
+
+        val result = controller.holdFramePixel(point, 650L)
+
+        assertEquals(InputResult.Dispatched, result)
+        assertEquals(listOf(point to 650L), delegate.framePixelHolds)
+        assertTrue(overlayPrepared)
+        assertTrue(overlayRestored)
+        assertTrue(delegate.framePixelTaps.isEmpty())
+    }
+
+    @Test
     fun pauseBetweenOverlayPreparationAndDispatchPreventsTheTap() = runBlocking {
         val delegate = RecordingInputController()
         var readinessChecks = 0
@@ -102,6 +127,7 @@ class GuardedInputControllerTest {
     private class RecordingInputController : InputController {
         val normalizedTaps = mutableListOf<NormalizedPoint>()
         val framePixelTaps = mutableListOf<FramePixelPoint>()
+        val framePixelHolds = mutableListOf<Pair<FramePixelPoint, Long>>()
 
         override suspend fun tap(normalizedX: Float, normalizedY: Float): InputResult {
             normalizedTaps += NormalizedPoint(normalizedX, normalizedY)
@@ -110,6 +136,11 @@ class GuardedInputControllerTest {
 
         override suspend fun tapFramePixel(point: FramePixelPoint): InputResult {
             framePixelTaps += point
+            return InputResult.Dispatched
+        }
+
+        override suspend fun holdFramePixel(point: FramePixelPoint, durationMillis: Long): InputResult {
+            framePixelHolds += point to durationMillis
             return InputResult.Dispatched
         }
 

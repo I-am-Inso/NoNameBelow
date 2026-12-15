@@ -87,14 +87,44 @@ class BotAccessibilityService : AccessibilityService() {
             dispatchPixelTap(pixel)
         }
 
+    internal suspend fun dispatchHoldForController(
+        point: FramePixelPoint,
+        durationMillis: Long,
+    ): InputResult = withContext(Dispatchers.Main.immediate) {
+        if (durationMillis !in MIN_HOLD_DURATION_MS..MAX_HOLD_DURATION_MS) {
+            return@withContext InputResult.Failed("Длительность удержания вне безопасного диапазона")
+        }
+        val size = try {
+            displaySize()
+        } catch (error: Exception) {
+            return@withContext InputResult.Failed("Unable to read display dimensions: ${error.message}")
+        }
+        val pixel = try {
+            DisplayCoordinateMapper.toDisplayPixels(point, size.x, size.y)
+        } catch (error: IllegalArgumentException) {
+            return@withContext InputResult.Failed(error.message ?: "Invalid captured-frame geometry")
+        }
+        dispatchPixelGesture(pixel, durationMillis, "direction hold")
+    }
+
     private suspend fun dispatchPixelTap(pixel: com.nonamebelow.bot.platform.PixelPoint): InputResult {
-        val path = Path().apply { moveTo(pixel.x.toFloat(), pixel.y.toFloat()) }
         val duration = ViewConfiguration.getTapTimeout().toLong().coerceAtLeast(1L)
+        return dispatchPixelGesture(pixel, duration, "tap")
+    }
+
+    private suspend fun dispatchPixelGesture(
+        pixel: com.nonamebelow.bot.platform.PixelPoint,
+        durationMillis: Long,
+        label: String,
+    ): InputResult {
+        val path = Path().apply { moveTo(pixel.x.toFloat(), pixel.y.toFloat()) }
         val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0L, duration))
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, durationMillis))
             .build()
 
-        val result = withTimeoutOrNull(GESTURE_TIMEOUT_MS) {
+        // AccessibilityService completes the stroke with ACTION_UP even when the
+        // coroutine is cancelled; the hold is capped below one second to bound input.
+        val result = withTimeoutOrNull((durationMillis + GESTURE_CALLBACK_GRACE_MS).coerceAtMost(GESTURE_TIMEOUT_MS)) {
             suspendCancellableCoroutine { continuation ->
                 val accepted = dispatchGesture(
                     gesture,
@@ -105,22 +135,25 @@ class BotAccessibilityService : AccessibilityService() {
 
                         override fun onCancelled(gestureDescription: GestureDescription?) {
                             if (continuation.isActive) {
-                                continuation.resume(InputResult.Failed("Android cancelled the test gesture"))
+                                continuation.resume(InputResult.Failed("Android cancelled the $label gesture"))
                             }
                         }
                     },
                     null,
                 )
                 if (!accepted && continuation.isActive) {
-                    continuation.resume(InputResult.Failed("Android rejected the test gesture"))
+                    continuation.resume(InputResult.Failed("Android rejected the $label gesture"))
                 }
             }
         }
-        return result ?: InputResult.Failed("Timed out waiting for Android gesture result")
+        return result ?: InputResult.Failed("Timed out waiting for Android $label result")
     }
 
     companion object {
         private const val GESTURE_TIMEOUT_MS = 2_000L
+        private const val GESTURE_CALLBACK_GRACE_MS = 1_000L
+        private const val MIN_HOLD_DURATION_MS = 150L
+        private const val MAX_HOLD_DURATION_MS = 900L
 
         @Volatile
         private var activeService: BotAccessibilityService? = null
@@ -150,6 +183,15 @@ class AccessibilityInputController : InputController {
         if (emergencyStopped.get()) return InputResult.Failed("Emergency stop is active")
         val service = BotAccessibilityService.current() ?: return InputResult.NotEnabled
         return service.dispatchTapForController(point)
+    }
+
+    override suspend fun holdFramePixel(point: FramePixelPoint, durationMillis: Long): InputResult {
+        if (emergencyStopped.get()) return InputResult.Failed("Emergency stop is active")
+        if (durationMillis !in 150L..900L) {
+            return InputResult.Failed("Длительность удержания должна быть от 150 до 900 мс")
+        }
+        val service = BotAccessibilityService.current() ?: return InputResult.NotEnabled
+        return service.dispatchHoldForController(point, durationMillis)
     }
 
     override suspend fun stop() {

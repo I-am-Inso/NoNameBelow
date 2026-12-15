@@ -11,13 +11,14 @@ Reduce the always-visible overlay so it no longer hides a substantial part of th
 
 - Default to a compact 48×48 dp floating launcher.
 - Expanded controls fit in a compact panel approximately 168 dp wide and 96 dp high before optional details.
-- Keep one square Start/Pause toggle and one square Stop action, each with a 48×48 dp touch target.
+- Keep one compact square Start/Pause toggle and one compact square Stop action. The visible button body is approximately 26×26 dp with a 12–13 dp vector glyph; each clickable view retains a 48×48 dp touch target.
 - The toggle shows ▶ while stopped/paused and Ⅱ while running; tapping starts/resumes or pauses.
 - Show the currently recognized game screen instead of the bot name; unknown states display «Неизвестный экран».
 - Stop automatically saves a timestamped JSONL snapshot to persistent app-private storage and opens Android's share chooser. Filename: NoNameBelow_yyyy-MM-dd_HH-mm-ss.jsonl.
 - Show one-line screen/run status by default; detailed diagnostics are opt-in.
 - Keep the panel draggable. Collapse/expand changes presentation only and must not change bot, capture, or engine state.
 - Preserve the current guarded input path that temporarily makes the overlay transparent and not touchable before game input.
+- Draw control glyphs with Android Canvas vector paths rather than font-dependent Unicode characters, so OEM font fallback cannot replace them with empty squares.
 
 ## Non-goals
 
@@ -35,7 +36,7 @@ Reduce the always-visible overlay so it no longer hides a substantial part of th
 ## Layout and interaction
 
 - Collapsed state: one 48×48 dp draggable launcher; tapping it expands the panel.
-- Expanded state: approximately 150–180 dp wide; one-line recognized-screen/run status, two square 48×48 dp icon actions (Start/Pause toggle and Stop), and an optional details row.
+- Expanded state: approximately 150–180 dp wide; one-line recognized-screen/run status, two compact 26×26 dp visible icon bodies inside 48×48 dp accessible touch targets (Start/Pause toggle and Stop), and an optional details row.
 - Details are hidden initially. Tapping the status/details row reveals the existing diagnostic text; dragging the same row moves the panel.
 - A collapse control returns to the 48×48 dp launcher.
 - Dragging either the launcher or the expanded panel's header moves the same WindowManager window. The overlay remains a single window.
@@ -48,6 +49,7 @@ Reduce the always-visible overlay so it no longer hides a substantial part of th
 - Kotlin / Android, minSdk 26, no new runtime dependency.
 - Use dp-based dimensions and wrap-content height; do not hard-code physical display resolution or device model.
 - Preserve all existing labels/accessibility descriptions and use touch targets no smaller than 48 dp.
+- The visible control glyphs must be drawn independently of device font coverage.
 - Only one TYPE_APPLICATION_OVERLAY window is created.
 - No claim of in-game validation until exercised on a physical phone.
 
@@ -59,5 +61,6 @@ Reduce the always-visible overlay so it no longer hides a substantial part of th
 - Collapse/expand does not change run state, capture state, or engine lifecycle.
 - Dragging works in both states.
 - Start/Pause toggle, Stop, automatic timestamped log export and input pass-through behave correctly.
+- The two controls render recognizable vector play/pause/stop glyphs on OEM Android fonts.
 - Unit tests cover the presentation-state transitions; Android unit suite and debug APK build pass.
 - Physical-device check confirms the overlay no longer blocks the game and all controls remain usable.

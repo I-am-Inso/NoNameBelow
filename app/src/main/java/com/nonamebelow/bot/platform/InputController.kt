@@ -14,6 +14,14 @@ interface InputController {
         return tap(normalizedX, normalizedY)
     }
 
+    /**
+     * Hold a game-field direction point for a bounded duration. Implementations that
+     * cannot provide a real hold must fail closed; silently degrading to a tap hides
+     * movement-control failures.
+     */
+    suspend fun holdFramePixel(point: FramePixelPoint, durationMillis: Long): InputResult =
+        InputResult.Failed("Удержание касания не поддерживается этим контроллером")
+
     /** Cancel only an in-flight one-shot action; must not latch the emergency stop. */
     suspend fun cancelPendingAction() = Unit
     suspend fun stop()
