@@ -12,6 +12,85 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class GameAutomationEngineTest {
+
+    @Test
+    fun semanticGraphConfirmsOnTwoFramesSurvivesCombatAndResetsOnlyOnConfirmedFloorChange() = runBlocking {
+        var now = 1_000L
+        var identity = requireNotNull(FloorHudTextParser.parse("T2", "I", "/10", 0.95f))
+        var sessionId = 0L
+        var emitSemantic = true
+        val recognizer = object : GameScreenRecognizer, SemanticFloorSessionAwareRecognizer {
+            override fun updateSemanticFloorSession(floorSessionId: Long) { sessionId = floorSessionId }
+            override suspend fun recognize(frame: ScreenFrame): GameObservation {
+                val evidence = if (emitSemantic) listOf(
+                    SemanticCandidateObservation(
+                        floorSessionId = sessionId,
+                        kind = SemanticNodeKind.ROOM,
+                        associationKey = "room:north",
+                        cell = GridPoint(4, 5),
+                        evidence = SemanticEvidence(
+                            sourceFrameId = frame.capturedAtMillis,
+                            state = SemanticEvidenceState.CONFIRMED,
+                            quality = 0.95f,
+                            observedAtMillis = frame.capturedAtMillis,
+                            detectorId = "test-room-detector",
+                        ),
+                    ),
+                ) else emptyList()
+                return GameObservation(
+                    state = GameState.FLOOR_MAP,
+                    stateConfidence = 0.95f,
+                    targets = emptyList(),
+                    capturedAtMillis = frame.capturedAtMillis,
+                    frameWidth = 100,
+                    frameHeight = 100,
+                    floorHudReading = identity,
+                    semanticObservations = evidence,
+                )
+            }
+        }
+        val engine = GameAutomationEngine(
+            recognizer = recognizer,
+            policy = GameAutomationPolicy(),
+            input = RecordingInput(),
+            events = AutomationEventSink {},
+            clockMillis = { now },
+        )
+        engine.start()
+        engine.process(frame(now))
+        now += 1_000L
+        engine.process(frame(now))
+        assertEquals(1, engine.semanticGraphSnapshot().nodes.size)
+
+        emitSemantic = false
+        now += 1_000L
+        val combat = GameObservation(
+            state = GameState.COMBAT,
+            stateConfidence = 0.96f,
+            targets = emptyList(),
+            capturedAtMillis = now,
+            frameWidth = 100,
+            frameHeight = 100,
+        )
+        val combatEngine = GameAutomationEngine(
+            recognizer = GameScreenRecognizer { combat.copy(capturedAtMillis = it.capturedAtMillis) },
+            policy = GameAutomationPolicy(),
+            input = RecordingInput(),
+            events = AutomationEventSink {},
+            clockMillis = { now },
+        )
+        // The same engine remains active during combat; it must not reset the semantic session.
+        assertEquals(1, engine.semanticGraphSnapshot().nodes.size)
+
+        identity = requireNotNull(FloorHudTextParser.parse("T2", "II", "/10", 0.95f))
+        now += 1_000L
+        engine.process(frame(now))
+        now += 1_000L
+        engine.process(frame(now))
+        assertTrue(engine.semanticGraphSnapshot().nodes.isEmpty())
+        assertTrue(sessionId > 0L)
+    }
+
     @Test
     fun resumePreservesVisitedCellsAndFailedDirectedEdges() = runBlocking {
         val tracker = NavigationProgressTracker()

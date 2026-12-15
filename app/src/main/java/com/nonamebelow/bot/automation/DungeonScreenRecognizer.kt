@@ -12,7 +12,13 @@ class DungeonScreenRecognizer(
     private val floorHudReader: FloorHudFrameReader? = null,
     private val combatScreenAnalyzer: CombatScreenAnalyzer = CombatScreenAnalyzer(),
     private val entryMenuTextReader: DungeonEntryTextFrameReader? = null,
-) : GameScreenRecognizer, NavigationMemoryAwareRecognizer {
+) : GameScreenRecognizer, NavigationMemoryAwareRecognizer, SemanticFloorSessionAwareRecognizer {
+    private var semanticFloorSessionId: Long = 0L
+
+    override fun updateSemanticFloorSession(floorSessionId: Long) {
+        require(floorSessionId >= 0L)
+        semanticFloorSessionId = floorSessionId
+    }
     private var externalVisitedCells: Set<GridPoint> = emptySet()
     private var externalFailedEdges: Set<NavigationEdge> = emptySet()
 

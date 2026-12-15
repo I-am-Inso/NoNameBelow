@@ -9,6 +9,10 @@ fun interface GameScreenRecognizer {
     suspend fun recognize(frame: ScreenFrame): GameObservation
 }
 
+interface SemanticFloorSessionAwareRecognizer {
+    fun updateSemanticFloorSession(floorSessionId: Long)
+}
+
 interface NavigationMemoryAwareRecognizer {
     fun updateNavigationMemory(visitedCells: Set<GridPoint>, failedEdges: Set<NavigationEdge>)
     /** Clear recognizer-local cell/frontier state only after a confirmed new floor or run. */
@@ -40,6 +44,7 @@ class GameAutomationEngine(
     private val navigationTracker: NavigationProgressTracker = NavigationProgressTracker(),
     private val floorIdentityTracker: FloorHudIdentityTracker = FloorHudIdentityTracker(),
     private val floorCoverageTracker: FloorCoverageTracker = FloorCoverageTracker(),
+    private val semanticGraph: FloorSemanticGraph = FloorSemanticGraph(0L),
     private val unknownStateTimeoutMillis: Long = 30_000L,
 ) {
     init {
@@ -65,6 +70,18 @@ class GameAutomationEngine(
     private var postconditionRetryTarget: GameTarget? = null
     private var postconditionRetryExpectedState: GameState? = null
     private var postconditionRetryCount = 0
+    private var semanticFloorSessionSequence = 0L
+    private var lastObservedState: GameState? = null
+
+    fun semanticGraphSnapshot(): FloorSemanticGraphSnapshot = semanticGraph.snapshot()
+
+    private fun resetSemanticFloorSession() {
+        semanticFloorSessionSequence++
+        semanticGraph.resetForNewFloor(semanticFloorSessionSequence)
+        (recognizer as? SemanticFloorSessionAwareRecognizer)
+            ?.updateSemanticFloorSession(semanticFloorSessionSequence)
+        events.record(AutomationEvent("SEMANTIC_FLOOR_SESSION_RESET", "floorSessionId=$semanticFloorSessionSequence", clockMillis()))
+    }
 
     fun start() {
         stopped = false
@@ -82,6 +99,9 @@ class GameAutomationEngine(
         pendingActionStartedAtMillis = null
         pendingSinceMillis = null
         resetFloorSession(resetHudIdentity = true)
+        semanticFloorSessionSequence = semanticGraph.floorSessionId
+        resetSemanticFloorSession()
+        lastObservedState = null
         events.record(AutomationEvent("BOT_STARTED", "Автономный цикл запущен", clockMillis()))
     }
 
@@ -152,6 +172,7 @@ class GameAutomationEngine(
         val observation = recognizer.recognize(frame)
         observation.floorCoverageEvidence?.let(floorCoverageTracker::applyEvidence)
         if (observation.state == GameState.HOME) {
+            if (lastObservedState != GameState.HOME) resetSemanticFloorSession()
             resetFloorSession(resetHudIdentity = true)
         } else {
             when (floorIdentityTracker.observe(observation.floorHudReading)) {
@@ -170,13 +191,43 @@ class GameAutomationEngine(
                         events.record(AutomationEvent("FLOOR_CHANGE_INTERRUPTED_ACTION", "Остановлено ожидающее действие перед началом нового этажа", now))
                     }
                     resetFloorSession(resetHudIdentity = false)
+                    resetSemanticFloorSession()
                     events.record(AutomationEvent("FLOOR_CHANGED", floorIdentityTracker.currentIdentity.toString(), now))
+                    lastObservedState = observation.state
                     return AutomationResult(
                         observation,
                         BotCommand.Wait("Новый этаж подтверждён; ожидаю свежую мини-карту"),
                     )
                 }
                 FloorIdentityUpdate.UNKNOWN, FloorIdentityUpdate.UNCHANGED -> Unit
+            }
+        }
+        lastObservedState = observation.state
+        observation.semanticObservations.forEach { semanticObservation ->
+            if (semanticObservation.floorSessionId != semanticGraph.floorSessionId) {
+                events.record(AutomationEvent(
+                    "SEMANTIC_EVIDENCE_REJECTED",
+                    "staleFloorSession=${semanticObservation.floorSessionId} currentFloorSession=${semanticGraph.floorSessionId} kind=${semanticObservation.kind} frame=${semanticObservation.evidence.sourceFrameId}",
+                    now,
+                ))
+            } else {
+                val alreadyPresent = semanticGraph.snapshot().nodes.any {
+                    it.kind == semanticObservation.kind && it.associationKey == semanticObservation.associationKey
+                }
+                val node = semanticGraph.observe(semanticObservation)
+                if (node != null && !alreadyPresent) {
+                    when (node.kind) {
+                        SemanticNodeKind.ROOM -> floorCoverageTracker.discover(node.id, FloorObjectiveKind.ROOM, node.cell)
+                        SemanticNodeKind.CHEST -> floorCoverageTracker.discover(node.id, FloorObjectiveKind.CHEST, node.cell)
+                        SemanticNodeKind.STAIRS -> floorCoverageTracker.discover(node.id, FloorObjectiveKind.STAIRS, node.cell)
+                        SemanticNodeKind.PASSAGE, SemanticNodeKind.DOOR, SemanticNodeKind.POINT_OF_INTEREST -> Unit
+                    }
+                    events.record(AutomationEvent(
+                        "SEMANTIC_NODE_CONFIRMED",
+                        "id=${node.id} kind=${node.kind} cell=${node.cell} frames=${node.evidence.joinToString(",") { it.sourceFrameId.toString() }}",
+                        now,
+                    ))
+                }
             }
         }
         val observationDetail = buildString {
@@ -203,6 +254,13 @@ class GameAutomationEngine(
                 append(" frontierComplete=${evidence.frontierScanComplete} stairsReachable=${evidence.stairsConfirmedReachable}")
             }
             observation.floorHudReading?.let { append(" floorHud=").append(it) }
+            if (observation.semanticObservations.isNotEmpty()) {
+                append(" semanticEvidence=").append(observation.semanticObservations.joinToString(prefix = "[", postfix = "]") {
+                    "${it.kind}:${it.associationKey}:${it.evidence.state}:frame=${it.evidence.sourceFrameId}:quality=${it.evidence.quality}:floor=${it.floorSessionId}"
+                })
+            }
+            val semanticSnapshot = semanticGraph.snapshot()
+            append(" semanticNodes=${semanticSnapshot.nodes.size} semanticEdges=${semanticSnapshot.edges.size}")
             observation.recognitionDiagnostics?.let { append(" diagnostics=").append(it) }
         }
         events.record(AutomationEvent("OBSERVATION", observationDetail, now))

@@ -77,6 +77,7 @@ data class GameObservation(
     val floorHudReading: FloorHudReading? = null,
     val floorCoverageEvidence: FloorCoverageEvidence? = null,
     val recognitionDiagnostics: String? = null,
+    val semanticObservations: List<SemanticCandidateObservation> = emptyList(),
 ) {
     init {
         require(stateConfidence.isFinite() && stateConfidence in 0f..1f)
