@@ -385,10 +385,10 @@ val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplate
         // Door analyzer fixtures retain only the game-field ROI. The frame dimensions
         // and original offsets are preserved; the rest of the screen stays opaque black.
         minimapImages.take(7).forEachIndexed { index, image ->
-            val left = (image.width * 0.15f).toInt()
+            val left = (image.width * 0.02f).toInt()
             val top = (image.height * 0.15f).toInt()
-            val right = (image.width * 0.85f).toInt()
-            val bottom = (image.height * 0.75f).toInt()
+            val right = (image.width * 0.98f).toInt()
+            val bottom = (image.height * 0.80f).toInt()
             writeRgbaFixture(
                 File(testResourcesDir, "door-reference-$index.rgba.gz.b64"),
                 image,
