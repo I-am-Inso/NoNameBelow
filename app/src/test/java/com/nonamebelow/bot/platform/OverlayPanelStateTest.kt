@@ -19,6 +19,15 @@ class OverlayPanelStateTest {
     }
 
     @Test
+    fun screenLabelUsesRecognizedStateAndFallsBackToUnknown() {
+        assertEquals("Главное меню", OverlayScreenLabel.fromStateName("HOME"))
+        assertEquals("Этаж подземелья", OverlayScreenLabel.fromStateName("FLOOR_MAP"))
+        assertEquals("Бой", OverlayScreenLabel.fromStateName("COMBAT"))
+        assertEquals("Неизвестный экран", OverlayScreenLabel.fromStateName("UNKNOWN"))
+        assertEquals("Неизвестный экран", OverlayScreenLabel.fromStateName(null))
+    }
+
+    @Test
     fun detailsToggleChangesOnlyDetailsVisibility() {
         val initial = OverlayPanelState(isCollapsed = false, areDetailsExpanded = false)
         assertEquals(
