@@ -26,7 +26,7 @@ The roadmap is the project's canonical high-level source of truth. Do not rely o
 - **Entry-menu safeguards:** open/locked state uses panel, action and back-button templates with a consistent frame transform. The title is contextual; three strong anchors may confirm the menu without it, while partial geometry needs fresh OCR evidence. Locked menus never expose a descend target. The matcher refines coarse offsets in quarter-pixel steps to avoid tall-frame pixel-rounding errors.
 - Three canonical 1220×2712 dungeon-entry JPEGs are committed in `docs/assets/reference/`; the README, roadmap, recognition spec/plan and ADR-006 document them. The Gradle build-time generator reads them and emits compact templates; full JPEGs are not APK assets.
 - Do not start work from other old branches. Re-check this branch head before every write.
-- Physical-device/game verification of the three menu variants is still pending.
+- **Device evidence (2026-12-15):** the installed `ci-build-655-1` successfully recognized HOME and the open entry menu, dispatched enter/descend taps, waited through loading and confirmed FLOOR_MAP in the real game. The live successful menu path used structural panel/action/Back templates, not OCR. Locked-menu live behavior, movement, HUD OCR and full dungeon completion remain unverified.
 
 ## Avoid duplicate work
 
