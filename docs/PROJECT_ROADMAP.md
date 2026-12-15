@@ -1,15 +1,28 @@
+## 2026-12-15 — Real minimap validation on the 13 dungeon screenshots
+
+- Added `MinimapRealScreenshotValidationTest.kt` and extended the Gradle test-fixture generator. It uses 10 real gameplay minimap crops plus all 3 full-screen treasure-reward frames as negative examples. Original JPEGs remain in `docs/research/dungeon-screenshots/`; generated RGBA fixtures live only under the build test-resource directory and are not packaged into the app APK.
+- The 10 gameplay frames all produced a player-cell candidate matching the manually reviewed gold player glyph annotation within 4 grid cells, with **630–1664 WALKABLE cells** and a reachable route of **2–3 cells**. Detector confidence ranged **0.888–0.950**. The blue diamond remains a separate, not-yet-classified map symbol; it is not used as the player position.
+- All 3 treasure reward dialogs were correctly rejected as `FLOOR_MAP` and produced no navigation proposal.
+- **CI:** push [#832](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49601901055) and PR [#833](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49601916596) both PASS for test commit `e95294b4742cf278a8cef118cb28c9a8db82e4f0`, including Kotlin core checks and full Android unit tests.
+- **Scope:** test/build configuration only; no production recognition logic, runtime dependencies or input behavior changed. The commit used `[no-apk]`; no APK was built or published from it.
+- **APK:** latest published release remains [`ci-build-824-1`](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-824-1), source `c11d5b8621b1e69af62284399be39695e681f9bf`, SHA-256 `91bc71b5d1e0587819ca26ac3fc8fc96e61ae6f9242e2c1788ecb7153fe48bdd`. Not installed or game-tested.
+- **Interpretation:** the existing minimap detector passes this bounded screenshot regression set; this does not establish correctness on every floor, prove live two-frame stability, or count as phone/game verification.
+- **Next:** start Task 5 — static door/passage detection. Use the six no-key door views, one key-required door, and the open-archway candidate in the top-3 screenshot. Keep the open-archway example provisional until its negative geometry is reviewed; do not infer door opening or confirmed obstruction without a fresh postcondition.
+
+---
+
 ## 2026-12-15 — 13 gameplay screenshots uploaded and analyzed
 
 - User uploaded 13 original gameplay JPEGs to `docs/research/dungeon-screenshots/`; all 13 were verified as **1220×2712**. The full-screen originals remain research data and must not be packaged into the APK.
 - Added the detailed inventory and visual/code analysis in [ANALYSIS-2026-12-15.md](research/dungeon-screenshots/ANALYSIS-2026-12-15.md), commit `b80418c7975e30b3ac67ae0095a2264c63d4c74d`.
 - Evidence groups: six no-key door screenshot files (one includes two side-door instances), one key-locked door, three world-chest views, and three treasure reward dialogs with one/two/three item rows.
 - Visual evidence: ordinary doors use a wooden leaf in a stone arch; the key-required example has a separate gold lock symbol; open archways are potential passage negatives; chests are shown at three different relative positions; the reward dialog has a stable structure but its Continue button moves with the variable item-row count.
-- Minimap/environment evidence: multiple room/corridor layouts and frontier boundaries are visible. Unknown/dark regions are not proof of walls. Several distinct minimap symbols need pixel-level correlation before changing player-marker semantics.
-- **Important implementation audit:** `MinimapFrameAnalyzer` currently has only synthetic-frame tests and recognizes WALKABLE/UNKNOWN plus gold/violet player-marker candidates; it has not been validated on these real frames. `DungeonScreenRecognizer` does not yet emit semantic room/door/chest/stairs observations. `FloorSemanticGraph` is present but has no live producer. `FrontierObjectiveTracker` still reports `frontierScanComplete=false`. Chest reward state is supported by policy but not recognized; `CHEST_INTERACT` is not wired into the live workflow.
+- Minimap/environment evidence: multiple room/corridor layouts and frontier boundaries are visible. Unknown/dark regions are not proof of walls. The gold player glyph has now been manually annotated and checked against the detector on 10 real gameplay frames; the blue diamond and other symbols remain separate/unclassified.
+- **Implementation audit:** `MinimapFrameAnalyzer` now has both synthetic tests and a real-screenshot regression suite. `DungeonScreenRecognizer` still does not emit semantic room/door/chest/stairs observations. `FloorSemanticGraph` is present but has no live producer. `FrontierObjectiveTracker` still reports `frontierScanComplete=false`. Chest reward state is supported by policy but not recognized; `CHEST_INTERACT` is not wired into the live workflow.
 - Missing evidence: no same-door before/after-open pair, no opened/empty/locked chest world state, no post-Continue map frame, and no stairs/exit examples. Do not infer these outcomes or fabricate fixtures.
 - GitHub at upload commit `2a20d44d10b6cc912718bbece66154a95c0e09dd`: PR #10 OPEN/DRAFT, PR #9 OPEN/DRAFT; push CI #820 and PR CI #821 PASS. CI published `ci-build-820-1` (33,384,603 bytes; SHA-256 `525fb802a21e4da1ef54b8048f3a3238cd545e4eb2c002f51d32bb4705912da3`). This was an upload-triggered build with no Kotlin feature changes; not installed or game-tested.
 - No app code, tests, dependencies or runtime behavior changed during screenshot analysis.
-- **Next:** validate the current minimap ROI/grid/player-marker detector against all 13 real frames using test-only derivatives, then proceed to the evidence-backed door/passage detector, followed by chest/reward lifecycle. Keep unknown evidence fail-closed; no PR merge/close.
+- **Next:** begin the evidence-backed door/passage detector, followed by chest/reward lifecycle. Keep unknown evidence fail-closed; no PR merge/close.
 
 ---
 
