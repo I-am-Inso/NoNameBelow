@@ -1,7 +1,7 @@
 # Compact floating bot controls
 
 Date: 2026-12-15
-Status: Approved by direct implementation request; implementation pending
+Status: Implemented in code; CI PASS; awaiting physical-device verification
 
 ## Intent
 
@@ -10,7 +10,7 @@ Reduce the always-visible overlay so it no longer hides a substantial part of th
 ## Goals
 
 - Default to a compact 48×48 dp floating launcher.
-- Expanded controls fit in a compact panel approximately 224 dp wide and 110–120 dp high.
+- Expanded controls fit in a compact panel approximately 168 dp wide and 96 dp high before optional details.
 - Keep one square Start/Pause toggle and one square Stop action, each with a 48×48 dp touch target.
 - The toggle shows ▶ while stopped/paused and Ⅱ while running; tapping starts/resumes or pauses.
 - Show the currently recognized game screen instead of the bot name; unknown states display «Неизвестный экран».
@@ -36,7 +36,7 @@ Reduce the always-visible overlay so it no longer hides a substantial part of th
 
 - Collapsed state: one 48×48 dp draggable launcher; tapping it expands the panel.
 - Expanded state: approximately 150–180 dp wide; one-line recognized-screen/run status, two square 48×48 dp icon actions (Start/Pause toggle and Stop), and an optional details row.
-- Details are hidden initially. Tapping the status/details row reveals the existing diagnostic text; tapping again hides it.
+- Details are hidden initially. Tapping the status/details row reveals the existing diagnostic text; dragging the same row moves the panel.
 - A collapse control returns to the 48×48 dp launcher.
 - Dragging either the launcher or the expanded panel's header moves the same WindowManager window. The overlay remains a single window.
 - Collapsing/expanding never calls BotControlRuntime, changes capture state, or starts/stops the engine.
