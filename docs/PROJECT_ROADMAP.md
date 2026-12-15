@@ -1,3 +1,19 @@
+## Development update — 2026-12-15: current validation APK for supervised movement
+
+- **Purpose:** the last published APK (`ci-build-715-1`) predates the latest floor-evidence, typed-obstruction and log-export changes. The exact current source needed a real device-test build before diagnosing movement or OCR.
+- **Documentation sync:** refreshed `AGENTS.md`, `docs/AI_AGENT_WORKFLOW.md` and the hybrid exploration plan's execution notes to match the live branch, PR stack, code/test commits, CI and current blockers.
+- **Build source commit:** `d92555f743a01ee2f6ac6644e4a7002c5de7b58a` (`docs: sync current project state and build validation APK`). This commit changes project documentation only; application code is the latest branch code, with latest app-code commit `c00e3db93ba6d9de908453ad1a0d0283bd06047d` and logger test fix `0b7e58060313314cce89207f1a7e52bf451b8b56`.
+- **Branch / PR:** `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 remains OPEN/DRAFT, based on PR #9's `feature/minimap-navigation-reliability`; PR #9 remains OPEN/DRAFT. No merge, close or retarget.
+- **CI:** push run [#759](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49539883915) and PR run [#760](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49539894083) both **PASS** for exact build source commit `d92555f743a01ee2f6ac6644e4a7002c5de7b58a`: Kotlin core checks and the full Android unit-test suite. Push CI completed `assembleDebug` and release publication; PR CI correctly skipped release publication.
+- **APK / release:** [`ci-build-759-1`](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-759-1), [direct APK download](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-759-1/app-debug.apk), source `d92555f743a01ee2f6ac6644e4a7002c5de7b58a`, 33,384,547 bytes, SHA-256 `0e2b61b93f7a4921d3f8d33c4d63f252654bc1c578dcf44b90c5bd12872f9ca9`.
+- **Important status distinction:** APK is built and CI PASS, but this build has **not** been installed, tested on a phone, or validated in the game. The last real-game evidence is still the older `ci-build-655-1` entry test through FLOOR_MAP.
+- **OCR wiring audit:** `FloatingBotOverlayService` constructs `LocalFloorHudOcrReader` and injects it into `DungeonScreenRecognizer`. No missing dependency wiring was found. The reader returns null on failed/low-confidence parse and currently does not log raw OCR output or failure reason; absence of `FLOOR_IDENTITY_INITIALIZED` remains unresolved until a fresh phone log/frame is examined.
+- **Remaining functional gap:** the live recognizer emits no room, passage/door, chest or stairs semantic observations and has no trustworthy `frontierScanComplete` producer. `FrontierObjectiveTracker` currently reports this flag as false. Do not claim FULL_CLEAR is reachable in the game yet.
+- **Door rule:** the previously uploaded arched-door screenshot/video are candidate references only, not accepted closed-door positives. The user plans to provide a representative closed-door screenshot; an open-passage negative is also required. No detector samples or synthetic fixtures were fabricated.
+- **Next:** install this APK and run one supervised bounded frontier move without interrupting the full 15-second postcondition. Capture the JSONL through the overlay **Лог** button; inspect movement confirmation/failure and `FLOOR_IDENTITY_INITIALIZED`. Only after that evidence should we adjust the recognizer or implement the first passage/door detector.
+
+---
+
 ## Development update — 2026-12-15: one-tap local diagnostics export
 
 - **Root cause:** the app already wrote a bounded JSONL event journal and had a tested `RunEventLogExporter`, but the floating overlay had no user-facing way to retrieve the log. This made supervised device runs unnecessarily difficult to diagnose.
