@@ -169,7 +169,7 @@ class FloatingBotOverlayService : Service() {
     private fun createOverlay() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(4), dp(4), dp(4), dp(4))
+            setPadding(dp(2), dp(2), dp(2), dp(2))
             background = roundedBackground(Color.argb(155, 24, 27, 33), 10)
             elevation = dp(8).toFloat()
         }
@@ -200,14 +200,14 @@ class FloatingBotOverlayService : Service() {
         screenStatusText = TextView(this).apply {
             text = OverlayScreenLabel.fromStateName(frameDiagnostics.lastScreenState); textSize = 10f; maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
-            minWidth = dp(112); maxWidth = dp(112)
+            minWidth = dp(68); maxWidth = dp(68)
             setTextColor(Color.WHITE); setPadding(dp(4), dp(2), dp(4), dp(2)); contentDescription = "Текущий экран; показать подробности"
             setOnTouchListener(DragTouchListener {
                 panelState = panelState.toggleDetails()
                 renderOverlayPresentation()
             })
         }
-        header.addView(screenStatusText, LinearLayout.LayoutParams(dp(112), dp(40)))
+        header.addView(screenStatusText, LinearLayout.LayoutParams(dp(68), dp(40)))
         header.addView(iconButton(OverlayIcon.COLLAPSE, "Свернуть окно") { panelState = panelState.toggleCollapsed(); renderOverlayPresentation() }, LinearLayout.LayoutParams(dp(40), dp(40)))
         root.addView(header)
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
@@ -234,8 +234,8 @@ class FloatingBotOverlayService : Service() {
         OverlayIconButton(this, icon, description, action)
 
     /**
-     * The clickable View stays 48dp for accessibility; only its drawn button and glyph
-     * are compact (26dp / 12dp). Canvas paths avoid font fallback squares on OEM builds.
+     * Main controls retain 48dp touch targets; visible button bodies are 26dp.
+     * The expanded panel is approximately 112x92dp, with a narrow ellipsized screen label.
      */
     private inner class OverlayIconButton(
         context: Context,
