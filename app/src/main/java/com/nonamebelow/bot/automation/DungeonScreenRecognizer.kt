@@ -13,6 +13,7 @@ class DungeonScreenRecognizer(
     private val combatScreenAnalyzer: CombatScreenAnalyzer = CombatScreenAnalyzer(),
     private val entryMenuTextReader: DungeonEntryTextFrameReader? = null,
     private val doorPassageAnalyzer: DoorPassageAnalyzer = DoorPassageAnalyzer(),
+    private val chestAnalyzer: ChestAnalyzer = ChestAnalyzer(),
 ) : GameScreenRecognizer, NavigationMemoryAwareRecognizer, SemanticFloorSessionAwareRecognizer {
     private var semanticFloorSessionId: Long = 0L
 
@@ -238,7 +239,9 @@ class DungeonScreenRecognizer(
             navigationProposal = proposal,
             floorHudReading = floorHudReading,
             floorCoverageEvidence = floorEvidence,
-            semanticObservations = doorPassageAnalyzer.semanticObservations(frame, semanticFloorSessionId),
+            semanticObservations =
+                doorPassageAnalyzer.semanticObservations(frame, semanticFloorSessionId) +
+                    chestAnalyzer.semanticObservations(frame, semanticFloorSessionId),
         )
     }
 
