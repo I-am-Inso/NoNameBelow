@@ -84,7 +84,7 @@ class DoorPassageAnalyzerTest {
 
         val secondFrame = firstFrame.copy(capturedAtMillis = firstFrame.capturedAtMillis + 1L)
         val second = analyzer.semanticObservations(secondFrame, floorSessionId = 41L)
-            .first { it.kind == SemanticNodeKind.DOOR }
+            .first { it.kind == SemanticNodeKind.DOOR && it.evidence.state == SemanticEvidenceState.CONFIRMED }
         val node = graph.observe(second)
 
         assertNotNull(node)
