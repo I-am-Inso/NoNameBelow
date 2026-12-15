@@ -116,9 +116,6 @@ class FloatingBotOverlayService : Service() {
     private var lastObservedRunState: BotRunState? = null
     private var windowManager: WindowManager? = null
     private var overlay: View? = null
-    private var statusText: TextView? = null
-    private var pauseButton: Button? = null
-    private var resumeButton: Button? = null
     private var analysisJob: Job? = null
     private var lastAnalysisAt = 0L
     private var frameDiagnostics = OverlayFrameDiagnostics()
