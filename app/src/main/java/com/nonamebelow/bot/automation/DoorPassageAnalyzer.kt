@@ -55,8 +55,8 @@ internal data class DoorPassageTemplate(
     }
 
     companion object {
-        const val TEMPLATE_SAMPLE_WIDTH = 12
-        const val TEMPLATE_SAMPLE_HEIGHT = 16
+        const val TEMPLATE_SAMPLE_WIDTH = 8
+        const val TEMPLATE_SAMPLE_HEIGHT = 12
         const val TEMPLATE_SAMPLE_COUNT = TEMPLATE_SAMPLE_WIDTH * TEMPLATE_SAMPLE_HEIGHT
     }
 }
@@ -317,7 +317,7 @@ class DoorPassageAnalyzer(
     }
 
     private companion object {
-        const val DEFAULT_SCAN_STEP = 12
+        const val DEFAULT_SCAN_STEP = 16
         const val CANDIDATE_SCORE_THRESHOLD = 0.62f
         const val CONFIRMED_SCORE_THRESHOLD = 0.84f
         const val MINIMUM_PATCH_VARIANCE = 2f
