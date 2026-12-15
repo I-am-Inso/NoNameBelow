@@ -414,7 +414,7 @@ class GameAutomationEngineTest {
         val first = engine.process(frame(now))
         assertIs<BotCommand.Tap>(first.command)
         assertEquals(1, input.points.size)
-        assertEquals(listOf(GameAutomationEngine.GAME_FIELD_DIRECTION_HOLD_MS), input.holdDurations)
+        assertEquals(listOf(650L), input.holdDurations)
 
         now = 3_000L
         current = observation(start = GridPoint(2, 1), goal = GridPoint(3, 1), point = NormalizedPoint(0.30f, 0.70f))
