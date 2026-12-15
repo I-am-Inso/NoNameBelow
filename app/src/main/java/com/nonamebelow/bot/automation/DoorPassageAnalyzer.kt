@@ -161,6 +161,12 @@ class DoorPassageAnalyzer(
         while (y <= lastY) {
             var x = region.left
             while (x <= lastX) {
+                val centerX = x + template.sourceWidth / 2
+                val centerY = y + template.sourceHeight / 2
+                if (isInsideMinimap(frame, centerX, centerY)) {
+                    x += scanStep
+                    continue
+                }
                 val score = correlation(frame, x, y, template, prepared.normalized)
                 if (score >= candidateScoreThreshold) {
                     val candidate = RawMatch(template, x, y, score)
@@ -219,6 +225,10 @@ class DoorPassageAnalyzer(
         if (candidateNormSquared <= MINIMUM_PATCH_VARIANCE) return 0f
         return (dot / sqrt(candidateNormSquared)).coerceIn(-1f, 1f)
     }
+
+    private fun isInsideMinimap(frame: ScreenFrame, x: Int, y: Int): Boolean =
+        x >= frame.width * MINIMAP_LEFT && x <= frame.width * MINIMAP_RIGHT &&
+            y >= frame.height * MINIMAP_TOP && y <= frame.height * MINIMAP_BOTTOM
 
     private fun gray(frame: ScreenFrame, x: Int, y: Int): Float {
         val offset = (y * frame.width + x) * ScreenFrame.BYTES_PER_PIXEL
@@ -314,9 +324,14 @@ class DoorPassageAnalyzer(
         const val ASSOCIATION_BUCKETS = 24f
         const val DETECTOR_ID = "door-passage-template-v1"
 
-        const val FIELD_LEFT = 0.15f
+        const val FIELD_LEFT = 0.02f
         const val FIELD_TOP = 0.15f
-        const val FIELD_RIGHT = 0.85f
-        const val FIELD_BOTTOM = 0.75f
+        const val FIELD_RIGHT = 0.98f
+        const val FIELD_BOTTOM = 0.80f
+
+        const val MINIMAP_LEFT = 0.049f
+        const val MINIMAP_TOP = 0.734f
+        const val MINIMAP_RIGHT = 0.246f
+        const val MINIMAP_BOTTOM = 0.830f
     }
 }
