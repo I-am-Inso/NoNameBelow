@@ -60,7 +60,7 @@ data class FloorSemanticGraphSnapshot(
  */
 class FloorSemanticGraph(initialFloorSessionId: Long) {
     private data class Association(val kind: SemanticNodeKind, val key: String, val detectorId: String)
-    private val pending = linkedMapOf<Association, LinkedMap<Long, SemanticEvidence>>()
+    private val pending = linkedMapOf<Association, LinkedHashMap<Long, SemanticEvidence>>()
     private val nodes = linkedMapOf<String, SemanticNode>()
     private val edges = linkedSetOf<SemanticEdge>()
 
@@ -91,7 +91,7 @@ class FloorSemanticGraph(initialFloorSessionId: Long) {
 
         val association = Association(observation.kind, observation.associationKey, evidence.detectorId)
         val frames = pending.getOrPut(association) { linkedMapOf() }
-        frames.putIfAbsent(evidence.sourceFrameId, evidence)
+        if (evidence.sourceFrameId !in frames) frames[evidence.sourceFrameId] = evidence
         if (frames.size < REQUIRED_INDEPENDENT_FRAMES) return null
 
         val confirmedEvidence = frames.values.toList()
