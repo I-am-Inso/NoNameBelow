@@ -16,9 +16,13 @@ class DungeonScreenRecognizer(
     private val chestAnalyzer: ChestAnalyzer = ChestAnalyzer(),
 ) : GameScreenRecognizer, NavigationMemoryAwareRecognizer, SemanticFloorSessionAwareRecognizer {
     private var semanticFloorSessionId: Long = 0L
+    private var lastSemanticAnalysisAtMillis: Long = Long.MIN_VALUE
 
     override fun updateSemanticFloorSession(floorSessionId: Long) {
         require(floorSessionId >= 0L)
+        if (semanticFloorSessionId != floorSessionId) {
+            lastSemanticAnalysisAtMillis = Long.MIN_VALUE
+        }
         semanticFloorSessionId = floorSessionId
     }
     private var externalVisitedCells: Set<GridPoint> = emptySet()
@@ -32,10 +36,22 @@ class DungeonScreenRecognizer(
     override fun resetNavigationMemoryForNewFloor() {
         externalVisitedCells = emptySet()
         externalFailedEdges = emptySet()
+        lastSemanticAnalysisAtMillis = Long.MIN_VALUE
         previousPlayerCell = null
         stablePlayerFrames = 0
         visitedCells.clear()
         frontierObjectiveTracker.reset()
+    }
+
+    private fun analyzeSemanticObjects(frame: ScreenFrame): List<SemanticCandidateObservation> {
+        val previousScanAt = lastSemanticAnalysisAtMillis
+        if (previousScanAt != Long.MIN_VALUE) {
+            if (frame.capturedAtMillis <= previousScanAt) return emptyList()
+            if (frame.capturedAtMillis - previousScanAt < SEMANTIC_ANALYSIS_INTERVAL_MILLIS) return emptyList()
+        }
+        lastSemanticAnalysisAtMillis = frame.capturedAtMillis
+        return doorPassageAnalyzer.semanticObservations(frame, semanticFloorSessionId) +
+            chestAnalyzer.semanticObservations(frame, semanticFloorSessionId)
     }
 
     private var previousPlayerCell: GridPoint? = null
@@ -239,9 +255,7 @@ class DungeonScreenRecognizer(
             navigationProposal = proposal,
             floorHudReading = floorHudReading,
             floorCoverageEvidence = floorEvidence,
-            semanticObservations =
-                doorPassageAnalyzer.semanticObservations(frame, semanticFloorSessionId) +
-                    chestAnalyzer.semanticObservations(frame, semanticFloorSessionId),
+            semanticObservations = analyzeSemanticObjects(frame),
         )
     }
 
@@ -325,6 +339,7 @@ class DungeonScreenRecognizer(
     private data class Roi(val left: Float, val top: Float, val right: Float, val bottom: Float)
 
     private companion object {
+        const val SEMANTIC_ANALYSIS_INTERVAL_MILLIS = 400L
         const val SAMPLE_STEP = 4
         const val FLOOR_BADGE_TEXT_MIN = 0.004f
         const val MINIMAP_GOLD_MIN = 0.025f
