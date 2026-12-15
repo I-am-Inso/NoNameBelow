@@ -414,14 +414,14 @@ class GameAutomationEngineTest {
         val first = engine.process(frame(now))
         assertIs<BotCommand.Tap>(first.command)
         assertEquals(1, input.points.size)
-        assertTrue("A frontier direction must be a tap, not a stationary long press", input.holdDurations.isEmpty())
+        assertTrue(input.holdDurations.isEmpty(), "A frontier direction must be a tap, not a stationary long press")
 
         now = 3_000L
         current = observation(start = GridPoint(2, 1), goal = GridPoint(3, 1), point = NormalizedPoint(0.30f, 0.70f))
         val second = engine.process(frame(now))
         assertIs<BotCommand.Tap>(second.command)
         assertEquals(2, input.points.size)
-        assertTrue("Repeated frontier direction must remain tap-based", input.holdDurations.isEmpty())
+        assertTrue(input.holdDurations.isEmpty(), "Repeated frontier direction must remain tap-based")
         assertEquals(FramePixelPoint(30, 69, 100, 100), input.points.last())
     }
 
