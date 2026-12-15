@@ -100,6 +100,30 @@ class DoorPassageAnalyzerTest {
         assertTrue(observation.semanticObservations.any { it.kind == SemanticNodeKind.DOOR && it.evidence.state == SemanticEvidenceState.CONFIRMED })
     }
 
+    @Test
+    fun semanticAnalysisIsThrottledWithoutLosingTheNextIndependentObservation() {
+        val recognizer = DungeonScreenRecognizer(doorPassageAnalyzer = analyzer)
+        val frame = loadFrame("door-full-reference-0")
+
+        val first = kotlinx.coroutines.runBlocking {
+            recognizer.recognize(frame.copy(capturedAtMillis = 1_000L))
+        }
+        val tooSoon = kotlinx.coroutines.runBlocking {
+            recognizer.recognize(frame.copy(capturedAtMillis = 1_200L))
+        }
+        val afterInterval = kotlinx.coroutines.runBlocking {
+            recognizer.recognize(frame.copy(capturedAtMillis = 1_400L))
+        }
+
+        assertTrue(first.semanticObservations.any {
+            it.kind == SemanticNodeKind.DOOR && it.evidence.state == SemanticEvidenceState.CONFIRMED
+        })
+        assertTrue("semantic analyzers must skip frames inside the 400ms interval", tooSoon.semanticObservations.isEmpty())
+        assertTrue(afterInterval.semanticObservations.any {
+            it.kind == SemanticNodeKind.DOOR && it.evidence.state == SemanticEvidenceState.CONFIRMED
+        })
+    }
+
     private fun loadFrame(stem: String): ScreenFrame {
         val encoded = requireNotNull(
             javaClass.getResourceAsStream("/$stem.rgba.gz.b64"),
