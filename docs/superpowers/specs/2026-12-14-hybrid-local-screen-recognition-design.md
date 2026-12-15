@@ -50,3 +50,10 @@ Improve recognition reliability without replacing the Kotlin/Android observe-dec
 6. Existing two-frame confirmation and postcondition checks remain intact.
 7. Kotlin checks, Android unit tests and APK packaging pass on one exact commit before an APK is offered.
 8. Physical-device OCR latency/accuracy and game behavior remain unverified until tested on Android.
+
+
+## 2026-12-15 — Device validation of structural screen transitions
+
+The installed CI APK was verified in the real game for HOME → open dungeon-entry menu → loading → DUNGEON_ENTRY → FLOOR_MAP. The menu was recognized by three independent geometric template anchors (panel, descend action and Back) with agreeing transforms; the diagnostics were `entry-menu=open`, so Russian OCR did not participate in this successful recognition. The matcher supplied the normalized descend target; OCR is not a coordinate source. The engine waited through loading/UNKNOWN frames and confirmed `POSTCONDITION_CONFIRMED FLOOR_MAP`.
+
+This validates the structural entry recognition and click/postcondition pattern on the tested device. It does not validate HUD OCR: no `FLOOR_IDENTITY_INITIALIZED` event appeared. It also does not validate movement, since the frontier action was stopped before its 15-second timeout. Keep OCR as corroboration only and preserve the two-frame/action-postcondition guards.
