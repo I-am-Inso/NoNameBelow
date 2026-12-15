@@ -1,3 +1,16 @@
+## Development update — 2026-12-15: compact screen-aware floating controls
+
+- **User-approved behavior:** the panel shows the latest recognized game screen instead of the bot name. Labels derive from `GameObservation.state`; unknown observations display «Неизвестный экран».
+- **Controls:** one square 48×48 dp toggle shows ▶ while stopped/paused and Ⅱ while running; tap starts/resumes or pauses. One square ■ button stops. Manual Log is removed. The collapsed launcher remains 48×48 dp; one overlay is draggable in both states.
+- **Stop/export:** Stop waits for engine shutdown and pending event writes, appends a BOT_STOPPED event, exports JSONL to persistent app-private `filesDir/diagnostics/exports`, names it `NoNameBelow_yyyy-MM-dd_HH-mm-ss.jsonl` using phone local time, and opens Android's share chooser. FileProvider is scoped to that exports directory.
+- **Safety:** presentation toggles do not change BotControlRuntime; focus guard, emergency stop and alpha-zero + FLAG_NOT_TOUCHABLE input handoff are preserved. Buttons keep 48 dp touch targets while showing compact square icons.
+- **TDD RED evidence:** CI run #767 (job 152558710909) failed because `OverlayPanelState` was missing; Kotlin reported unresolved references in `OverlayPanelStateTest`. Model and screen-label tests are now included; GREEN awaits fresh CI.
+- **Branch:** `fix/dungeon-entry-loading-and-overlay-safety`; PR #9 and #10 remain OPEN/DRAFT and stacked; neither was merged, closed or retargeted.
+- **Verification:** no local Gradle execution in this session. Fresh CI must pass Kotlin checks, full Android unit tests and debug APK packaging. Not tested on phone or in game.
+- **Next:** inspect CI for the implementation commits, fix failures, wait for PASS before sharing APK, then verify labels, toggle, stop-save/share, drag and game touch pass-through on device.
+
+---
+
 ## Development update — 2026-12-15: current validation APK for supervised movement
 
 - **Purpose:** the last published APK (`ci-build-715-1`) predates the latest floor-evidence, typed-obstruction and log-export changes. The exact current source needed a real device-test build before diagnosing movement or OCR.
