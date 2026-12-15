@@ -170,7 +170,6 @@ class GameAutomationEngine(
             navigationTracker.failedDirectedEdges,
         )
         val observation = recognizer.recognize(frame)
-        observation.floorCoverageEvidence?.let(floorCoverageTracker::applyEvidence)
         if (observation.state == GameState.HOME) {
             if (lastObservedState != GameState.HOME) resetSemanticFloorSession()
             resetFloorSession(resetHudIdentity = true)
@@ -203,7 +202,19 @@ class GameAutomationEngine(
             }
         }
         lastObservedState = observation.state
-        observation.semanticObservations.forEach { semanticObservation ->
+        // Only a positively classified dungeon map frame may mutate floor-local
+        // objectives or semantic memory. Other screens can carry stale recognizer output.
+        if (observation.state == GameState.FLOOR_MAP) {
+            observation.floorCoverageEvidence?.let(floorCoverageTracker::applyEvidence)
+        } else if (observation.floorCoverageEvidence != null || observation.semanticObservations.isNotEmpty()) {
+            events.record(AutomationEvent(
+                "FLOOR_EVIDENCE_REJECTED",
+                "state=${observation.state} coverage=${observation.floorCoverageEvidence != null} semantic=${observation.semanticObservations.size}",
+                now,
+            ))
+        }
+        if (observation.state == GameState.FLOOR_MAP) {
+            observation.semanticObservations.forEach { semanticObservation ->
             if (semanticObservation.floorSessionId != semanticGraph.floorSessionId) {
                 events.record(AutomationEvent(
                     "SEMANTIC_EVIDENCE_REJECTED",
@@ -229,6 +240,7 @@ class GameAutomationEngine(
                     ))
                 }
             }
+        }
         }
         val observationDetail = buildString {
             append("state=${observation.state} confidence=${observation.stateConfidence}")
