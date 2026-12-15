@@ -108,6 +108,63 @@ class FloorCoverageTrackerTest {
     }
 
     @Test
+    fun uncertainRequiredObjectiveCanReturnToInProgressWhenExplicitlyRechecked() {
+        val tracker = FloorCoverageTracker()
+        tracker.applyEvidence(
+            FloorCoverageEvidence(
+                objectives = listOf(
+                    FloorObjective("room-a", FloorObjectiveKind.ROOM, GridPoint(2, 2), FloorObjectiveStatus.UNCERTAIN, "Occluded"),
+                ),
+                frontierScanComplete = false,
+                stairsConfirmedReachable = false,
+            ),
+        )
+
+        tracker.applyEvidence(
+            FloorCoverageEvidence(
+                objectives = listOf(
+                    FloorObjective("room-a", FloorObjectiveKind.ROOM, GridPoint(2, 2), FloorObjectiveStatus.IN_PROGRESS, "Recheck started"),
+                ),
+                frontierScanComplete = false,
+                stairsConfirmedReachable = false,
+            ),
+        )
+
+        assertEquals(FloorObjectiveStatus.IN_PROGRESS, tracker.objectives.single().status)
+        assertEquals(1, tracker.unresolvedCount)
+        assertFalse(tracker.canDescend(stairsConfirmedReachable = true))
+    }
+
+    @Test
+    fun blockedFrontierCanBeReopenedWhenFreshRouteEvidenceSelectsItAgain() {
+        val tracker = FloorCoverageTracker()
+        tracker.applyEvidence(
+            FloorCoverageEvidence(
+                objectives = listOf(
+                    FloorObjective("frontier-a", FloorObjectiveKind.FRONTIER, GridPoint(8, 3), FloorObjectiveStatus.BLOCKED, "Closed door"),
+                ),
+                frontierScanComplete = true,
+                stairsConfirmedReachable = true,
+            ),
+        )
+        assertEquals(0, tracker.unresolvedCount)
+
+        tracker.applyEvidence(
+            FloorCoverageEvidence(
+                objectives = listOf(
+                    FloorObjective("frontier-a", FloorObjectiveKind.FRONTIER, GridPoint(8, 3), FloorObjectiveStatus.IN_PROGRESS, "Route is reachable again"),
+                ),
+                frontierScanComplete = false,
+                stairsConfirmedReachable = true,
+            ),
+        )
+
+        assertEquals(FloorObjectiveStatus.IN_PROGRESS, tracker.objectives.single().status)
+        assertEquals(1, tracker.unresolvedCount)
+        assertFalse(tracker.canDescend(stairsConfirmedReachable = true))
+    }
+
+    @Test
     fun fastExitCanDescendWithoutClearingEveryRoom() {
         val tracker = FloorCoverageTracker(FloorExplorationMode.FAST_EXIT)
         tracker.discover("side-room", FloorObjectiveKind.ROOM, GridPoint(3, 7))
