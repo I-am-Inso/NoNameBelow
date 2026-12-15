@@ -68,7 +68,7 @@
 - **Entry-menu safeguards:** open/locked state uses panel, action and back-button templates with a consistent frame transform. The title is contextual; three strong anchors may confirm the menu without it, while partial geometry needs fresh OCR evidence. Locked menus never expose a descend target. The matcher refines coarse offsets in quarter-pixel steps to avoid tall-frame pixel-rounding errors.
 - Three original 1220×2712 JPEG references are committed in `docs/assets/reference/` and indexed in the README, roadmap, spec, plan and ADR-006. The Gradle task generates compact runtime templates from these originals; full JPEGs stay out of APK assets.
 - **APK download:** https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-655-1/app-debug.apk
-- Device/game validation of open and locked variants remains pending. Re-check the active branch head before every write.
+- **Device/game evidence (2026-12-15):** HOME → open dungeon-entry menu → loading → DUNGEON_ENTRY → FLOOR_MAP was confirmed on the installed CI APK; the open menu used structural panel/action/Back matching and the matcher-derived descend tap. This does not validate the locked variant, HUD OCR, movement or full run. Re-check the active branch head before every write.
 
 
 
