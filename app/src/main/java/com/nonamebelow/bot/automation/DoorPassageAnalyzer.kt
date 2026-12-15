@@ -242,7 +242,7 @@ class DoorPassageAnalyzer(
     }
 
     private fun prepareTemplate(template: DoorPassageTemplate): PreparedTemplate {
-        val values = FloatArray(template.pixels.size) { template.pixels[it].toInt() and 0xFF }
+        val values = FloatArray(template.pixels.size) { (template.pixels[it].toInt() and 0xFF).toFloat() }
         val mean = values.average().toFloat()
         var normSquared = 0f
         for (index in values.indices) {
