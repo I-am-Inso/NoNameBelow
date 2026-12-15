@@ -6,7 +6,6 @@ import java.io.DataInputStream
 import java.util.Base64
 import java.util.zip.GZIPInputStream
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -41,7 +40,7 @@ class ChestAnalyzerTest {
         val graph = FloorSemanticGraph(77L)
         val first = analyzer.semanticObservations(firstFrame, 77L)
             .first { it.evidence.state == SemanticEvidenceState.CONFIRMED }
-        assertEquals(null, graph.observe(first))
+        assertTrue(graph.observe(first) == null)
         assertTrue(graph.snapshot().nodes.isEmpty())
 
         val secondFrame = firstFrame.copy(capturedAtMillis = firstFrame.capturedAtMillis + 1L)
