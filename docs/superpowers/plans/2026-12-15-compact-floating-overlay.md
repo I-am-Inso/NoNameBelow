@@ -23,7 +23,7 @@
 
 - Rapid collapse/expand while the bot is RUNNING must not pause or restart it.
 - Stop remains explicit and immediately available in expanded mode.
-- Log export remains user-initiated and unchanged.
+- Manual Log control is removed; Stop performs timestamped persistent export and opens the share chooser.
 - Dragging must work from the collapsed launcher and expanded header.
 - Details text must not force the panel wide or tall unless the user explicitly opens it.
 
@@ -60,18 +60,18 @@
 - [x] Step 4: Details hidden by default; status row supports tap and drag.
 - [x] Step 5: Presentation changes do not call BotControlRuntime.
 - [x] Step 6: Stop flushes pending writes, saves timestamped JSONL and opens share chooser.
-- [x] Step 7: Full Android unit tests and debug APK packaging PASS for 93f7d5d; physical-device verification pending.
+- [x] Step 7: Full Android unit tests PASS for 93f7d5d; follow-up drag/label fixes PASS on ac0aa526. APK packaging for the follow-up is pending; physical-device verification is pending.
 
 ### Task 3: Update project status and verify the build
 
 **Files:**
 - Modify: docs/PROJECT_ROADMAP.md
 
-- [ ] Step 1: Record implementation and verification status without claiming device/game validation.
+- [x] Step 1: Record implementation and verification status without claiming device/game validation.
 - [ ] Step 2: Run gradle --no-daemon testDebugUnitTest.
 - [ ] Step 3: Run gradle --no-daemon assembleDebug.
-- [ ] Step 4: Commit the overlay implementation and roadmap update on fix/dungeon-entry-loading-and-overlay-safety; do not merge PR #9 or #10.
-- [ ] Step 5: Confirm push and PR CI PASS for the exact commit before using the produced APK; report SHA-256 if the APK is published.
+- [x] Step 4: Overlay implementation and roadmap are committed on fix/dungeon-entry-loading-and-overlay-safety; PR #9 and #10 remain unmerged.
+- [x] Step 5: Push and PR CI PASS for exact follow-up commit ac0aa526; the APK build was skipped by [no-apk]. A fresh APK build and SHA-256 verification remain pending.
 
 ## Execution
 

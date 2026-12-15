@@ -1,14 +1,16 @@
 ## Development update — 2026-12-15: compact screen-aware overlay validation
 
-- **Implementation:** one 48×48 dp collapsed launcher; expanded panel approximately 168 dp wide before optional details, with screen/run status, square 48×48 dp Start/Pause toggle and square 48×48 dp Stop action. Manual Log control removed.
+- **Implementation:** one 48×48 dp collapsed launcher; expanded panel approximately 168 dp wide before optional details, with recognized-screen/run status, square 48×48 dp Start/Pause toggle and square 48×48 dp Stop action. Manual Log control removed.
 - **Screen status:** labels cover all current `GameState` values emitted by the recognizer, including entry, loading, floor map, movement, combat, chest, floor exit, route selection, retreat, result and recovery. Unknown states remain explicit.
 - **Stop/export:** Stop shuts down the engine, waits for queued journal writes, appends BOT_STOPPED, writes `NoNameBelow_yyyy-MM-dd_HH-mm-ss.jsonl` to app-private persistent storage, and opens Android share chooser.
-- **CI for implementation SHA `93f7d5d259279c13f3ccc1f95e8fa9fb22a103f5`:** push run [#779](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49554073661) and PR run [#780](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49554084087) both PASS. Both ran Kotlin core checks and full Android unit tests; push CI also built and published APK `ci-build-779-1`.
-- **Follow-up review:** expanded-header dragging was blocked by the clickable status TextView, and screen-label mapping covered only a subset of GameState. Follow-up makes the status row handle tap-vs-drag and adds labels for every defined state with regression coverage.
-- **Follow-up CI:** pending for the next commit. APK `ci-build-779-1` is valid for SHA 93f7d5d but predates these fixes.
-- **Device/game verification:** not tested on a physical phone or in-game. CI is not device validation.
+- **Follow-up fixes:** expanded-header status row now handles tap-vs-drag itself; label mapping and regression test cover every current recognized `GameState`.
+- **CI:** push run [#788](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49557272421) and PR run [#789](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49557279852) both **PASS** for exact source SHA `ac0aa526496748ded345eed76e86e7e40e220ffc`. Both completed Kotlin core checks and Android unit tests. APK build/publication was intentionally skipped by `[no-apk]`.
+- **APK:** the newest published APK is still `ci-build-779-1`, source `93f7d5d259279c13f3ccc1f95e8fa9fb22a103f5`; it predates the two follow-up fixes and is not the correct build for validating the latest overlay.
+- **Device/game verification:** the compact overlay and its follow-up fixes have not been tested on a physical phone or in-game. CI is not device validation.
 - **PR stack:** PR #9 and PR #10 remain OPEN/DRAFT; no merge, close or retarget.
-- **Next:** confirm follow-up CI PASS and fresh APK, then test compact layout, drag, labels, Start/Pause, Stop auto-save/share and game-input pass-through on device.
+- **Next:** trigger a fresh APK build from the exact current code, verify its asset digest, then test compact layout, drag, labels, Start/Pause, Stop auto-save/share and game-input pass-through on device.
+
+---
 
 ---
 
