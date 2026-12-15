@@ -215,7 +215,7 @@ class GameAutomationEngine(
         }
         if (observation.state == GameState.FLOOR_MAP) {
             observation.semanticObservations.forEach { semanticObservation ->
-            if (semanticObservation.floorSessionId != semanticGraph.floorSessionId) {
+                if (semanticObservation.floorSessionId != semanticGraph.floorSessionId) {
                 events.record(AutomationEvent(
                     "SEMANTIC_EVIDENCE_REJECTED",
                     "staleFloorSession=${semanticObservation.floorSessionId} currentFloorSession=${semanticGraph.floorSessionId} kind=${semanticObservation.kind} frame=${semanticObservation.evidence.sourceFrameId}",
@@ -239,8 +239,8 @@ class GameAutomationEngine(
                         now,
                     ))
                 }
+                }
             }
-        }
         }
         val observationDetail = buildString {
             append("state=${observation.state} confidence=${observation.stateConfidence}")

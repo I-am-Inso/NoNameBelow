@@ -14,6 +14,42 @@ import kotlin.test.assertTrue
 class GameAutomationEngineTest {
 
     @Test
+    fun floorMapFramesMayApplyTheirCoverageEvidence() = runBlocking {
+        val now = 1_000L
+        val coverage = FloorCoverageTracker()
+        val evidence = FloorCoverageEvidence(
+            objectives = listOf(
+                FloorObjective("room:valid-map", FloorObjectiveKind.ROOM, GridPoint(4, 5), FloorObjectiveStatus.COMPLETED),
+            ),
+            frontierScanComplete = true,
+            stairsConfirmedReachable = true,
+        )
+        val engine = GameAutomationEngine(
+            recognizer = GameScreenRecognizer {
+                GameObservation(
+                    state = GameState.FLOOR_MAP,
+                    stateConfidence = 0.95f,
+                    targets = emptyList(),
+                    capturedAtMillis = it.capturedAtMillis,
+                    frameWidth = 100,
+                    frameHeight = 100,
+                    floorCoverageEvidence = evidence,
+                )
+            },
+            policy = GameAutomationPolicy(),
+            input = RecordingInput(),
+            events = AutomationEventSink {},
+            clockMillis = { now },
+            floorCoverageTracker = coverage,
+        )
+        engine.start()
+        engine.process(frame(now))
+
+        assertEquals(1, coverage.objectives.size)
+        assertTrue(coverage.isFullClearSatisfied, "Fresh FLOOR_MAP evidence should still be accepted")
+    }
+
+    @Test
     fun unknownFramesCannotMutateFloorCoverageOrSemanticGraph() = runBlocking {
         var now = 1_000L
         var currentFloorSessionId = 0L
