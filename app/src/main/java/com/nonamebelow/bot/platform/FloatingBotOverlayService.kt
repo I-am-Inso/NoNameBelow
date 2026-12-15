@@ -200,10 +200,12 @@ class FloatingBotOverlayService : Service() {
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setOnTouchListener(DragTouchListener()) }
         screenStatusText = TextView(this).apply {
             text = OverlayScreenLabel.fromStateName(frameDiagnostics.lastScreenState); textSize = 10f; maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            minWidth = dp(112); maxWidth = dp(112)
             setTextColor(Color.WHITE); setPadding(dp(4), dp(2), dp(4), dp(2)); contentDescription = "Текущий экран; показать подробности"
             setOnClickListener { panelState = panelState.toggleDetails(); renderOverlayPresentation() }
         }
-        header.addView(screenStatusText, LinearLayout.LayoutParams(0, dp(40), 1f))
+        header.addView(screenStatusText, LinearLayout.LayoutParams(dp(112), dp(40)))
         header.addView(smallIconButton("⌄", "Свернуть окно") { panelState = panelState.toggleCollapsed(); renderOverlayPresentation() }, LinearLayout.LayoutParams(dp(40), dp(40)))
         root.addView(header)
         val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
