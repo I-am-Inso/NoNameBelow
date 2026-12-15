@@ -23,16 +23,16 @@ class MinimapRealScreenshotValidationTest {
     @Test
     fun realDungeonFramesLocateTheAnnotatedPlayerMarkerAndReachableFrontiers() {
         val references = listOf(
-            ExpectedPlayer("door-top", 0, GridPoint(46, 43)),
-            ExpectedPlayer("door-top-2", 1, GridPoint(55, 27)),
-            ExpectedPlayer("door-top-3", 2, GridPoint(40, 25)),
-            ExpectedPlayer("door-bottom", 3, GridPoint(13, 23)),
-            ExpectedPlayer("door-bottom-2", 4, GridPoint(31, 38)),
-            ExpectedPlayer("door-side-pair", 5, GridPoint(33, 54)),
-            ExpectedPlayer("door-key-locked", 6, GridPoint(35, 32)),
-            ExpectedPlayer("chest-top", 7, GridPoint(17, 28)),
-            ExpectedPlayer("chest-left", 8, GridPoint(12, 42)),
-            ExpectedPlayer("chest-right", 9, GridPoint(33, 48)),
+            ExpectedPlayer("door-top", 0, GridPoint(42, 29)),
+            ExpectedPlayer("door-top-2", 1, GridPoint(51, 25)),
+            ExpectedPlayer("door-top-3", 2, GridPoint(36, 14)),
+            ExpectedPlayer("door-bottom", 3, GridPoint(18, 10)),
+            ExpectedPlayer("door-bottom-2", 4, GridPoint(28, 25)),
+            ExpectedPlayer("door-side-pair", 5, GridPoint(30, 42)),
+            ExpectedPlayer("door-key-locked", 6, GridPoint(30, 19)),
+            ExpectedPlayer("chest-top", 7, GridPoint(15, 10)),
+            ExpectedPlayer("chest-left", 8, GridPoint(13, 29)),
+            ExpectedPlayer("chest-right", 9, GridPoint(28, 36)),
         )
         val analyzer = MinimapFrameAnalyzer()
         val report = mutableListOf<String>()
@@ -142,7 +142,7 @@ class MinimapRealScreenshotValidationTest {
     )
 
     private companion object {
-        const val PLAYER_CELL_TOLERANCE = 7
+        const val PLAYER_CELL_TOLERANCE = 4
         const val MINIMUM_WALKABLE_CELLS = 12
         const val REWARD_REFERENCE_COUNT = 3
         const val FIXTURE_TIMESTAMP = 1_000L
