@@ -11,8 +11,11 @@ Reduce the always-visible overlay so it no longer hides a substantial part of th
 
 - Default to a compact 48×48 dp floating launcher.
 - Expanded controls fit in a compact panel approximately 224 dp wide and 110–120 dp high.
-- Keep Start/Resume, Pause, Stop and Log available in the expanded panel with at least 48 dp touch targets.
-- Show only a one-line status by default; detailed frame/engine diagnostics are opt-in.
+- Keep one square Start/Pause toggle and one square Stop action, each with a 48×48 dp touch target.
+- The toggle shows ▶ while stopped/paused and Ⅱ while running; tapping starts/resumes or pauses.
+- Show the currently recognized game screen instead of the bot name; unknown states display «Неизвестный экран».
+- Stop automatically saves a timestamped JSONL snapshot to persistent app-private storage and opens Android's share chooser. Filename: NoNameBelow_yyyy-MM-dd_HH-mm-ss.jsonl.
+- Show one-line screen/run status by default; detailed diagnostics are opt-in.
 - Keep the panel draggable. Collapse/expand changes presentation only and must not change bot, capture, or engine state.
 - Preserve the current guarded input path that temporarily makes the overlay transparent and not touchable before game input.
 
@@ -32,12 +35,12 @@ Reduce the always-visible overlay so it no longer hides a substantial part of th
 ## Layout and interaction
 
 - Collapsed state: one 48×48 dp draggable launcher; tapping it expands the panel.
-- Expanded state: 224 dp max width; compact title/drag handle, one-line state, four 48×48 dp action targets (Start/Resume, Pause, Stop, Log), and a details toggle.
+- Expanded state: approximately 150–180 dp wide; one-line recognized-screen/run status, two square 48×48 dp icon actions (Start/Pause toggle and Stop), and an optional details row.
 - Details are hidden initially. Tapping the status/details row reveals the existing diagnostic text; tapping again hides it.
 - A collapse control returns to the 48×48 dp launcher.
 - Dragging either the launcher or the expanded panel's header moves the same WindowManager window. The overlay remains a single window.
 - Collapsing/expanding never calls BotControlRuntime, changes capture state, or starts/stops the engine.
-- Existing action enabled/disabled rules, focus guard, emergency Stop, and Log export behavior remain unchanged.
+- Preserve start/resume prerequisites, focus guard and emergency Stop. Remove manual Log action; Stop itself saves and shares the timestamped JSONL export.
 - Keep the existing FLAG_NOT_TOUCHABLE + alpha-zero handoff in withTapAccess; do not weaken Android 12+ overlay touch protections.
 
 ## Constraints
@@ -51,10 +54,10 @@ Reduce the always-visible overlay so it no longer hides a substantial part of th
 ## Acceptance criteria
 
 - Initial presentation is the 48×48 dp launcher, not the large diagnostics panel.
-- Expanded presentation is bounded to the compact width and keeps all four actions available.
+- Expanded presentation contains exactly two square controls: Start/Pause and Stop.
 - Detailed diagnostics are hidden by default and toggle independently.
 - Collapse/expand does not change run state, capture state, or engine lifecycle.
 - Dragging works in both states.
-- Start/Pause/Stop/Log behavior and input pass-through remain unchanged.
+- Start/Pause toggle, Stop, automatic timestamped log export and input pass-through behave correctly.
 - Unit tests cover the presentation-state transitions; Android unit suite and debug APK build pass.
 - Physical-device check confirms the overlay no longer blocks the game and all controls remain usable.
