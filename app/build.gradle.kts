@@ -135,11 +135,15 @@ val generatedDungeonEntrySourceDir = layout.buildDirectory.dir("generated/source
 val generatedDungeonEntrySourceFile = generatedDungeonEntrySourceDir.map {
     it.file("com/nonamebelow/bot/automation/DungeonEntryTemplateBank.kt")
 }
+val generatedDoorPassageSourceFile = generatedDungeonEntrySourceDir.map {
+    it.file("com/nonamebelow/bot/automation/DoorPassageTemplateBank.kt")
+}
 val generatedDungeonEntryTestResourcesDir = layout.buildDirectory.dir("generated/testResources/dungeonEntryReferences")
 
 val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplates") {
     inputs.files(dungeonEntryReferenceFiles + dungeonMinimapReferenceFiles)
     outputs.file(generatedDungeonEntrySourceFile)
+    outputs.file(generatedDoorPassageSourceFile)
     outputs.dir(generatedDungeonEntryTestResourcesDir)
 
     doLast {
@@ -251,6 +255,72 @@ val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplate
             image
         }
 
+        // Door/passage templates are sampled from the seven real door screenshots.
+        // Coordinates are source-image pixels (1220x2712); originals remain in docs/.
+        data class DoorTemplateSpec(
+            val id: String,
+            val imageIndex: Int,
+            val state: String,
+            val left: Int,
+            val top: Int,
+            val right: Int,
+            val bottom: Int,
+        )
+        val doorTemplateSpecs = listOf(
+            DoorTemplateSpec("closed-north-a", 0, "CLOSED_DOOR", 548, 735, 748, 980),
+            DoorTemplateSpec("closed-north-b", 1, "CLOSED_DOOR", 520, 970, 720, 1225),
+            DoorTemplateSpec("closed-north-c", 2, "CLOSED_DOOR", 640, 845, 845, 1090),
+            DoorTemplateSpec("closed-south-a", 3, "CLOSED_DOOR", 735, 1220, 930, 1470),
+            DoorTemplateSpec("closed-south-b", 4, "CLOSED_DOOR", 520, 1215, 720, 1480),
+            DoorTemplateSpec("closed-west", 5, "CLOSED_DOOR", 100, 1220, 205, 1360),
+            DoorTemplateSpec("closed-east", 5, "CLOSED_DOOR", 900, 1160, 1000, 1300),
+            DoorTemplateSpec("locked-south", 6, "KEY_LOCKED_DOOR", 510, 1480, 735, 1735),
+            DoorTemplateSpec("open-arch-south-east", 2, "OPEN_PASSAGE", 895, 1580, 1115, 2090),
+        )
+        val descriptorWidth = 12
+        val descriptorHeight = 16
+        fun sampleDoorTemplate(image: java.awt.image.BufferedImage, spec: DoorTemplateSpec): ByteArray {
+            require(spec.left >= 0 && spec.top >= 0 && spec.right <= image.width && spec.bottom <= image.height)
+            require(spec.right > spec.left && spec.bottom > spec.top)
+            return ByteArray(descriptorWidth * descriptorHeight) { index ->
+                val row = index / descriptorWidth
+                val column = index % descriptorWidth
+                val x = (spec.left + (column + 0.5f) * (spec.right - spec.left) / descriptorWidth)
+                    .toInt().coerceIn(spec.left, spec.right - 1)
+                val y = (spec.top + (row + 0.5f) * (spec.bottom - spec.top) / descriptorHeight)
+                    .toInt().coerceIn(spec.top, spec.bottom - 1)
+                val rgb = image.getRGB(x, y)
+                val red = (rgb ushr 16) and 0xFF
+                val green = (rgb ushr 8) and 0xFF
+                val blue = rgb and 0xFF
+                ((red * 299 + green * 587 + blue * 114) / 1000).toByte()
+            }
+        }
+        val doorSource = StringBuilder()
+        doorSource.appendLine("package com.nonamebelow.bot.automation")
+        doorSource.appendLine()
+        doorSource.appendLine("import java.util.Base64")
+        doorSource.appendLine()
+        doorSource.appendLine("/** Generated from the real door/passage screenshots; do not edit by hand. */")
+        doorSource.appendLine("internal object DoorPassageTemplateBank {")
+        doorSource.appendLine("    val templates: List<DoorPassageTemplate> = listOf(")
+        doorTemplateSpecs.forEach { spec ->
+            val image = minimapImages[spec.imageIndex]
+            val pixels = sampleDoorTemplate(image, spec)
+            val encoded = Base64.getEncoder().encodeToString(pixels)
+            doorSource.appendLine(
+                "        DoorPassageTemplate(\"" + spec.id + "\", DoorPassageState." + spec.state + ", " +
+                    (spec.right - spec.left) + ", " + (spec.bottom - spec.top) +
+                    ", decode(\"" + encoded + "\")),"
+            )
+        }
+        doorSource.appendLine("    )")
+        doorSource.appendLine("    private fun decode(value: String): ByteArray = Base64.getDecoder().decode(value)")
+        doorSource.appendLine("}")
+        val doorSourceFile = generatedDoorPassageSourceFile.get().asFile
+        doorSourceFile.parentFile.mkdirs()
+        doorSourceFile.writeText(doorSource.toString())
+
         fun writeRgbaFixture(
             target: File,
             image: java.awt.image.BufferedImage,
@@ -279,7 +349,12 @@ val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplate
         }
 
         testResourcesDir.listFiles()
-            ?.filter { it.name.startsWith("minimap-reference-") || it.name.startsWith("reward-reference-") }
+            ?.filter {
+                it.name.startsWith("minimap-reference-") ||
+                    it.name.startsWith("reward-reference-") ||
+                    it.name.startsWith("door-reference-") ||
+                    it.name.startsWith("door-full-reference-")
+            }
             ?.forEach { check(it.delete()) { "Cannot replace stale test fixture: ${it.path}" } }
 
         minimapImages.forEachIndexed { index, image ->
@@ -306,6 +381,33 @@ val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplate
                 image.height,
             )
         }
+
+        // Door analyzer fixtures retain only the game-field ROI. The frame dimensions
+        // and original offsets are preserved; the rest of the screen stays opaque black.
+        minimapImages.take(7).forEachIndexed { index, image ->
+            val left = (image.width * 0.15f).toInt()
+            val top = (image.height * 0.15f).toInt()
+            val right = (image.width * 0.85f).toInt()
+            val bottom = (image.height * 0.75f).toInt()
+            writeRgbaFixture(
+                File(testResourcesDir, "door-reference-$index.rgba.gz.b64"),
+                image,
+                left,
+                top,
+                right - left,
+                bottom - top,
+            )
+        }
+        // One full frame is used to verify recognizer handoff and that no door tap
+        // target is emitted. It remains a JVM test resource, never an APK asset.
+        writeRgbaFixture(
+            File(testResourcesDir, "door-full-reference-0.rgba.gz.b64"),
+            minimapImages[0],
+            0,
+            0,
+            minimapImages[0].width,
+            minimapImages[0].height,
+        )
 
     }
 }
