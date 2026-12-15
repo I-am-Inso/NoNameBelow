@@ -165,7 +165,7 @@ Stairs require positive recognition, stable association with the current floor a
 For `FULL_CLEAR`:
 - all currently reachable frontiers must be explicitly exhausted; unexplored/unknown space beyond a confirmed inaccessible passage is not automatically treated as explored;
 - every discovered required room and required POI must be COMPLETED;
-- a `BLOCKED` FRONTIER may resolve only that traversal opportunity when positive evidence confirms an actual obstruction (for example, a closed door); it does not complete a room, chest or hidden region beyond the door;
+- a `BLOCKED` FRONTIER may resolve only that traversal opportunity when it carries typed `ConfirmedObstructionEvidence` from the same local detector across two distinct source frames, with a nonblank reason; a movement timeout, failed route, generic no-progress signal or free-form detail is not proof. This does not complete a room, chest or hidden region beyond the obstruction;
 - a `BLOCKED` ROOM/CHEST/STAIRS objective remains unresolved;
 - every required `UNCERTAIN`, `DISCOVERED`, or `IN_PROGRESS` objective remains unresolved and requires rechecking/resolution;
 - stairs must be positively confirmed and reachable/activated;

@@ -3,9 +3,29 @@ package com.nonamebelow.bot.automation
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class FloorCoverageTrackerTest {
+    private fun obstructionEvidence(
+        reason: String = "Закрытая дверь подтверждена визуально",
+        firstFrame: Long = 100L,
+        secondFrame: Long = 101L,
+    ) = ConfirmedObstructionEvidence(
+        detectorId = "local-closed-door-v1",
+        firstSourceFrameId = firstFrame,
+        secondSourceFrameId = secondFrame,
+        observedAtMillis = 1_010L,
+        reason = reason,
+    )
+
+    @Test
+    fun obstructionEvidenceRequiresTwoDistinctSourceFrames() {
+        assertFailsWith<IllegalArgumentException> {
+            obstructionEvidence(firstFrame = 100L, secondFrame = 100L)
+        }
+    }
+
     @Test
     fun fullClearDoesNotDescendWhileDiscoveredRoomsOrLootRemain() {
         val tracker = FloorCoverageTracker()
@@ -29,7 +49,7 @@ class FloorCoverageTrackerTest {
         tracker.discover("north-room", FloorObjectiveKind.ROOM, GridPoint(5, 2))
         tracker.complete("north-room")
         tracker.discover("locked-door", FloorObjectiveKind.FRONTIER, GridPoint(8, 1))
-        tracker.markBlocked("locked-door", "Закрытая дверь подтверждена")
+        tracker.markBlocked("locked-door", obstructionEvidence())
         tracker.markFrontierScanComplete()
 
         assertTrue(tracker.canDescend(stairsConfirmedReachable = true))
@@ -89,7 +109,7 @@ class FloorCoverageTrackerTest {
     fun blockedRequiredRoomStillPreventsFullClear() {
         val tracker = FloorCoverageTracker()
         tracker.discover("required-room", FloorObjectiveKind.ROOM, GridPoint(4, 4))
-        tracker.markBlocked("required-room", "Комната недоступна, но не доказано, что это только закрытый проход")
+        tracker.markBlocked("required-room", obstructionEvidence("Комната недоступна, но это не доказывает закрытый проход"))
         tracker.markFrontierScanComplete()
 
         assertFalse(tracker.canDescend(stairsConfirmedReachable = true))
@@ -170,7 +190,11 @@ class FloorCoverageTrackerTest {
         tracker.applyEvidence(
             FloorCoverageEvidence(
                 objectives = listOf(
-                    FloorObjective("frontier-a", FloorObjectiveKind.FRONTIER, GridPoint(8, 3), FloorObjectiveStatus.BLOCKED, "Closed door"),
+                    FloorObjective(
+                        "frontier-a", FloorObjectiveKind.FRONTIER, GridPoint(8, 3),
+                        FloorObjectiveStatus.BLOCKED, "Closed door",
+                        obstructionEvidence = obstructionEvidence("Closed door"),
+                    ),
                 ),
                 frontierScanComplete = true,
                 stairsConfirmedReachable = true,
@@ -257,7 +281,11 @@ class FloorCoverageTrackerTest {
             FloorCoverageEvidence(
                 objectives = listOf(
                     FloorObjective("room-a", FloorObjectiveKind.ROOM, GridPoint(1, 1), FloorObjectiveStatus.COMPLETED),
-                    FloorObjective("door-b", FloorObjectiveKind.FRONTIER, GridPoint(2, 1), FloorObjectiveStatus.BLOCKED, "Key required"),
+                    FloorObjective(
+                        "door-b", FloorObjectiveKind.FRONTIER, GridPoint(2, 1),
+                        FloorObjectiveStatus.BLOCKED, "Key required",
+                        obstructionEvidence = obstructionEvidence("Key-locked door"),
+                    ),
                     FloorObjective("room-c", FloorObjectiveKind.ROOM, GridPoint(3, 1), FloorObjectiveStatus.IN_PROGRESS),
                 ),
                 frontierScanComplete = false,

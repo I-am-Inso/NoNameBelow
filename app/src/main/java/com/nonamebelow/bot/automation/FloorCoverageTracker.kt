@@ -26,6 +26,27 @@ enum class FloorObjectiveStatus {
     UNCERTAIN,
 }
 
+/**
+ * Positive proof that a traversal frontier is physically obstructed. A free-form
+ * reason or a movement timeout is not sufficient: the same local detector must
+ * confirm the obstruction on two distinct captured frames.
+ */
+data class ConfirmedObstructionEvidence(
+    val detectorId: String,
+    val firstSourceFrameId: Long,
+    val secondSourceFrameId: Long,
+    val observedAtMillis: Long,
+    val reason: String,
+) {
+    init {
+        require(detectorId.isNotBlank())
+        require(firstSourceFrameId >= 0L && secondSourceFrameId >= 0L)
+        require(firstSourceFrameId != secondSourceFrameId) { "Obstruction confirmation requires two distinct frames" }
+        require(observedAtMillis >= 0L)
+        require(reason.isNotBlank())
+    }
+}
+
 data class FloorObjective(
     val id: String,
     val kind: FloorObjectiveKind,
@@ -34,8 +55,13 @@ data class FloorObjective(
     val detail: String? = null,
     /** Optional objectives are explicit; all objectives fail closed by default. */
     val required: Boolean = true,
+    /** Present only while BLOCKED; free-form detail alone never proves obstruction. */
+    val obstructionEvidence: ConfirmedObstructionEvidence? = null,
 ) {
-    init { require(id.isNotBlank()) }
+    init {
+        require(id.isNotBlank())
+        require(obstructionEvidence == null || status == FloorObjectiveStatus.BLOCKED)
+    }
 }
 
 /**
@@ -110,10 +136,14 @@ class FloorCoverageTracker(
 
     fun markInProgress(id: String) = updateStatus(id, FloorObjectiveStatus.IN_PROGRESS)
     fun complete(id: String) = updateStatus(id, FloorObjectiveStatus.COMPLETED)
-    /** Mark BLOCKED only after positive evidence of an actual obstruction. */
-    fun markBlocked(id: String, reason: String) {
-        require(reason.isNotBlank()) { "A confirmed obstruction requires a reason" }
-        updateStatus(id, FloorObjectiveStatus.BLOCKED, reason)
+    /** Mark BLOCKED only with a detector-backed, two-frame obstruction proof. */
+    fun markBlocked(id: String, evidence: ConfirmedObstructionEvidence) {
+        val current = entries[id] ?: error("Unknown floor objective: $id")
+        entries[id] = current.copy(
+            status = FloorObjectiveStatus.BLOCKED,
+            detail = evidence.reason,
+            obstructionEvidence = evidence,
+        )
     }
     fun markUncertain(id: String, reason: String) =
         updateStatus(id, FloorObjectiveStatus.UNCERTAIN, reason)
@@ -129,15 +159,21 @@ class FloorCoverageTracker(
             val previous = entries[observed.id]
             entries[observed.id] = if (previous == null) observed else {
                 val mergedStatus = mergeObservedStatus(previous, observed)
+                val mergedObstructionEvidence = if (mergedStatus == FloorObjectiveStatus.BLOCKED) {
+                    observed.obstructionEvidence ?: previous.obstructionEvidence
+                } else {
+                    null
+                }
                 observed.copy(
                     cell = observed.cell ?: previous.cell,
                     status = mergedStatus,
-                    detail = if (mergedStatus == FloorObjectiveStatus.COMPLETED) {
-                        null
-                    } else {
-                        observed.detail ?: previous.detail
+                    detail = when {
+                        mergedStatus == FloorObjectiveStatus.COMPLETED -> null
+                        mergedObstructionEvidence != null -> mergedObstructionEvidence.reason
+                        else -> observed.detail ?: previous.detail
                     },
                     required = previous.required || observed.required,
+                    obstructionEvidence = mergedObstructionEvidence,
                 )
             }
         }
@@ -193,7 +229,9 @@ class FloorCoverageTracker(
 
     private fun FloorObjective.isResolvedForFullClear(): Boolean =
         status == FloorObjectiveStatus.COMPLETED ||
-            (kind == FloorObjectiveKind.FRONTIER && status == FloorObjectiveStatus.BLOCKED)
+            (kind == FloorObjectiveKind.FRONTIER &&
+                status == FloorObjectiveStatus.BLOCKED &&
+                obstructionEvidence != null)
 
     fun resetForNewFloor() {
         entries.clear()
@@ -202,6 +240,10 @@ class FloorCoverageTracker(
 
     private fun updateStatus(id: String, status: FloorObjectiveStatus, detail: String? = null) {
         val current = entries[id] ?: error("Unknown floor objective: $id")
-        entries[id] = current.copy(status = status, detail = detail)
+        entries[id] = current.copy(
+            status = status,
+            detail = detail,
+            obstructionEvidence = if (status == FloorObjectiveStatus.BLOCKED) current.obstructionEvidence else null,
+        )
     }
 }
