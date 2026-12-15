@@ -2,7 +2,7 @@
 
 - Date: 2026-12-15
 - Project: NoNameBelowBot
-- Status: Proposed — awaiting user approval
+- Status: Accepted — implementation in progress
 - Selected approach: B — hybrid minimap grid + semantic room/object graph
 - Target branch: `fix/dungeon-entry-loading-and-overlay-safety`
 - Parent decisions: [ADR-001 — hybrid minimap/game-field movement](../../adr/ADR-001-hybrid-minimap-game-field-navigation.md), [ADR-006 — local dungeon-entry template matching](../../adr/ADR-006-local-dungeon-entry-template-matching.md)
@@ -29,7 +29,8 @@ Important gaps:
 - the current frontier tracker tracks only selected frontier targets; it does not prove that all frontiers or rooms were examined;
 - no live room, chest, door/key or stairs detector currently feeds the floor ledger;
 - no persistent semantic graph connects room identities, entrances, corridors and interactable objects;
-- the current `FloorCoverageTracker.canDescend` permits a FULL_CLEAR descent when only BLOCKED/UNCERTAIN objectives remain. This is not a strict full-clear guarantee and must be corrected before the full-clear policy is relied on;
+- the floor-clear gate currently treats every BLOCKED required objective as unresolved, including a confirmed inaccessible passage;
+- the current `FrontierObjectiveTracker` marks a previously selected frontier UNCERTAIN whenever the planner selects another target, even though replanning alone proves neither blockage nor ambiguity;
 - floor HUD identity and movement have not yet been confirmed on the user's phone; the last supervised run verified entry through FLOOR_MAP only.
 
 A tap being dispatched, an object candidate being seen, or a route being exhausted is never by itself proof of completion.
@@ -131,7 +132,8 @@ A detector must expose a typed result (candidate/confirmed/absent/ambiguous), ev
 - A room becomes a graph node only when its identity/region can be associated consistently. A title alone is not enough if the same title can appear in multiple rooms.
 - A passage/door connection becomes traversable only after observed player movement or explicit open-state evidence. A visually dark/unknown cell is not automatically a wall or closed door.
 - Each frontier remains a geometric exploration objective until it is approached and the resulting map/room observation is evaluated.
-- A frontier is exhausted only after a bounded, verified attempt and a fresh observation establishes no new reachable area or semantic entity. Failure to move is not proof that the area is empty.
+- Selecting another target during replanning does not change the previous frontier to UNCERTAIN or BLOCKED. It remains IN_PROGRESS and can be selected/rechecked later.
+- A frontier is exhausted only after a bounded, verified attempt and a fresh observation establishes no new reachable area or semantic entity. Merely changing targets or failing to move is not proof that the area is empty.
 
 ### 6.4 Chest lifecycle
 
@@ -161,15 +163,15 @@ Do not automate battle controls in this iteration.
 Stairs require positive recognition, stable association with the current floor and evidence that the player can reach/activate them. The bot must not equate “stairs icon candidate” with “stairs reached”.
 
 For `FULL_CLEAR`:
-- all reachable frontiers must be explicitly exhausted;
+- all currently reachable frontiers must be explicitly exhausted; unexplored/unknown space beyond a confirmed inaccessible passage is not automatically treated as explored;
 - every discovered required room and required POI must be COMPLETED;
-- no required objective may remain DISCOVERED, IN_PROGRESS, BLOCKED or UNCERTAIN;
+- a `BLOCKED` FRONTIER may resolve only that traversal opportunity when positive evidence confirms an actual obstruction (for example, a closed door); it does not complete a room, chest or hidden region beyond the door;
+- a `BLOCKED` ROOM/CHEST/STAIRS objective remains unresolved;
+- every required `UNCERTAIN`, `DISCOVERED`, or `IN_PROGRESS` objective remains unresolved and requires rechecking/resolution;
 - stairs must be positively confirmed and reachable/activated;
 - the resulting floor transition must be verified from fresh HUD/map evidence before resetting the previous floor session.
 
-If an objective is blocked or uncertain, FULL_CLEAR must wait/pause and report the blocker. A separate explicit PARTIAL_EXIT policy may be considered later, but must never be silently substituted for FULL_CLEAR. FAST_EXIT remains a separately named policy and must not be reported as a full clear.
-
-The existing `canDescend` behavior must therefore be tightened: `unresolvedCount == 0` is insufficient if BLOCKED/UNCERTAIN entries remain. Strict completion requires every required entry to be COMPLETED and frontier exhaustion to be confirmed.
+A confirmed blocked passage does not require a separate PARTIAL_EXIT policy, because it is an inaccessible route rather than a discovered room/loot objective. A blocked object or uncertain objective still prevents FULL_CLEAR. FAST_EXIT remains a separately named policy and must not be reported as a full clear. FULL_CLEAR is about resolving discovered required work and exhausting reachable frontiers, not reaching 100% map coverage.
 
 ### 6.7 Failure and safety policy
 
@@ -186,7 +188,7 @@ The existing `canDescend` behavior must therefore be tightened: `unresolvedCount
 
 The implementation is deliberately staged so each stage produces a testable result:
 
-1. **Correct the floor-clear contract.** Define required versus optional objectives and make FULL_CLEAR fail closed for BLOCKED/UNCERTAIN/IN_PROGRESS/DISCOVERED objectives. Add regression tests for every status and frontier exhaustion.
+1. **Correct the floor-clear contract.** Define required versus optional objectives; allow only a positively confirmed BLOCKED FRONTIER to resolve that inaccessible route, while BLOCKED object objectives and every UNCERTAIN/IN_PROGRESS/DISCOVERED objective remain unresolved. Ensure replanning preserves prior frontier objectives for recheck.
 2. **Introduce semantic graph data model.** Floor-local typed nodes/edges, stable IDs, evidence metadata, merge rules and lifecycle reset. No detectors or actions in this stage.
 3. **Build one room/passage detector from real reference evidence.** Use only representative frames that exist in the repository or are explicitly supplied/approved by the user. Validate positives and negatives; connect confirmed room/doorway observations to graph nodes and minimap cells.
 4. **Connect room graph to frontier exploration.** A frontier arrival updates the graph; the planner chooses the next unresolved reachable frontier/room without duplicating the existing movement stack.
@@ -207,7 +209,9 @@ No neural model or new runtime dependency is approved by this design. If a stage
 - An unrecognized/unknown cell or object never becomes a tap target.
 - Chest completion requires a positive interaction postcondition; disappearance/occlusion alone is insufficient.
 - Combat cancels pending navigation safely and does not erase floor progress.
-- FULL_CLEAR refuses descent if any required objective is DISCOVERED, IN_PROGRESS, BLOCKED or UNCERTAIN, or if frontier exhaustion/stairs evidence is missing.
+- FULL_CLEAR refuses descent for unresolved required rooms/POIs, any UNCERTAIN/DISCOVERED/IN_PROGRESS objective, or a BLOCKED room/chest/stairs; a confirmed BLOCKED FRONTIER may resolve only that inaccessible route after all reachable frontiers are exhausted and stairs evidence is present.
+- A planner target change does not convert a prior frontier into UNCERTAIN; the prior target remains available for later recheck.
+- FULL_CLEAR does not require 100% map coverage and does not infer that unknown space beyond a blocked door has been explored.
 - FAST_EXIT is distinct and cannot be labeled FULL_CLEAR.
 - Existing entry/navigation/combat tests continue to pass.
 

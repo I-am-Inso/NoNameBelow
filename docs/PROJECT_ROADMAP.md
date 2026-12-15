@@ -1,3 +1,15 @@
+## Development update — 2026-12-15: blocked passages and frontier replanning
+
+- **User clarification:** FULL_CLEAR does not mean 100% map coverage. A positively confirmed closed door is a blocked route, not proof that the unknown region beyond it was explored. The bot must continue with other reachable directions.
+- **Decision:** a required BLOCKED FRONTIER resolves only that traversal opportunity. A BLOCKED ROOM/CHEST/STAIRS objective remains unresolved. UNCERTAIN always remains unresolved until rechecked. FULL_CLEAR still requires all currently reachable frontiers exhausted and stairs confirmed reachable.
+- **Root cause found:** `FrontierObjectiveTracker.observe()` previously changed the old selected frontier to UNCERTAIN whenever the planner selected a different target. Replanning is not evidence of ambiguity or blockage; the old target must remain IN_PROGRESS and reusable.
+- **Test-first change:** commit `fac9fa796af08d88c0f0a48efdf7551bea12dace` adds regression tests for blocked-frontier resolution, blocked required objects, uncertain frontiers and rechecking an abandoned frontier. Push CI #701 and PR CI failed at Android unit tests against the old implementation; Kotlin core checks passed. This is the RED test commit, not a releasable build.
+- **Implementation in progress:** update `FloorCoverageTracker` with an explicit `isFullClearSatisfied` contract and a compatibility alias for `isPerfectClear`; update `FrontierObjectiveTracker` to preserve prior selected targets across replans. Keep percentage informational, never as the completion gate.
+- **Evidence boundary:** the current recognizer still does not detect doors or prove frontier exhaustion; it reports `frontierScanComplete=false`. Do not claim closed-door handling or a complete floor run until those evidence producers are implemented and tested with real game references.
+- **PR stack:** PR #9 and PR #10 remain OPEN/DRAFT; PR #10 remains based on PR #9. No merge, close or retarget.
+- **APK/device:** no APK from the RED commit; no new device/game verification. The previously verified entry-only APK remains unrelated to these changes.
+- **Next:** complete implementation, run all Android unit tests and CI for the exact app-code commit, then continue the larger exploration integration before preparing one consolidated APK for the user.
+
 ## Development update — 2026-12-15: hybrid floor semantics and safe minimap routes
 
 - **Implementation commit:** `328d43975732f36a9f876d9a378e85b3cbf250bb` on `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 remains OPEN/DRAFT and stacked on PR #9. Neither PR was merged, closed or retargeted.

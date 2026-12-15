@@ -20,7 +20,7 @@
 - Game-field frontier taps are distinct from minimap destination taps and must be derived from current frame evidence.
 - One action/postcondition may be pending at a time; combat, loading, UNKNOWN, stale frames and failed verification cause wait/cancel/pause.
 - Preserve visited cells and failed directed edges across incremental map revisions; reset floor state only after a positively confirmed floor transition.
-- FULL_CLEAR requires frontier exhaustion, all required objectives COMPLETED, and stairs positively confirmed reachable/activated. BLOCKED and UNCERTAIN are unresolved.
+- FULL_CLEAR requires reachable-frontier exhaustion, all discovered required room/POI objectives resolved, and stairs positively confirmed reachable/activated. A positively confirmed BLOCKED FRONTIER resolves only that inaccessible route; BLOCKED room/loot/stairs objectives and all UNCERTAIN objectives remain unresolved. This is not a 100% map-coverage requirement.
 - OCR may corroborate labels/counters but never creates tap coordinates or independently authorizes descent.
 - Keep existing package `com.nonamebelow.bot` and project Kotlin conventions; no physical screen resolution or device model hard-coding.
 
@@ -31,19 +31,22 @@
 3. **Incremental reveal changes map revision:** assert player visits, blocked edges and graph identity survive; only explicit new-floor confirmation resets them.
 4. **Contradictory or disappearing object evidence:** assert confirmed completion is not undone, but a single ambiguous frame cannot create/complete an entity.
 5. **Combat or stale frame during an action:** assert pending input is cancelled safely and neither the semantic ledger nor navigation tracker falsely records success/failure.
+6. **Frontier replanning:** assert changing the selected target leaves the previous frontier IN_PROGRESS (not UNCERTAIN/BLOCKED) and allows it to be selected and completed after a later verified approach.
 
 ---
 
 ## File map
 
 ### Existing files to modify
-- `app/src/main/java/com/nonamebelow/bot/automation/FloorCoverageTracker.kt` — strict FULL_CLEAR completion contract and required/optional objective semantics.
+- `app/src/main/java/com/nonamebelow/bot/automation/FloorCoverageTracker.kt` — FULL_CLEAR resolution rules for blocked passages versus blocked required objects.
+- `app/src/main/java/com/nonamebelow/bot/automation/FrontierObjectiveTracker.kt` — retain abandoned frontier objectives across replanning without manufacturing uncertainty.
 - `app/src/main/java/com/nonamebelow/bot/automation/GameModel.kt` — typed evidence/graph references and navigation proposal data only where needed.
 - `app/src/main/java/com/nonamebelow/bot/automation/GameAutomationPolicy.kt` — preserve separate game-field/minimap movement paths; add fail-closed minimap target checks.
 - `app/src/main/java/com/nonamebelow/bot/automation/GameAutomationEngine.kt` — connect confirmed floor-session lifecycle and graph/ledger updates without changing the input stack.
 - `app/src/main/java/com/nonamebelow/bot/automation/MinimapFrameAnalyzer.kt` — expose enough map evidence for validation; do not loosen WALKABLE classification.
 - `app/src/main/java/com/nonamebelow/bot/automation/FrontierRoutePlanner.kt` — retain confirmed-walkable BFS and expose/validate route cells if current proposal lacks them.
 - `app/src/test/java/com/nonamebelow/bot/automation/FloorCoverageTrackerTest.kt`
+- `app/src/test/java/com/nonamebelow/bot/automation/FrontierObjectiveTrackerTest.kt`
 - `app/src/test/java/com/nonamebelow/bot/automation/GameAutomationPolicyTest.kt`
 - `app/src/test/java/com/nonamebelow/bot/automation/GameAutomationEngineTest.kt`
 - `app/src/test/java/com/nonamebelow/bot/automation/NavigationProgressTrackerTest.kt`
@@ -66,13 +69,14 @@ Do not create the optional semantic-observation files if an equivalent existing 
 
 **Interfaces:**
 - Consumes: existing `FloorObjective`, `FloorObjectiveStatus`, `FloorExplorationMode`, `FloorCoverageEvidence`.
-- Produces: `canDescend(stairsConfirmedReachable: Boolean): Boolean` and `isPerfectClear` with identical strict meaning for FULL_CLEAR; FAST_EXIT remains a separately named policy.
+- Produces: `canDescend(stairsConfirmedReachable: Boolean): Boolean` and `isFullClearSatisfied`; keep `isPerfectClear` only as a deprecated compatibility alias. A required BLOCKED FRONTIER resolves only as an inaccessible route; BLOCKED ROOM/CHEST/STAIRS and every UNCERTAIN objective remain unresolved. FAST_EXIT remains separate.
 
-- [ ] **Step 1: Write failing tests** named `fullClearRejectsBlockedObjective`, `fullClearRejectsUncertainObjective`, `fullClearRejectsDiscoveredAndInProgressObjectives`, `fullClearRequiresFrontierExhaustionAndReachableStairs`, `fullClearAcceptsOnlyAllCompletedRequiredObjectives`, and `fastExitRemainsDistinctFromFullClear`. Assert each unresolved status blocks descent even when stairs are reachable.
+- [ ] **Step 1: Write failing tests** proving a confirmed BLOCKED FRONTIER does not block FULL_CLEAR after reachable work is resolved; a BLOCKED ROOM/CHEST still blocks; UNCERTAIN frontier/objectives block; and replanning preserves earlier frontiers as IN_PROGRESS and allows later recheck. Retain tests for DISCOVERED/IN_PROGRESS, frontier exhaustion, stairs reachability, optional objectives and FAST_EXIT.
 - [ ] **Step 2: Run the focused test** with `.\gradlew.bat :app:testDebugUnitTest --tests "*FloorCoverageTrackerTest"`. Expected: new strict-gate tests fail against current implementation.
-- [ ] **Step 3: Implement the strict gate** in `FloorCoverageTracker.canDescend`. Add `val required: Boolean = true` to `FloorObjective` (default true preserves fail-closed behavior for existing call sites). For FULL_CLEAR require a non-empty required objective set, frontier scan complete, stairs reachable, and every required objective COMPLETED. Optional objectives do not block descent but remain visible in the ledger and must never be counted as required-clear evidence. Preserve FAST_EXIT as an explicit early-exit mode.
-- [ ] **Step 4: Run focused and neighboring tests.** Expected: all `FloorCoverageTrackerTest` cases pass; no test treats BLOCKED/UNCERTAIN as cleared.
-- [ ] **Step 5: Commit** as `fix: require strict objective completion before full-clear descent`.
+- [ ] **Step 3: Implement the resolution rule** in `FloorCoverageTracker`: required objectives are resolved when COMPLETED, or when kind=FRONTIER and status=BLOCKED with a nonblank positive-obstruction reason. BLOCKED ROOM/CHEST/STAIRS and all UNCERTAIN/DISCOVERED/IN_PROGRESS objectives remain unresolved. FULL_CLEAR still requires a nonempty required ledger, frontier scan completion and reachable stairs. Keep coverage percentage informational only; it is not the completion gate. Preserve FAST_EXIT as an explicit early-exit mode.
+- [ ] **Step 4: Fix `FrontierObjectiveTracker`** so selecting a different goal does not mark the previous goal UNCERTAIN; both remain IN_PROGRESS until each is reached or explicit evidence resolves it. Re-selecting an old frontier must reuse its objective ID and allow it to complete.
+- [ ] **Step 5: Run focused and neighboring tests.** Expected: blocked-passage, blocked-object, uncertain-objective and replan/recheck tests pass.
+- [ ] **Step 6: Commit** as `fix: distinguish blocked passages from unresolved floor objectives`.
 
 ### Task 2: Add a floor-local semantic graph
 

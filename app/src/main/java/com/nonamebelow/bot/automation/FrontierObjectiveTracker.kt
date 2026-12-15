@@ -3,9 +3,10 @@ package com.nonamebelow.bot.automation
 /**
  * Tracks only frontier cells that the minimap planner actually selected.
  *
- * Reaching a selected cell completes that one objective. If replanning abandons it,
- * the old objective becomes UNCERTAIN instead of being silently counted as cleared.
- * This tracker never declares the whole floor exhausted and never confirms stairs.
+ * Reaching a selected cell completes that one geometric approach objective.
+ * Replanning does not make an abandoned target uncertain: it remains IN_PROGRESS
+ * and may be selected again. This tracker never declares the whole floor exhausted
+ * and never confirms stairs.
  */
 class FrontierObjectiveTracker {
     private val objectives = linkedMapOf<String, FloorObjective>()
@@ -28,23 +29,9 @@ class FrontierObjectiveTracker {
         }
 
         if (proposedGoal != null && proposedGoal != stablePlayerCell) {
-            val previousTarget = pendingTarget
-            if (previousTarget != null && previousTarget != proposedGoal) {
-                val previousId = objectiveId(previousTarget)
-                objectives[previousId]?.let { previous ->
-                    if (previous.status == FloorObjectiveStatus.DISCOVERED ||
-                        previous.status == FloorObjectiveStatus.IN_PROGRESS
-                    ) {
-                        objectives[previousId] = previous.copy(
-                            status = FloorObjectiveStatus.UNCERTAIN,
-                            detail = "Цель сменилась при перестроении маршрута; требуется повторная проверка",
-                        )
-                    }
-                }
-            }
-
             val id = objectiveId(proposedGoal)
-            if (id !in objectives) {
+            val existing = objectives[id]
+            if (existing == null) {
                 objectives[id] = FloorObjective(
                     id = id,
                     kind = FloorObjectiveKind.FRONTIER,
@@ -53,6 +40,12 @@ class FrontierObjectiveTracker {
                     detail = "Граница исследованной области на мини-карте",
                 )
             }
+            val selected = objectives.getValue(id)
+            if (selected.status == FloorObjectiveStatus.DISCOVERED) {
+                objectives[id] = selected.copy(status = FloorObjectiveStatus.IN_PROGRESS)
+            }
+            // A different planner choice is not evidence that the previous route is
+            // blocked or ambiguous. Its objective remains IN_PROGRESS for later review. 
             pendingTarget = proposedGoal
         }
 

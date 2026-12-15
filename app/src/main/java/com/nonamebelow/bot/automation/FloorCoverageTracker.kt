@@ -57,15 +57,27 @@ class FloorCoverageTracker(
     val objectives: List<FloorObjective>
         get() = entries.values.toList()
 
+    /** Required work that is neither completed nor a confirmed inaccessible frontier. */
     val unresolvedCount: Int
-        get() = entries.values.count { it.required && it.status != FloorObjectiveStatus.COMPLETED }
+        get() = entries.values.count { it.required && !it.isResolvedForFullClear() }
 
-    val isPerfectClear: Boolean
+    /**
+     * FULL_CLEAR means all discovered required work is resolved and no reachable
+     * frontier remains. A confirmed BLOCKED frontier is a terminal inaccessible
+     * route, not an unfinished room/loot objective. This does not claim 100% map
+     * coverage or clear unknown space beyond that obstruction.
+     */
+    val isFullClearSatisfied: Boolean
         get() {
             val requiredObjectives = entries.values.filter { it.required }
             return requiredObjectives.isNotEmpty() && frontierScanComplete &&
-                requiredObjectives.all { it.status == FloorObjectiveStatus.COMPLETED }
+                requiredObjectives.all { it.isResolvedForFullClear() }
         }
+
+    /** @deprecated Use isFullClearSatisfied; map coverage is not the FULL_CLEAR contract. */
+    @Deprecated("Use isFullClearSatisfied; FULL_CLEAR does not mean 100% map coverage")
+    val isPerfectClear: Boolean
+        get() = isFullClearSatisfied
 
     val coveragePercent: Int
         get() = if (entries.isEmpty()) 0
@@ -98,8 +110,11 @@ class FloorCoverageTracker(
 
     fun markInProgress(id: String) = updateStatus(id, FloorObjectiveStatus.IN_PROGRESS)
     fun complete(id: String) = updateStatus(id, FloorObjectiveStatus.COMPLETED)
-    fun markBlocked(id: String, reason: String) =
+    /** Mark BLOCKED only after positive evidence of an actual obstruction. */
+    fun markBlocked(id: String, reason: String) {
+        require(reason.isNotBlank()) { "A confirmed obstruction requires a reason" }
         updateStatus(id, FloorObjectiveStatus.BLOCKED, reason)
+    }
     fun markUncertain(id: String, reason: String) =
         updateStatus(id, FloorObjectiveStatus.UNCERTAIN, reason)
 
@@ -164,9 +179,17 @@ class FloorCoverageTracker(
         frontierScanComplete = true
     }
 
-    /** FULL_CLEAR is strict: every required objective must be completed, not merely actionable. */
+    /**
+     * A blocked FRONTIER resolves only that traversal opportunity. A blocked ROOM,
+     * CHEST or STAIRS objective remains unresolved; UNCERTAIN always requires review.
+     * FAST_EXIT is an explicitly separate policy, never reported as FULL_CLEAR.
+     */
     fun canDescend(stairsConfirmedReachable: Boolean): Boolean =
-        stairsConfirmedReachable && (mode == FloorExplorationMode.FAST_EXIT || isPerfectClear)
+        stairsConfirmedReachable && (mode == FloorExplorationMode.FAST_EXIT || isFullClearSatisfied)
+
+    private fun FloorObjective.isResolvedForFullClear(): Boolean =
+        status == FloorObjectiveStatus.COMPLETED ||
+            (kind == FloorObjectiveKind.FRONTIER && status == FloorObjectiveStatus.BLOCKED)
 
     fun resetForNewFloor() {
         entries.clear()
