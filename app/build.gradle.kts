@@ -115,6 +115,22 @@ val dungeonEntryReferenceFiles = listOf(
     rootProject.file("docs/assets/reference/Вход в подземелье 2.jpg"),
     rootProject.file("docs/assets/reference/Вход в подземелье 3 (закрыто).jpg"),
 )
+
+val dungeonMinimapReferenceFiles = listOf(
+    rootProject.file("docs/research/dungeon-screenshots/в подземелье, закрытая дверь (ключ не нужен) сверху.jpg"),
+    rootProject.file("docs/research/dungeon-screenshots/в подземелье, закрытая дверь (ключ не нужен) сверху 2.jpg"),
+    rootProject.file("docs/research/dungeon-screenshots/в подземелье, закрытая дверь (ключ не нужен) сверху 3.jpg"),
+    rootProject.file("docs/research/dungeon-screenshots/в подземелье, закрытая дверь (ключ не нужен) снизу.jpg"),
+    rootProject.file("docs/research/dungeon-screenshots/в подземелье, закрытая дверь (ключ не нужен) снизу 2.jpg"),
+    rootProject.file("docs/research/dungeon-screenshots/в подземелье, закрытые двери (ключ не нужен) справа и слева.jpg"),
+    rootProject.file("docs/research/dungeon-screenshots/в подземелье, закрытая дверь (нужен ключ) снизу.jpg"),
+    rootProject.file("docs/research/dungeon-screenshots/в подземелье, сундук сверху.jpg"),
+    rootProject.file("docs/research/dungeon-screenshots/в подземелье, сундук слева.jpg"),
+    rootProject.file("docs/research/dungeon-screenshots/в подземелье, сундук справа.jpg"),
+    rootProject.file("docs/research/dungeon-screenshots/Окно сундука (сокровище) с 1 вещью.jpg"),
+    rootProject.file("docs/research/dungeon-screenshots/окно сундука (сокровище) с 2 вещами.jpg"),
+    rootProject.file("docs/research/dungeon-screenshots/Окно сундука (сокровище) с 3 вещами.jpg"),
+)
 val generatedDungeonEntrySourceDir = layout.buildDirectory.dir("generated/source/dungeonEntryTemplates/main")
 val generatedDungeonEntrySourceFile = generatedDungeonEntrySourceDir.map {
     it.file("com/nonamebelow/bot/automation/DungeonEntryTemplateBank.kt")
@@ -122,7 +138,7 @@ val generatedDungeonEntrySourceFile = generatedDungeonEntrySourceDir.map {
 val generatedDungeonEntryTestResourcesDir = layout.buildDirectory.dir("generated/testResources/dungeonEntryReferences")
 
 val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplates") {
-    inputs.files(dungeonEntryReferenceFiles)
+    inputs.files(dungeonEntryReferenceFiles + dungeonMinimapReferenceFiles)
     outputs.file(generatedDungeonEntrySourceFile)
     outputs.dir(generatedDungeonEntryTestResourcesDir)
 
@@ -221,6 +237,34 @@ val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplate
             File(testResourcesDir, "entry-reference-$index.rgba.gz.b64")
                 .writeText(Base64.getEncoder().encodeToString(compressed.toByteArray()))
         }
+
+        // Real minimap screenshots are reduced to their exact analyzer ROI and generated
+        // as JVM test resources. Full-screen originals stay in docs/ and never enter the APK.
+        val minimapImages = dungeonMinimapReferenceFiles.map { file ->
+            check(file.isFile) { "Missing minimap reference screenshot: ${file.path}" }
+            val image = ImageIO.read(file)
+                ?: error("Unsupported or unreadable minimap reference: ${file.path}")
+            require(image.width == 1220 && image.height == 2712) {
+                "Unexpected minimap reference dimensions for ${file.name}: ${image.width}x${image.height}"
+            }
+            image
+        }
+        minimapImages.forEachIndexed { index, image ->
+            val left = (image.width * 0.049f).toInt().coerceIn(0, image.width - 1)
+            val top = (image.height * 0.734f).toInt().coerceIn(0, image.height - 1)
+            val right = (image.width * 0.246f).toInt().coerceIn(left + 1, image.width)
+            val bottom = (image.height * 0.830f).toInt().coerceIn(top + 1, image.height)
+            val crop = image.getSubimage(left, top, right - left, bottom - top)
+            val cropFile = File(testResourcesDir, "minimap-reference-$index.png")
+            check(ImageIO.write(crop, "png", cropFile)) { "Cannot write ${cropFile.path}" }
+            File(testResourcesDir, "minimap-reference-$index.properties").writeText(
+                "frameWidth=${image.width}\nframeHeight=${image.height}\nleft=$left\ntop=$top\n",
+            )
+        }
+        dungeonMinimapReferenceFiles.takeLast(3).forEachIndexed { index, file ->
+            file.copyTo(File(testResourcesDir, "reward-reference-$index.jpg"), overwrite = true)
+        }
+
     }
 }
 
