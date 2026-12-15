@@ -14,6 +14,76 @@ import kotlin.test.assertTrue
 class GameAutomationEngineTest {
 
     @Test
+    fun unknownFramesCannotMutateFloorCoverageOrSemanticGraph() = runBlocking {
+        var now = 1_000L
+        var floorSessionId = 0L
+        val coverage = FloorCoverageTracker()
+        val untrustedEvidence = FloorCoverageEvidence(
+            objectives = listOf(FloorObjective("room:unknown-frame", FloorObjectiveKind.ROOM, GridPoint(4, 5), FloorObjectiveStatus.COMPLETED)),
+            frontierScanComplete = true,
+            stairsConfirmedReachable = true,
+        )
+        val recognizer = object : GameScreenRecognizer, SemanticFloorSessionAwareRecognizer {
+            override fun updateSemanticFloorSession(floorSessionId: Long) { this.floorSessionId = floorSessionId }
+            override suspend fun recognize(frame: ScreenFrame) = GameObservation(
+                state = GameState.UNKNOWN, stateConfidence = 0f, targets = emptyList(),
+                capturedAtMillis = frame.capturedAtMillis, frameWidth = 100, frameHeight = 100,
+                floorCoverageEvidence = untrustedEvidence,
+                semanticObservations = listOf(SemanticCandidateObservation(
+                    floorSessionId, SemanticNodeKind.ROOM, "room:unknown-frame", GridPoint(4, 5),
+                    SemanticEvidence(frame.capturedAtMillis, SemanticEvidenceState.CONFIRMED, 1f, frame.capturedAtMillis, "test-detector"),
+                )),
+            )
+        }
+        val engine = GameAutomationEngine(
+            recognizer, GameAutomationPolicy(), RecordingInput(), AutomationEventSink {}, { now },
+            floorCoverageTracker = coverage,
+        )
+        engine.start()
+        engine.process(frame(now))
+        now += 1_000L
+        engine.process(frame(now))
+        assertTrue(coverage.objectives.isEmpty(), "UNKNOWN evidence must not enter the floor ledger")
+        assertTrue(!coverage.isFullClearSatisfied, "UNKNOWN evidence must not authorize FULL_CLEAR")
+        assertTrue(engine.semanticGraphSnapshot().nodes.isEmpty(), "UNKNOWN evidence must not create semantic nodes")
+    }
+
+    @Test
+    fun combatFramesCannotAddNewFloorObjectivesOrSemanticNodes() = runBlocking {
+        var now = 1_000L
+        var floorSessionId = 0L
+        val coverage = FloorCoverageTracker()
+        val untrustedEvidence = FloorCoverageEvidence(
+            objectives = listOf(FloorObjective("room:combat-frame", FloorObjectiveKind.ROOM, GridPoint(7, 8), FloorObjectiveStatus.COMPLETED)),
+            frontierScanComplete = true,
+            stairsConfirmedReachable = true,
+        )
+        val recognizer = object : GameScreenRecognizer, SemanticFloorSessionAwareRecognizer {
+            override fun updateSemanticFloorSession(floorSessionId: Long) { this.floorSessionId = floorSessionId }
+            override suspend fun recognize(frame: ScreenFrame) = GameObservation(
+                state = GameState.COMBAT, stateConfidence = 0.96f, targets = emptyList(),
+                capturedAtMillis = frame.capturedAtMillis, frameWidth = 100, frameHeight = 100,
+                floorCoverageEvidence = untrustedEvidence,
+                semanticObservations = listOf(SemanticCandidateObservation(
+                    floorSessionId, SemanticNodeKind.ROOM, "room:combat-frame", GridPoint(7, 8),
+                    SemanticEvidence(frame.capturedAtMillis, SemanticEvidenceState.CONFIRMED, 1f, frame.capturedAtMillis, "test-detector"),
+                )),
+            )
+        }
+        val engine = GameAutomationEngine(
+            recognizer, GameAutomationPolicy(), RecordingInput(), AutomationEventSink {}, { now },
+            floorCoverageTracker = coverage,
+        )
+        engine.start()
+        engine.process(frame(now))
+        now += 1_000L
+        engine.process(frame(now))
+        assertTrue(coverage.objectives.isEmpty(), "COMBAT evidence must not enter the floor ledger")
+        assertTrue(!coverage.isFullClearSatisfied, "COMBAT evidence must not authorize FULL_CLEAR")
+        assertTrue(engine.semanticGraphSnapshot().nodes.isEmpty(), "COMBAT evidence must not create semantic nodes")
+    }
+
+    @Test
     fun semanticGraphConfirmsOnTwoFramesSurvivesCombatAndResetsOnlyOnConfirmedFloorChange() = runBlocking {
         var now = 1_000L
         var identity = requireNotNull(FloorHudTextParser.parse("T2", "I", "/10", 0.95f))
