@@ -318,8 +318,8 @@ class DoorPassageAnalyzer(
 
     private companion object {
         const val DEFAULT_SCAN_STEP = 16
-        const val CANDIDATE_SCORE_THRESHOLD = 0.62f
-        const val CONFIRMED_SCORE_THRESHOLD = 0.84f
+        const val CANDIDATE_SCORE_THRESHOLD = 0.78f
+        const val CONFIRMED_SCORE_THRESHOLD = 0.81f
         const val MINIMUM_PATCH_VARIANCE = 2f
         const val MAX_MATCHES_PER_TEMPLATE = 4
         const val OVERLAP_IOU = 0.22f
