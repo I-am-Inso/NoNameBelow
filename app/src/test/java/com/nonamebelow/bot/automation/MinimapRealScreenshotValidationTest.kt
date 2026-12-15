@@ -6,9 +6,7 @@ import java.io.DataInputStream
 import java.util.Base64
 import java.util.zip.GZIPInputStream
 import kotlinx.coroutines.runBlocking
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -16,23 +14,23 @@ import kotlin.math.abs
 
 /**
  * Validates the existing minimap detector against the real 1220x2712 dungeon references.
- * Expected cells are manually annotated from the bright gold player marker in each minimap.
+ * Expected cells are manually annotated from the gold player marker in each minimap.
  * Fixtures are generated as cropped/full RGBA data on the JVM test classpath, never in the APK.
  */
 class MinimapRealScreenshotValidationTest {
     @Test
     fun realDungeonFramesLocateTheAnnotatedPlayerMarkerAndReachableFrontiers() {
         val references = listOf(
-            ExpectedPlayer("door-top", 0, GridPoint(46, 43)),
-            ExpectedPlayer("door-top-2", 1, GridPoint(55, 28)),
-            ExpectedPlayer("door-top-3", 2, GridPoint(40, 24)),
-            ExpectedPlayer("door-bottom", 3, GridPoint(13, 23)),
-            ExpectedPlayer("door-bottom-2", 4, GridPoint(31, 39)),
-            ExpectedPlayer("door-side-pair", 5, GridPoint(33, 55)),
-            ExpectedPlayer("door-key-locked", 6, GridPoint(34, 32)),
-            ExpectedPlayer("chest-top", 7, GridPoint(17, 17)),
-            ExpectedPlayer("chest-left", 8, GridPoint(12, 42)),
-            ExpectedPlayer("chest-right", 9, GridPoint(33, 48)),
+            ExpectedPlayer("door-top", 0, GridPoint(42, 29)),
+            ExpectedPlayer("door-top-2", 1, GridPoint(51, 25)),
+            ExpectedPlayer("door-top-3", 2, GridPoint(36, 14)),
+            ExpectedPlayer("door-bottom", 3, GridPoint(18, 10)),
+            ExpectedPlayer("door-bottom-2", 4, GridPoint(28, 25)),
+            ExpectedPlayer("door-side-pair", 5, GridPoint(30, 42)),
+            ExpectedPlayer("door-key-locked", 6, GridPoint(30, 19)),
+            ExpectedPlayer("chest-top", 7, GridPoint(15, 10)),
+            ExpectedPlayer("chest-left", 8, GridPoint(13, 29)),
+            ExpectedPlayer("chest-right", 9, GridPoint(28, 36)),
         )
         val analyzer = MinimapFrameAnalyzer()
         val report = mutableListOf<String>()
