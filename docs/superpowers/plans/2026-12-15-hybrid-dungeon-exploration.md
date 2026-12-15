@@ -70,7 +70,7 @@ Do not create the optional semantic-observation files if an equivalent existing 
 
 - [ ] **Step 1: Write failing tests** named `fullClearRejectsBlockedObjective`, `fullClearRejectsUncertainObjective`, `fullClearRejectsDiscoveredAndInProgressObjectives`, `fullClearRequiresFrontierExhaustionAndReachableStairs`, `fullClearAcceptsOnlyAllCompletedRequiredObjectives`, and `fastExitRemainsDistinctFromFullClear`. Assert each unresolved status blocks descent even when stairs are reachable.
 - [ ] **Step 2: Run the focused test** with `.\gradlew.bat :app:testDebugUnitTest --tests "*FloorCoverageTrackerTest"`. Expected: new strict-gate tests fail against current implementation.
-- [ ] **Step 3: Implement the strict gate** in `FloorCoverageTracker.canDescend`. For FULL_CLEAR require a non-empty required objective set, frontier scan complete, stairs reachable, and every required objective COMPLETED. Add explicit required/optional metadata only if existing product semantics require it; do not infer requiredness from objective kind. Preserve FAST_EXIT as an explicit early-exit mode.
+- [ ] **Step 3: Implement the strict gate** in `FloorCoverageTracker.canDescend`. Add `val required: Boolean = true` to `FloorObjective` (default true preserves fail-closed behavior for existing call sites). For FULL_CLEAR require a non-empty required objective set, frontier scan complete, stairs reachable, and every required objective COMPLETED. Optional objectives do not block descent but remain visible in the ledger and must never be counted as required-clear evidence. Preserve FAST_EXIT as an explicit early-exit mode.
 - [ ] **Step 4: Run focused and neighboring tests.** Expected: all `FloorCoverageTrackerTest` cases pass; no test treats BLOCKED/UNCERTAIN as cleared.
 - [ ] **Step 5: Commit** as `fix: require strict objective completion before full-clear descent`.
 
@@ -85,9 +85,12 @@ Do not create the optional semantic-observation files if an equivalent existing 
 - `enum class SemanticRelationKind { CONNECTS_TO, LOCATED_IN, APPROACHES, LEADS_TO }`
 - `enum class SemanticEvidenceState { CANDIDATE, CONFIRMED, ABSENT, AMBIGUOUS }`
 - `data class SemanticEvidence(val sourceFrameId: Long, val state: SemanticEvidenceState, val quality: Float, val observedAtMillis: Long, val detectorId: String)`
+- `data class SemanticCandidateObservation(val floorSessionId: Long, val kind: SemanticNodeKind, val associationKey: String, val cell: GridPoint?, val evidence: SemanticEvidence)`
+- `data class FloorSemanticGraphSnapshot(val floorSessionId: Long, val nodes: List<SemanticNode>, val edges: List<SemanticEdge>)`
 - `data class SemanticNode(val id: String, val kind: SemanticNodeKind, val floorSessionId: Long, val cell: GridPoint?, val status: FloorObjectiveStatus, val evidence: List<SemanticEvidence>)`
 - `data class SemanticEdge(val fromId: String, val toId: String, val kind: SemanticRelationKind)`
-- `class FloorSemanticGraph { fun observeCandidate(...); fun confirm(...); fun connect(...); fun snapshot(): FloorSemanticGraphSnapshot; fun resetForNewFloor(floorSessionId: Long) }`
+- `class FloorSemanticGraph(initialFloorSessionId: Long) { fun observe(observation: SemanticCandidateObservation): SemanticNode?; fun connect(edge: SemanticEdge): Boolean; fun snapshot(): FloorSemanticGraphSnapshot; fun resetForNewFloor(floorSessionId: Long) }`
+- `observe` accepts only CONFIRMED detector evidence, requires two distinct sourceFrameId values with the same floorSessionId/kind/associationKey before creating a confirmed node, and returns null for candidate/absent/ambiguous evidence. Node IDs are deterministic within a floor session from kind + associationKey.
 - IDs are floor-session scoped and stable after confirmation; ambiguous evidence cannot merge entities or create actionable tap targets.
 
 - [ ] **Step 1: Write failing tests** for `ambiguousEvidenceDoesNotCreateConfirmedNode`, `twoIndependentFramesCanConfirmCandidate`, `confirmedNodeSurvivesWeakerLaterObservation`, `sameRoomObservationsMergeOnlyWithStableAssociation`, `differentRoomsDoNotMergeByTitleAlone`, `edgesRequireConfirmedEndpoints`, and `newFloorResetClearsOnlyFloorLocalGraph`.
