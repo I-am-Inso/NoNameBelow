@@ -404,6 +404,11 @@ class GameAutomationEngineTest {
             targetPoint = NormalizedPoint(0.68f, 0.43f),
             routeLength = 4,
             minimapTargetPoint = NormalizedPoint(0.18f, 0.79f),
+            routeCells = (start.x..goal.x).map { GridPoint(it, start.y) },
+            routeCellClasses = List(5) { MinimapCellClass.WALKABLE },
+            routeCellConfidences = List(5) { 0.90f },
+            minimapDestinationCell = goal,
+            sourceFrameTimestampMillis = timestamp,
         ),
     )
 
