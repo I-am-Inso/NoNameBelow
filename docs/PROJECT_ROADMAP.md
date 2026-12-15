@@ -1,3 +1,15 @@
+## 2026-12-15 — Dungeon screenshot reference folder prepared
+
+- Created `docs/research/dungeon-screenshots/README.md` in commit `cdd93ba525541c6f683b3120667f30b0dfc8fb1f`.
+- This is the dedicated upload location for original full-screen gameplay screenshots used to study the minimap, player position, rooms/corridors, doors, chests and before/after interactions.
+- The README defines filename examples, recommends preserving original resolution and the full screen, and asks for positive plus hard-negative examples. It explicitly keeps this dataset separate from Android assets/APK packaging.
+- Existing dungeon-entry menu references remain in `docs/assets/reference/`; they are not substitutes for door/chest/minimap gameplay samples.
+- No application code, tests, dependencies or APK changed. No device/game verification is applicable to this repository-preparation change.
+- Branch: `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 remains OPEN/DRAFT, PR #9 remains OPEN/DRAFT. No PR was merged, closed or retargeted.
+- Next: upload the original gameplay screenshots into the new folder; then inventory and analyze the set before implementing any door/chest/minimap detector.
+
+---
+
 ## Development update — 2026-12-15: correct frontier movement input
 
 - **Re-analysis correction:** the earlier suspected planner bug that could select the current player cell as its own frontier was not valid: `FrontierRoutePlanner` already excludes `start` with `current != start`. Unknown minimap cells are deliberately not route destinations. Frontier exploration is intended to approach the boundary with a game-field direction tap.
