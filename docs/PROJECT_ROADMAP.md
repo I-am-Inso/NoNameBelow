@@ -783,3 +783,16 @@ The user's follow-up confirms that the bot correctly identifies the screens and 
 - **Status:** design document is awaiting user approval. No application code, dependency, implementation plan, APK or release was changed/created for this feature. No device/game test was performed.
 - **Current active line:** PR #10 OPEN/DRAFT, base PR #9; PR #9 OPEN/DRAFT. No PR merged, closed or retargeted.
 - **Next step:** user reviews and approves the design; only then prepare the detailed implementation plan. No code before approval of both design and plan.
+
+## 2026-12-15 — Variant B approved; implementation plan prepared
+
+- User confirmed the recommended **variant B** direction and clarified the two existing movement surfaces: (1) tap the main game field to direct the character toward/reveal a frontier, and (2) tap the minimap to run to a destination **only inside the revealed/open area**.
+- The design now makes the distinction normative: `MAP_FRONTIER` is a game-field action; `MINIMAP_DESTINATION` requires the destination and every route cell to be confirmed WALKABLE at the current map revision, with valid minimap-ROI geometry. Unknown/fogged minimap cells are never tap targets. If route evidence is missing, the bot waits/pauses rather than guessing.
+- Design: `docs/superpowers/specs/2026-12-15-hybrid-dungeon-exploration-design.md`, latest clarification/required-objective commit `b4a713ec6ee9abd30472bad720cc1f0c0f41d120` (initial draft `1b6f0459549c5d212b45adaa9494297ac4b7bbf6`; movement clarification `18dba169f35828cca034e35398742eaa2c63ce77`).
+- Detailed plan: `docs/superpowers/plans/2026-12-15-hybrid-dungeon-exploration.md`, latest commit `a2ba6a675d01efe316fddbd94c6ecb1c3f1f47fd`. It starts with strict FULL_CLEAR gate tests, then semantic graph, explicit validation of both movement modes, engine lifecycle integration, evidence-backed room/passage recognition, chest lifecycle, stairs/descent and supervised device verification.
+- The plan preserves the current movement/input stack. Existing `FrontierRoutePlanner` BFS already routes only through confirmed WALKABLE cells; existing `GameAutomationPolicy` already selects game-field clicks for short frontier approaches and minimap taps for long routes. The plan strengthens the proposal contract so a minimap tap cannot rely on endpoint-only evidence.
+- Objectives are required by default; optional status must be explicit. FULL_CLEAR cannot pass with DISCOVERED, IN_PROGRESS, BLOCKED or UNCERTAIN required objectives.
+- **Status:** design and plan documents only; no Kotlin/app code, dependency, APK or release changed. No phone/game test performed. The user has not yet approved the implementation plan.
+- **Branch/PR:** `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, base `feature/minimap-navigation-reliability`; PR #9 remains its open predecessor. No PR merged/closed/retargeted.
+- **CI:** previous docs CI #673 PASS on `a4e1801`; CI #675 for the intermediate design-only commit was cancelled by a subsequent push; CI #676 for the initial plan commit was running at last check. Recheck CI for the latest head before any code work.
+- **Next:** user reviews the plan and chooses execution method (native implementation in this session or task-by-task subagent-driven implementation). Do not change application code until the plan is approved.
