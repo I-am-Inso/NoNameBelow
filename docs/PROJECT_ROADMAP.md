@@ -1,3 +1,14 @@
+## Development update — 2026-12-15: reduce expanded overlay footprint
+
+- **User feedback:** the expanded panel remained visually oversized after the button glyphs were reduced.
+- **Root cause:** the header still reserved 112 dp for the screen label and 40 dp for collapse, while the two action controls occupied a separate 48 dp row; outer padding was also 4 dp on every side.
+- **Implemented:** narrowed the one-line screen label to 68 dp, retained the 40 dp collapse target and 48 dp Start/Pause + Stop touch targets, and reduced outer padding to 2 dp. The expanded panel is now approximately **112×92 dp** before optional details, versus approximately 160×100 dp previously. Main visible button bodies remain 26×26 dp; details remain opt-in.
+- **Accessibility/safety:** the primary action targets remain 48×48 dp. The panel stays a single draggable overlay; no changes to focus guard, emergency Stop, or game-input pass-through.
+- **App commit:** `d19a034e9587d868296a7cf5542e44bfc74930b6`.
+- **Verification:** source-level dimension review only at this point; fresh CI and APK build are required. Physical-device layout and touch usability are not yet verified.
+- **Next:** inspect CI for this exact commit, then install the resulting APK and verify the compact panel on the phone. Continue supervised movement validation separately.
+---
+
 ## Development update — 2026-12-15: compact controls and first bounded movement input
 
 - **Overlay correction:** replaced font-dependent Unicode button labels (which rendered as empty squares on the user's phone) with Canvas-drawn play, pause, stop and collapse glyphs. Visible control bodies are approximately 26×26 dp; clickable areas remain 48×48 dp for accessibility.
