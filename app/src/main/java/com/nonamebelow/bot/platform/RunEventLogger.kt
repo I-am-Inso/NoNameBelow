@@ -2,6 +2,7 @@ package com.nonamebelow.bot.platform
 
 import com.nonamebelow.bot.automation.AutomationEvent
 import java.io.File
+import java.io.OutputStream
 
 /** Bounded JSONL event journal. Call from Dispatchers.IO; never stores screen frames. */
 class RunEventLogger(private val directory: File, private val maximumBytes: Long = 512L * 1024L) {
@@ -20,6 +21,10 @@ class RunEventLogger(private val directory: File, private val maximumBytes: Long
         }
         active.appendText(line, Charsets.UTF_8)
     }
+
+    /** Snapshot both journal segments while excluding an in-flight append. */
+    @Synchronized
+    fun exportTo(output: OutputStream): Boolean = RunEventLogExporter(directory).exportTo(output)
 
     private fun escape(value: String): String = buildString(value.length) {
         value.forEach { c ->

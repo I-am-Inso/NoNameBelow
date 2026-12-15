@@ -1,6 +1,7 @@
 package com.nonamebelow.bot.platform
 
 import android.app.Service
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
@@ -18,6 +19,7 @@ import java.io.File
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.content.FileProvider
 import com.nonamebelow.bot.automation.AutomationEvent
 import com.nonamebelow.bot.automation.AutomationEventSink
 import com.nonamebelow.bot.automation.DungeonScreenRecognizer
@@ -200,6 +202,7 @@ class FloatingBotOverlayService : Service() {
         resumeButton = smallButton("Старт") { startOrResumeFromUser() }
         controls.addView(resumeButton, buttonParams())
         controls.addView(smallButton("Стоп") { stopBot() }, buttonParams())
+        controls.addView(smallButton("Лог") { shareRunLog() }, buttonParams())
         root.addView(controls)
 
         overlay = root
@@ -432,6 +435,43 @@ class FloatingBotOverlayService : Service() {
                 }
             }
         }
+    }
+
+    private fun shareRunLog() {
+        try {
+            val exportDirectory = File(cacheDir, "diagnostics")
+            if (!exportDirectory.exists() && !exportDirectory.mkdirs()) {
+                error("Не удалось создать каталог экспорта")
+            }
+            val exportFile = File(exportDirectory, "run-events-export.jsonl")
+            val exported = exportFile.outputStream().buffered().use(runEventLogger::exportTo)
+            if (!exported) {
+                BotControlRuntime.publishDiagnostic("Журнал пока пуст — сначала запусти бота")
+                refreshControls()
+                return
+            }
+            val uri = FileProvider.getUriForFile(
+                this,
+                "$packageName.fileprovider",
+                exportFile,
+            )
+            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = ClipData.newUri(contentResolver, "Журнал No Name Below Bot", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            startActivity(
+                Intent.createChooser(sendIntent, "Отправить журнал бота")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            BotControlRuntime.publishDiagnostic("Журнал JSONL подготовлен для отправки")
+        } catch (error: Exception) {
+            BotControlRuntime.publishDiagnostic(
+                "Не удалось экспортировать журнал: ${error.message ?: error.javaClass.simpleName}",
+            )
+        }
+        refreshControls()
     }
 
     private fun stopBot() {
