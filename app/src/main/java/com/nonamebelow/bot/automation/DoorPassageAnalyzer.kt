@@ -83,6 +83,8 @@ class DoorPassageAnalyzer(
         val template: DoorPassageTemplate,
         val x: Int,
         val y: Int,
+        val width: Int,
+        val height: Int,
         val score: Float,
     )
 
@@ -95,6 +97,7 @@ class DoorPassageAnalyzer(
     }
 
     fun analyze(frame: ScreenFrame): List<DoorPassageDetection> {
+        val scale = validatedScale(frame) ?: return emptyList()
         val region = PixelRegion.fromNormalized(
             frameWidth = frame.width,
             frameHeight = frame.height,
@@ -104,7 +107,7 @@ class DoorPassageAnalyzer(
             bottom = FIELD_BOTTOM,
         )
         val sampleBuffer = IntArray(DoorPassageTemplate.TEMPLATE_SAMPLE_COUNT)
-        val matches = templates.flatMap { scanTemplate(frame, region, it, sampleBuffer) }
+        val matches = templates.flatMap { scanTemplate(frame, region, it, sampleBuffer, scale) }
         return suppressOverlaps(matches, frame.width, frame.height)
             .sortedWith(compareByDescending<DoorPassageDetection> { statePriority(it.state) }
                 .thenByDescending { it.confidence })
@@ -158,29 +161,33 @@ class DoorPassageAnalyzer(
         region: PixelRegion,
         prepared: PreparedTemplate,
         sampleBuffer: IntArray,
+        scale: Float,
     ): List<RawMatch> {
         val template = prepared.source
-        if (template.sourceWidth >= region.width || template.sourceHeight >= region.height) return emptyList()
-        val lastX = region.left + region.width - template.sourceWidth
-        val lastY = region.top + region.height - template.sourceHeight
+        val scaledWidth = (template.sourceWidth * scale).roundToInt().coerceAtLeast(2)
+        val scaledHeight = (template.sourceHeight * scale).roundToInt().coerceAtLeast(2)
+        if (scaledWidth >= region.width || scaledHeight >= region.height) return emptyList()
+        val lastX = region.left + region.width - scaledWidth
+        val lastY = region.top + region.height - scaledHeight
+        val step = (scanStep * scale).roundToInt().coerceAtLeast(2)
         val candidates = mutableListOf<RawMatch>()
 
         var y = region.top
         while (y <= lastY) {
             var x = region.left
             while (x <= lastX) {
-                val centerX = x + template.sourceWidth / 2
-                val centerY = y + template.sourceHeight / 2
+                val centerX = x + scaledWidth / 2
+                val centerY = y + scaledHeight / 2
                 if (isInsideMinimap(frame, centerX, centerY)) {
                     x += scanStep
                     continue
                 }
-                val score = correlation(frame, x, y, template, prepared.normalized, sampleBuffer)
+                val score = correlation(frame, x, y, scaledWidth, scaledHeight, prepared.normalized, sampleBuffer)
                 if (score >= candidateScoreThreshold) {
-                    val candidate = RawMatch(template, x, y, score)
+                    val candidate = RawMatch(template, x, y, scaledWidth, scaledHeight, score)
                     val nearbyIndex = candidates.indexOfFirst {
-                        abs(it.x - x) <= maxOf(24, template.sourceWidth / 3) &&
-                            abs(it.y - y) <= maxOf(24, template.sourceHeight / 3)
+                        abs(it.x - x) <= maxOf((24 * scale).roundToInt(), scaledWidth / 3) &&
+                            abs(it.y - y) <= maxOf((24 * scale).roundToInt(), scaledHeight / 3)
                     }
                     if (nearbyIndex >= 0) {
                         if (score > candidates[nearbyIndex].score) candidates[nearbyIndex] = candidate
@@ -192,9 +199,9 @@ class DoorPassageAnalyzer(
                         if (weakest != null) candidates.removeAt(weakest)
                     }
                 }
-                x += scanStep
+                x += step
             }
-            y += scanStep
+            y += step
         }
         return candidates
     }
@@ -203,7 +210,8 @@ class DoorPassageAnalyzer(
         frame: ScreenFrame,
         left: Int,
         top: Int,
-        template: DoorPassageTemplate,
+        width: Int,
+        height: Int,
         normalizedTemplate: FloatArray,
         sampleBuffer: IntArray,
     ): Float {
@@ -211,11 +219,11 @@ class DoorPassageAnalyzer(
         var sum = 0f
         var sampleIndex = 0
         for (row in 0 until DoorPassageTemplate.TEMPLATE_SAMPLE_HEIGHT) {
-            val y = top + ((row + 0.5f) * template.sourceHeight /
-                DoorPassageTemplate.TEMPLATE_SAMPLE_HEIGHT).toInt().coerceIn(0, template.sourceHeight - 1)
+            val y = top + ((row + 0.5f) * height /
+                DoorPassageTemplate.TEMPLATE_SAMPLE_HEIGHT).toInt().coerceIn(0, height - 1)
             for (column in 0 until DoorPassageTemplate.TEMPLATE_SAMPLE_WIDTH) {
-                val x = left + ((column + 0.5f) * template.sourceWidth /
-                    DoorPassageTemplate.TEMPLATE_SAMPLE_WIDTH).toInt().coerceIn(0, template.sourceWidth - 1)
+                val x = left + ((column + 0.5f) * width /
+                    DoorPassageTemplate.TEMPLATE_SAMPLE_WIDTH).toInt().coerceIn(0, width - 1)
                 val value = gray(frame, x, y).toInt()
                 sampleBuffer[sampleIndex++] = value
                 sum += value
@@ -259,14 +267,22 @@ class DoorPassageAnalyzer(
         return PreparedTemplate(template, values)
     }
 
+    private fun validatedScale(frame: ScreenFrame): Float? {
+        val scaleX = frame.width.toFloat() / REFERENCE_WIDTH
+        val scaleY = frame.height.toFloat() / REFERENCE_HEIGHT
+        if (!scaleX.isFinite() || !scaleY.isFinite() || scaleX <= 0f || scaleY <= 0f) return null
+        if (abs(scaleX - scaleY) > maxOf(scaleX, scaleY) * MAX_SCALE_AXIS_DELTA) return null
+        return (scaleX + scaleY) / 2f
+    }
+
     private fun suppressOverlaps(
         matches: List<RawMatch>,
         frameWidth: Int,
         frameHeight: Int,
     ): List<DoorPassageDetection> {
         val candidates = matches.map { match ->
-            val width = match.template.sourceWidth
-            val height = match.template.sourceHeight
+            val width = match.width
+            val height = match.height
             val state = if (match.score >= confirmedScoreThreshold) {
                 match.template.state
             } else {
@@ -323,6 +339,9 @@ class DoorPassageAnalyzer(
     }
 
     private companion object {
+        const val REFERENCE_WIDTH = 1220f
+        const val REFERENCE_HEIGHT = 2712f
+        const val MAX_SCALE_AXIS_DELTA = 0.015f
         const val DEFAULT_SCAN_STEP = 16
         const val CANDIDATE_SCORE_THRESHOLD = 0.78f
         const val CONFIRMED_SCORE_THRESHOLD = 0.81f
