@@ -5,6 +5,7 @@ import java.io.ByteArrayInputStream
 import java.io.DataInputStream
 import java.util.Base64
 import java.util.zip.GZIPInputStream
+import kotlin.math.abs
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -15,18 +16,16 @@ class TreasureRewardAnalyzerTest {
 
     @Test
     fun allThreeRealRewardLayoutsExposeTheirOwnContinueButtonGeometry() {
+        val expectedButtonCenterY = listOf(0.728f, 0.758f, 0.789f)
         val detections = (0..2).map { index ->
             val frame = loadFrame("reward-reference-$index")
             val detection = assertNotNullAndReturn(analyzer.analyze(frame))
-            assertTrue("layout $index confidence=${'${'}detection.confidence}", detection.confidence >= 0.80f)
-            assertTrue("layout $index x=${'${'}detection.continuePoint.x}", detection.continuePoint.x in 0.45f..0.55f)
-            assertTrue("layout $index y=${'${'}detection.continuePoint.y}", detection.continuePoint.y in 0.68f..0.84f)
+            assertTrue("layout $index confidence=${detection.confidence}", detection.confidence >= 0.80f)
+            assertTrue("layout $index x=${detection.continuePoint.x}", detection.continuePoint.x in 0.45f..0.55f)
+            assertTrue("layout $index y=${detection.continuePoint.y}", abs(detection.continuePoint.y - expectedButtonCenterY[index]) <= 0.015f)
             detection
         }
-        assertTrue(
-            "Continue button must follow the variable-height reward layout: ${'${'}detections.map { it.continuePoint.y }}",
-            detections.map { (it.continuePoint.y * 1_000f).toInt() }.distinct().size == 3,
-        )
+        assertTrue(detections.map { (it.continuePoint.y * 1_000f).toInt() }.distinct().size == 3)
     }
 
     @Test
@@ -65,9 +64,7 @@ class TreasureRewardAnalyzerTest {
         val encoded = requireNotNull(javaClass.getResourceAsStream("/$stem.rgba.gz.b64")) {
             "Missing generated fixture $stem"
         }.bufferedReader().use { it.readText() }
-        return DataInputStream(
-            GZIPInputStream(ByteArrayInputStream(Base64.getDecoder().decode(encoded))),
-        ).use { data ->
+        return DataInputStream(GZIPInputStream(ByteArrayInputStream(Base64.getDecoder().decode(encoded)))).use { data ->
             val width = data.readInt()
             val height = data.readInt()
             val left = data.readInt()
