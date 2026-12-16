@@ -1,3 +1,21 @@
+## 2026-12-16 — First actionable door-interaction loop
+
+- **Implementation commit:** `dcd9108d15be86ac2e1da8c0823fdd33d3fd0882` on `fix/dungeon-entry-loading-and-overlay-safety`.
+- Added current-frame normalized target geometry to semantic observations and graph nodes. Ordinary closed doors and open-passage detections carry a tap point; a key-locked door deliberately carries no ordinary tap point.
+- The engine now promotes a door to an actionable target only after the semantic graph confirms the same object on two independent frames. The policy prioritizes this confirmed door over another frontier movement and sends one tap to its current-frame center.
+- After dispatch, the engine waits for a new nearby open-passage node. The evidence must contain at least two independent frames and **every evidence frame must be newer than the tap**; already-known passage nodes are excluded. A confirmed relation is recorded as `DOOR --LEADS_TO--> PASSAGE`.
+- Door attempts are bounded per floor and screen region to prevent a small camera/object shift from causing repeated taps. If the postcondition is not observed before timeout, the bot pauses instead of blindly retrying. Combat cancels an interrupted attempt safely.
+- **Tests added:** policy prioritizes a confirmed door; ordinary closed-door target geometry is preserved; locked doors have no ordinary tap point; one-frame detections cannot trigger taps; post-tap passage evidence confirms the graph relation; pre-tap passage evidence cannot confirm opening; shifted duplicate detections do not trigger another tap; unconfirmed interaction pauses without repeating.
+- **CI:** push [#929](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49712504741) and PR [#930](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49712511392) both PASS, including Kotlin core checks and Android unit tests.
+- **APK:** [`ci-build-929-1`](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-929-1), [direct download](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-929-1/app-debug.apk), 33,417,371 bytes, SHA-256 `ffd5fab389abe665844067a692befd1c4ef9a9f9f705790348b2d5360625c127`. Built and published after CI PASS; **not installed or tested on a phone/game session**.
+- **Important limitations:** this is a door-click and visual-postcondition slice, not yet a complete approach/pathfinding solution. There is no reliable screen-space player anchor to calculate the distance/direction to a door, so the action taps the detected door center directly; whether the game auto-approaches from that tap is unverified. The open-arch reference is not a same-door before/after pair, so the two-frame passage observation is a conservative visual postcondition, not proof of causal opening on a real device. Chest geometry is now carried in semantic observations, but `CHEST_INTERACT` and reward-modal recognition are still not wired. Existing frontier movement/direction calibration and full-floor exploration remain incomplete.
+- **PR state:** PR #10 remains OPEN/DRAFT with this branch as its head; PR #9 remains OPEN/DRAFT. No PR was merged, closed or retargeted.
+- **Next:** install this APK on the Redmi Note 10 Pro and run a bounded test with one ordinary closed door. Check for `DOOR_INTERACTION_DISPATCHED`, then either `DOOR_OPEN_CONFIRMED` or `DOOR_INTERACTION_UNCONFIRMED`. Export the JSONL log; use the observed behavior to implement the missing approach step and then wire chest/reward interaction.
+
+See [ADR-009](adr/ADR-009-confirmed-door-interaction.md) for the interaction contract and its limits.
+
+---
+
 ## 2026-12-15 — Real minimap validation on the 13 dungeon screenshots
 
 - Added `MinimapRealScreenshotValidationTest.kt` and extended the Gradle test-fixture generator. It uses 10 real gameplay minimap crops plus all 3 full-screen treasure-reward frames as negative examples. Original JPEGs remain in `docs/research/dungeon-screenshots/`; generated RGBA fixtures live only under the build test-resource directory and are not packaged into the app APK.
