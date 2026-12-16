@@ -71,12 +71,19 @@ class GameAutomationEngine(
     private var postconditionRetryExpectedState: GameState? = null
     private var postconditionRetryCount = 0
     private var semanticFloorSessionSequence = 0L
+    private val attemptedDoorInteractions = linkedSetOf<String>()
+    private var pendingDoorInteractionNodeId: String? = null
+    private var pendingDoorInteractionStartedAtMillis: Long? = null
+    private var pendingDoorPreexistingPassageIds: Set<String> = emptySet()
+    private var lastSemanticTargetId: String? = null
     private var lastObservedState: GameState? = null
 
     fun semanticGraphSnapshot(): FloorSemanticGraphSnapshot = semanticGraph.snapshot()
 
     private fun resetSemanticFloorSession() {
         semanticFloorSessionSequence++
+        attemptedDoorInteractions.clear()
+        clearPendingDoorInteraction()
         semanticGraph.resetForNewFloor(semanticFloorSessionSequence)
         (recognizer as? SemanticFloorSessionAwareRecognizer)
             ?.updateSemanticFloorSession(semanticFloorSessionSequence)
@@ -128,6 +135,7 @@ class GameAutomationEngine(
         lastTargetPoint = null
         lastTargetActionAtMillis = null
         lastSourcePlayerCell = null
+        lastSemanticTargetId = null
     }
 
     suspend fun stop(reason: String = "Остановлен пользователем") {
@@ -140,11 +148,25 @@ class GameAutomationEngine(
         pendingActionStartedAtMillis = null
         pendingSinceMillis = null
         pendingSourceState = null
+        clearPendingDoorInteraction()
         initialTapCandidateState = null
         resetPostconditionRetries()
         input.stop()
         events.record(AutomationEvent("BOT_STOPPED", reason, clockMillis()))
     }
+
+    private fun clearPendingDoorInteraction() {
+        pendingDoorInteractionNodeId = null
+        pendingDoorInteractionStartedAtMillis = null
+        pendingDoorPreexistingPassageIds = emptySet()
+    }
+
+    private fun sameSemanticRegion(
+        first: com.nonamebelow.bot.platform.NormalizedPoint?,
+        second: com.nonamebelow.bot.platform.NormalizedPoint?,
+    ): Boolean = first != null && second != null &&
+        kotlin.math.abs(first.x - second.x) <= DOOR_PASSAGE_MATCH_TOLERANCE &&
+        kotlin.math.abs(first.y - second.y) <= DOOR_PASSAGE_MATCH_TOLERANCE
 
     private fun resetPostconditionRetries() {
         postconditionRetryTarget = null
@@ -177,7 +199,7 @@ class GameAutomationEngine(
             when (floorIdentityTracker.observe(observation.floorHudReading)) {
                 FloorIdentityUpdate.INITIALIZED -> events.record(AutomationEvent("FLOOR_IDENTITY_INITIALIZED", floorIdentityTracker.currentIdentity.toString(), now))
                 FloorIdentityUpdate.TRANSITION_CONFIRMED -> {
-                    if (pendingPlayerCell != null || pendingExpectedState != null) {
+                    if (pendingPlayerCell != null || pendingExpectedState != null || pendingDoorInteractionNodeId != null) {
                         input.cancelPendingAction()
                         pendingPlayerCell = null
                         pendingSourcePlayerCell = null
@@ -209,6 +231,7 @@ class GameAutomationEngine(
         lastObservedState = observation.state
         // Only a positively classified dungeon map frame may mutate floor-local
         // objectives or semantic memory. Other screens can carry stale recognizer output.
+        val actionableDoorTargets = linkedMapOf<String, DetectedTarget>()
         if (observation.state == GameState.FLOOR_MAP) {
             observation.floorCoverageEvidence?.let(floorCoverageTracker::applyEvidence)
             observation.semanticObservations.forEach { semanticObservation ->
@@ -223,6 +246,18 @@ class GameAutomationEngine(
                         it.kind == semanticObservation.kind && it.associationKey == semanticObservation.associationKey
                     }
                     val node = semanticGraph.observe(semanticObservation)
+                    if (node?.kind == SemanticNodeKind.DOOR &&
+                        semanticObservation.evidence.state == SemanticEvidenceState.CONFIRMED &&
+                        semanticObservation.targetPoint != null &&
+                        node.id !in attemptedDoorInteractions
+                    ) {
+                        actionableDoorTargets[node.id] = DetectedTarget(
+                            kind = GameTarget.DOOR_INTERACT,
+                            point = semanticObservation.targetPoint,
+                            confidence = semanticObservation.evidence.quality,
+                            semanticNodeId = node.id,
+                        )
+                    }
                     if (node != null && !alreadyPresent) {
                         when (node.kind) {
                             SemanticNodeKind.ROOM -> floorCoverageTracker.discover(node.id, FloorObjectiveKind.ROOM, node.cell)
@@ -263,10 +298,15 @@ class GameAutomationEngine(
                 now,
             ))
         }
+        val decisionObservation = if (actionableDoorTargets.isEmpty()) {
+            observation
+        } else {
+            observation.copy(targets = observation.targets + actionableDoorTargets.values)
+        }
         val observationDetail = buildString {
             append("state=${observation.state} confidence=${observation.stateConfidence}")
             append(" frame=${observation.frameWidth}x${observation.frameHeight} ageMs=${age}")
-            append(" targets=").append(observation.targets.joinToString(prefix = "[", postfix = "]") {
+            append(" targets=").append(decisionObservation.targets.joinToString(prefix = "[", postfix = "]") {
                 "${it.kind}@${it.point}#${it.confidence}"
             })
             observation.navigationProposal?.let { proposal ->
@@ -329,7 +369,8 @@ class GameAutomationEngine(
         }
 
         if (observation.state == GameState.COMBAT || observation.state == GameState.COMBAT_RESULT) {
-            val hasPendingAction = pendingPlayerCell != null || pendingExpectedState != null
+            val interruptedDoorId = pendingDoorInteractionNodeId
+            val hasPendingAction = pendingPlayerCell != null || pendingExpectedState != null || interruptedDoorId != null
             if (hasPendingAction) {
                 val source = pendingSourcePlayerCell
                 val destination = pendingPlayerCell
@@ -338,6 +379,8 @@ class GameAutomationEngine(
                     navigationTracker.cancelExpectedTransition(source, destination)
                 }
                 input.cancelPendingAction()
+                if (interruptedDoorId != null) attemptedDoorInteractions.remove(interruptedDoorId)
+                clearPendingDoorInteraction()
                 pendingExpectedState = null
                 pendingSourceState = null
                 resetPostconditionRetries()
@@ -350,6 +393,7 @@ class GameAutomationEngine(
                 lastTargetPoint = null
                 lastTargetActionAtMillis = null
                 lastSourcePlayerCell = null
+                lastSemanticTargetId = null
                 events.record(
                     AutomationEvent(
                         "COMBAT_INTERRUPTED_ACTION",
@@ -380,6 +424,39 @@ class GameAutomationEngine(
                 observation,
                 BotCommand.Wait("Ожидание завершения загрузки подземелья"),
             )
+        }
+
+        val pendingDoorId = pendingDoorInteractionNodeId
+        if (pendingDoorId != null) {
+            val startedAt = pendingDoorInteractionStartedAtMillis
+            val snapshot = semanticGraph.snapshot()
+            val doorNode = snapshot.nodes.firstOrNull { it.id == pendingDoorId }
+            val openedPassage = snapshot.nodes.firstOrNull { passage ->
+                passage.kind == SemanticNodeKind.PASSAGE &&
+                    passage.id !in pendingDoorPreexistingPassageIds &&
+                    sameSemanticRegion(doorNode?.targetPoint, passage.targetPoint) &&
+                    startedAt != null &&
+                    passage.evidence.any { it.observedAtMillis > startedAt }
+            }
+            if (openedPassage != null) {
+                events.record(AutomationEvent(
+                    "DOOR_OPEN_CONFIRMED",
+                    "door=$pendingDoorId passage=${openedPassage.id} frames=${openedPassage.evidence.map { it.sourceFrameId }.distinct()}",
+                    now,
+                ))
+                clearPendingDoorInteraction()
+            } else if (startedAt != null && now - startedAt >= postconditionTimeoutMillis) {
+                halted = true
+                val reason = "Открытие двери $pendingDoorId не подтверждено новым проходом; повторное касание запрещено"
+                events.record(AutomationEvent("DOOR_INTERACTION_UNCONFIRMED", reason, now))
+                clearPendingDoorInteraction()
+                return AutomationResult(observation, BotCommand.Pause(reason))
+            } else {
+                return AutomationResult(
+                    observation,
+                    BotCommand.Wait("Ожидание визуального подтверждения открытия выбранной двери"),
+                )
+            }
         }
 
         val pendingTransitionExpectedState = pendingExpectedState
@@ -514,7 +591,7 @@ class GameAutomationEngine(
         if (stableProposal != null && pendingPlayerCell == null) {
             navigationTracker.observe(stableProposal.start, stableProposal.mapRevision)
         }
-        val command = policy.decide(observation)
+        val command = policy.decide(decisionObservation)
         events.record(AutomationEvent("POLICY_DECISION", when (command) {
             is BotCommand.Tap -> "TAP target=${command.target} point=${command.point} expected=${command.expectedState} source=${command.sourcePlayerCell} destination=${command.expectedPlayerCell}"
             is BotCommand.Wait -> "WAIT reason=${command.reason}"
@@ -566,6 +643,7 @@ class GameAutomationEngine(
         val previousTargetAt = lastTargetActionAtMillis
         if (command.target == lastTarget && command.point == lastTargetPoint &&
             command.sourcePlayerCell == lastSourcePlayerCell &&
+            command.semanticNodeId == lastSemanticTargetId &&
             previousTargetAt != null && now - previousTargetAt < 5_000L
         ) {
             halted = true
@@ -602,8 +680,32 @@ class GameAutomationEngine(
             lastTargetPoint = command.point
             lastTargetActionAtMillis = now
             lastSourcePlayerCell = command.sourcePlayerCell
-            pendingExpectedState = if (command.expectedPlayerCell == null) command.expectedState else null
-            if (command.expectedPlayerCell == null) {
+            lastSemanticTargetId = command.semanticNodeId
+            if (command.target == GameTarget.DOOR_INTERACT) {
+                val semanticNodeId = command.semanticNodeId
+                if (semanticNodeId == null) {
+                    halted = true
+                    return AutomationResult(observation, BotCommand.Pause("Нельзя нажать дверь без подтверждённого узла графа"))
+                }
+                pendingDoorInteractionNodeId = semanticNodeId
+                pendingDoorInteractionStartedAtMillis = now
+                pendingDoorPreexistingPassageIds = semanticGraph.snapshot().nodes
+                    .filter { it.kind == SemanticNodeKind.PASSAGE }
+                    .map { it.id }
+                    .toSet()
+                attemptedDoorInteractions += semanticNodeId
+                pendingExpectedState = null
+                pendingSourceState = null
+                pendingSinceMillis = now
+                resetPostconditionRetries()
+                events.record(AutomationEvent(
+                    "DOOR_INTERACTION_DISPATCHED",
+                    "door=$semanticNodeId point=${command.point} frame=${observation.frameWidth}x${observation.frameHeight}",
+                    now,
+                ))
+            } else {
+                pendingExpectedState = if (command.expectedPlayerCell == null) command.expectedState else null
+                if (command.expectedPlayerCell == null) {
                 val sameRetryTransition = postconditionRetryTarget == command.target &&
                     postconditionRetryExpectedState == command.expectedState
                 if (!sameRetryTransition) {
@@ -612,8 +714,9 @@ class GameAutomationEngine(
                     postconditionRetryCount = 0
                 }
                 pendingSourceState = observation.state
-            } else {
-                pendingSourceState = null
+                } else {
+                    pendingSourceState = null
+                }
             }
             pendingPlayerCell = command.expectedPlayerCell
             pendingSourcePlayerCell = command.sourcePlayerCell
@@ -623,9 +726,10 @@ class GameAutomationEngine(
             val inputMode = when (command.target) {
                 GameTarget.MAP_FRONTIER -> "GAME_FIELD_TAP"
                 GameTarget.MINIMAP_DESTINATION -> "MINIMAP_TAP"
+                GameTarget.DOOR_INTERACT -> "DOOR_INTERACTION"
                 else -> "TAP"
             }
-            events.record(AutomationEvent("ACTION_DISPATCHED", "mode=$inputMode target=${command.target} framePixels=(${framePoint.x},${framePoint.y}) frame=${framePoint.frameWidth}x${framePoint.frameHeight} normalized=${command.point} expectedState=${command.expectedState} sourceCell=${command.sourcePlayerCell} expectedCell=${command.expectedPlayerCell} verifyIntermediate=${command.verifyIntermediateProgress} mapRevision=${observation.navigationProposal?.mapRevision}", now))
+            events.record(AutomationEvent("ACTION_DISPATCHED", "mode=$inputMode target=${command.target} semanticNode=${command.semanticNodeId} framePixels=(${framePoint.x},${framePoint.y}) frame=${framePoint.frameWidth}x${framePoint.frameHeight} normalized=${command.point} expectedState=${command.expectedState} sourceCell=${command.sourcePlayerCell} expectedCell=${command.expectedPlayerCell} verifyIntermediate=${command.verifyIntermediateProgress} mapRevision=${observation.navigationProposal?.mapRevision}", now))
         } else {
             if (command.target == GameTarget.MAP_FRONTIER && command.sourcePlayerCell != null && command.expectedPlayerCell != null) {
                 navigationTracker.cancelExpectedTransition(command.sourcePlayerCell, command.expectedPlayerCell)
@@ -643,5 +747,6 @@ class GameAutomationEngine(
         const val MAXIMUM_PROGRESS_ACTION_DURATION_MILLIS = 60_000L
         const val MAX_DUNGEON_ENTRY_WAIT_MILLIS = 45_000L
         const val MAX_POSTCONDITION_RETRIES = 2
+        const val DOOR_PASSAGE_MATCH_TOLERANCE = 0.035f
     }
 }
