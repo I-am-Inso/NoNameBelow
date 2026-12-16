@@ -15,7 +15,7 @@ class TreasureRewardAnalyzerTest {
     private val analyzer = TreasureRewardAnalyzer()
 
     @Test
-    fun allThreeRealRewardLayoutsExposeTheirOwnContinueButtonGeometry() {
+    fun allThreeRealChestLootLayoutsExposeTheirOwnContinueButtonGeometry() {
         val expectedButtonCenterY = listOf(0.728f, 0.758f, 0.789f)
         val detections = (0..2).map { index ->
             val frame = loadFrame("reward-reference-$index")
@@ -29,19 +29,19 @@ class TreasureRewardAnalyzerTest {
     }
 
     @Test
-    fun minimapDoorAndWorldChestFramesAreHardNegatives() {
+    fun minimapDoorAndWorldChestFramesAreHardNegativesForChestLootModal() {
         val negatives = buildList {
             addAll((0..12).map { "minimap-reference-$it" })
             addAll((0..6).map { "door-reference-$it" })
             addAll((0..2).map { "chest-reference-$it" })
         }
         for (stem in negatives) {
-            assertNull("$stem must not be recognized as a reward modal", analyzer.analyze(loadFrame(stem)))
+            assertNull("$stem must not be recognized as a chest-loot modal", analyzer.analyze(loadFrame(stem)))
         }
     }
 
     @Test
-    fun rewardModalFlowsThroughExistingRecognizerAndPolicyAsContinueOnly() = kotlinx.coroutines.runBlocking {
+    fun chestLootModalFlowsThroughExistingRecognizerAndPolicyAsContinueOnly() = kotlinx.coroutines.runBlocking {
         val observation = DungeonScreenRecognizer().recognize(loadFrame("reward-reference-1"))
         assertTrue(observation.state == GameState.CHEST_REWARD)
         assertTrue(observation.navigationProposal == null)

@@ -24,7 +24,8 @@ class GameAutomationPolicy(
             GameState.DUNGEON_ENTRY_MENU -> tap(observation, GameTarget.DESCEND_DUNGEON, GameState.FLOOR_MAP)
             GameState.DUNGEON_ENTRY_LOCKED -> BotCommand.Wait("Подземелье закрыто; ожидаю доступного входа")
             GameState.MINIMAP_CLOSED -> tap(observation, GameTarget.MINIMAP_TOGGLE, GameState.FLOOR_MAP)
-            GameState.CHEST_REWARD -> tap(observation, GameTarget.REWARD_CONTINUE, GameState.FLOOR_MAP)
+            // Only the confirmed chest-loot modal uses this action; ordinary combat rewards are automatic.
+            GameState.CHEST_REWARD -> tap(observation, GameTarget.REWARD_CONTINUE, GameState.FLOOR_MAP, MINIMUM_CHEST_LOOT_CONTINUE_CONFIDENCE)
             GameState.FLOOR_EXIT -> tap(observation, GameTarget.FLOOR_EXIT, GameState.ROUTE_SELECTION)
             GameState.ROUTE_SELECTION -> tap(observation, GameTarget.CROSSED_SWORDS_ROUTE, GameState.FLOOR_MAP)
             GameState.RUN_RESULT -> {
@@ -111,8 +112,8 @@ class GameAutomationPolicy(
         }
     }
 
-    private fun tap(observation: GameObservation, target: GameTarget, expectedState: GameState): BotCommand {
-        val detected = observation.target(target, minimumTargetConfidence)
+    private fun tap(observation: GameObservation, target: GameTarget, expectedState: GameState, minimumConfidence: Float = minimumTargetConfidence): BotCommand {
+        val detected = observation.target(target, minimumConfidence)
             ?: return BotCommand.Pause("Не найден безопасный элемент управления: $target")
         return BotCommand.Tap(target, detected.point, expectedState)
     }

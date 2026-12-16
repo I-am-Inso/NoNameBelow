@@ -39,6 +39,32 @@ class GameAutomationPolicyTest {
     }
 
     @Test
+    fun chestLootButtonUsesItsDedicatedDetectorConfidenceFloor() {
+        val point = NormalizedPoint(0.5f, 0.758f)
+        val result = policy.decide(observation(GameState.CHEST_REWARD, 0.96f,
+            DetectedTarget(GameTarget.REWARD_CONTINUE, point, 0.8142806f)))
+        val tap = assertIs<BotCommand.Tap>(result)
+        assertEquals(GameTarget.REWARD_CONTINUE, tap.target)
+        assertEquals(point, tap.point)
+        assertEquals(GameState.FLOOR_MAP, tap.expectedState)
+    }
+
+    @Test
+    fun chestLootButtonBelowDetectorConfidenceFloorFailsClosed() {
+        val result = policy.decide(observation(GameState.CHEST_REWARD, 0.96f,
+            DetectedTarget(GameTarget.REWARD_CONTINUE, NormalizedPoint(0.5f, 0.758f), 0.799f)))
+        assertIs<BotCommand.Pause>(result)
+    }
+
+    @Test
+    fun automaticCombatRewardsNeverTriggerChestLootInput() {
+        val rewardLikeTarget = DetectedTarget(GameTarget.REWARD_CONTINUE, NormalizedPoint(0.5f, 0.758f), 0.99f)
+        for (state in listOf(GameState.COMBAT, GameState.COMBAT_RESULT)) {
+            assertIs<BotCommand.Wait>(policy.decide(observation(state, 0.96f, rewardLikeTarget)))
+        }
+    }
+
+    @Test
     fun confirmedDoorInteractionTakesPriorityOverAnotherFrontierMove() {
         val doorPoint = NormalizedPoint(0.43f, 0.38f)
         val proposal = NavigationProposal(
