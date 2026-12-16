@@ -1,6 +1,7 @@
 package com.nonamebelow.bot.automation
 
 import com.nonamebelow.bot.platform.ScreenFrame
+import com.nonamebelow.bot.platform.NormalizedPoint
 import kotlin.math.abs
 import kotlin.math.sqrt
 import kotlin.math.roundToInt
@@ -126,6 +127,7 @@ class ChestAnalyzer(
                 kind = SemanticNodeKind.CHEST,
                 associationKey = "chest:$xBucket:$yBucket",
                 cell = null,
+                targetPoint = NormalizedPoint(detection.bounds.centerX, detection.bounds.centerY),
                 evidence = SemanticEvidence(
                     sourceFrameId = frame.capturedAtMillis,
                     state = if (detection.confidence >= confirmedThreshold) {
