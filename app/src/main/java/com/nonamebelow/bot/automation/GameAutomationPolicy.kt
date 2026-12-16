@@ -39,6 +39,17 @@ class GameAutomationPolicy(
     }
 
     private fun navigationDecision(observation: GameObservation): BotCommand {
+        val confirmedDoor = observation.target(GameTarget.DOOR_INTERACT, minimumTargetConfidence)
+        if (confirmedDoor != null) {
+            val nodeId = confirmedDoor.semanticNodeId
+                ?: return BotCommand.Pause("У двери отсутствует подтверждённая идентичность графа")
+            return BotCommand.Tap(
+                target = GameTarget.DOOR_INTERACT,
+                point = confirmedDoor.point,
+                expectedState = GameState.FLOOR_MAP,
+                semanticNodeId = nodeId,
+            )
+        }
         val proposal = observation.navigationProposal
             ?: return BotCommand.Wait("Ожидание двух стабильных кадров с игроком на мини-карте")
         if (!proposal.reachable) return BotCommand.Pause("Нет подтверждённого проходимого маршрута к цели")
