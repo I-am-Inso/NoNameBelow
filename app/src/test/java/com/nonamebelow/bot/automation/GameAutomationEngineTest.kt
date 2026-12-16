@@ -1244,4 +1244,48 @@ class GameAutomationEngineTest {
         assertEquals(1, input.points.size)
     }
 
+    @Test
+    fun chestRewardContinueIsNotRetriedWhenModalRemainsVisible() = runBlocking {
+        var now = 1_000L
+        val input = RecordingInput()
+        val events = mutableListOf<AutomationEvent>()
+        val recognizer = GameScreenRecognizer { captured ->
+            GameObservation(
+                state = GameState.CHEST_REWARD,
+                stateConfidence = 0.96f,
+                targets = listOf(
+                    DetectedTarget(
+                        GameTarget.REWARD_CONTINUE,
+                        NormalizedPoint(0.5f, 0.78f),
+                        0.8142806f,
+                    ),
+                ),
+                capturedAtMillis = captured.capturedAtMillis,
+                frameWidth = 100,
+                frameHeight = 100,
+            )
+        }
+        val engine = GameAutomationEngine(
+            recognizer = recognizer,
+            policy = GameAutomationPolicy(),
+            input = input,
+            events = AutomationEventSink { events += it },
+            clockMillis = { now },
+            postconditionTimeoutMillis = 2_000L,
+        )
+        engine.start()
+
+        val first = engine.process(frame(now))
+        assertIs<BotCommand.Tap>(first.command)
+        assertEquals(GameTarget.REWARD_CONTINUE, (first.command as BotCommand.Tap).target)
+        assertEquals(1, input.points.size)
+
+        now = 3_100L
+        val timeout = engine.process(frame(now))
+        assertIs<BotCommand.Pause>(timeout.command)
+        assertEquals(1, input.points.size, "a chest Continue button must be tapped at most once per modal")
+        assertTrue(events.any { it.name == "POSTCONDITION_TIMEOUT" })
+        assertTrue(events.none { it.name == "POSTCONDITION_RETRY" })
+    }
+
 }
