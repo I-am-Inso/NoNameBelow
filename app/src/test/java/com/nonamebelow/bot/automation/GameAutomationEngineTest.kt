@@ -723,11 +723,13 @@ class GameAutomationEngineTest {
     fun confirmedDoorIsTappedOnceAndRequiresNearbyNewOpenPassageEvidence() = runBlocking {
         var now = 1_000L
         var passageVisible = false
+        var shiftedDoorVisible = false
         val doorPoint = NormalizedPoint(0.43f, 0.38f)
         val input = RecordingInput()
         val events = mutableListOf<AutomationEvent>()
         val recognizer = GameScreenRecognizer { captured ->
             val isPassage = passageVisible
+            val currentDoorPoint = if (shiftedDoorVisible) NormalizedPoint(0.45f, 0.38f) else doorPoint
             GameObservation(
                 state = GameState.FLOOR_MAP,
                 stateConfidence = 0.96f,
@@ -739,9 +741,13 @@ class GameAutomationEngineTest {
                     SemanticCandidateObservation(
                         floorSessionId = 1L,
                         kind = if (isPassage) SemanticNodeKind.PASSAGE else SemanticNodeKind.DOOR,
-                        associationKey = if (isPassage) "open-passage:10:9" else "closed-door:10:9",
+                        associationKey = when {
+                            isPassage -> "open-passage:10:9"
+                            shiftedDoorVisible -> "closed-door:11:9"
+                            else -> "closed-door:10:9"
+                        },
                         cell = null,
-                        targetPoint = doorPoint,
+                        targetPoint = currentDoorPoint,
                         evidence = SemanticEvidence(
                             sourceFrameId = captured.capturedAtMillis,
                             state = SemanticEvidenceState.CONFIRMED,
@@ -784,6 +790,91 @@ class GameAutomationEngineTest {
         assertEquals(1, graph.edges.size)
         assertEquals(SemanticRelationKind.LEADS_TO, graph.edges.single().kind)
         assertEquals(1, input.tapCount, "the same door must not be tapped again after confirmation")
+
+        passageVisible = false
+        shiftedDoorVisible = true
+        now += 1_000L
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        now += 1_000L
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        assertEquals(1, input.tapCount, "a small screen-space shift must not create a second identity for the same door")
+    }
+
+    @Test
+    fun passageEvidencePartlyObservedBeforeDoorTapCannotConfirmOpening() = runBlocking {
+        var now = 1_000L
+        var includePassage = false
+        val doorPoint = NormalizedPoint(0.43f, 0.38f)
+        val events = mutableListOf<AutomationEvent>()
+        val input = RecordingInput()
+        val recognizer = GameScreenRecognizer { captured ->
+            val evidence = mutableListOf(
+                SemanticCandidateObservation(
+                    floorSessionId = 1L,
+                    kind = SemanticNodeKind.DOOR,
+                    associationKey = "closed-door:10:9",
+                    cell = null,
+                    targetPoint = doorPoint,
+                    evidence = SemanticEvidence(
+                        sourceFrameId = captured.capturedAtMillis,
+                        state = SemanticEvidenceState.CONFIRMED,
+                        quality = 0.96f,
+                        observedAtMillis = captured.capturedAtMillis,
+                        detectorId = "door-test",
+                    ),
+                ),
+            )
+            if (includePassage) {
+                evidence += SemanticCandidateObservation(
+                    floorSessionId = 1L,
+                    kind = SemanticNodeKind.PASSAGE,
+                    associationKey = "open-passage:10:9",
+                    cell = null,
+                    targetPoint = doorPoint,
+                    evidence = SemanticEvidence(
+                        sourceFrameId = captured.capturedAtMillis,
+                        state = SemanticEvidenceState.CONFIRMED,
+                        quality = 0.96f,
+                        observedAtMillis = captured.capturedAtMillis,
+                        detectorId = "passage-test",
+                    ),
+                )
+            }
+            GameObservation(
+                state = GameState.FLOOR_MAP,
+                stateConfidence = 0.96f,
+                targets = emptyList(),
+                capturedAtMillis = captured.capturedAtMillis,
+                frameWidth = 100,
+                frameHeight = 100,
+                semanticObservations = evidence,
+            )
+        }
+        val engine = GameAutomationEngine(
+            recognizer = recognizer,
+            policy = GameAutomationPolicy(),
+            input = input,
+            events = AutomationEventSink { events += it },
+            clockMillis = { now },
+        )
+        engine.start()
+
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        includePassage = true
+        now += 1_000L
+        assertIs<BotCommand.Tap>(engine.process(frame(now)).command)
+        now += 1_000L
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        assertTrue(events.none { it.name == "DOOR_OPEN_CONFIRMED" }, "one pre-tap frame cannot count toward an opening postcondition")
+
+        now += 1_000L
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        assertTrue(events.none { it.name == "DOOR_OPEN_CONFIRMED" })
+
+        now += 14_000L
+        assertIs<BotCommand.Pause>(engine.process(frame(now)).command)
+        assertTrue(events.any { it.name == "DOOR_INTERACTION_UNCONFIRMED" })
+        assertEquals(1, input.tapCount)
     }
 
     @Test
