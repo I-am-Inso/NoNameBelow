@@ -72,6 +72,7 @@ class GameAutomationEngine(
     private var postconditionRetryCount = 0
     private var semanticFloorSessionSequence = 0L
     private val attemptedDoorInteractions = linkedSetOf<String>()
+    private val attemptedDoorRegions = linkedMapOf<String, MutableList<com.nonamebelow.bot.platform.NormalizedPoint>>()
     private var pendingDoorInteractionNodeId: String? = null
     private var pendingDoorInteractionStartedAtMillis: Long? = null
     private var pendingDoorPreexistingPassageIds: Set<String> = emptySet()
@@ -83,6 +84,7 @@ class GameAutomationEngine(
     private fun resetSemanticFloorSession() {
         semanticFloorSessionSequence++
         attemptedDoorInteractions.clear()
+        attemptedDoorRegions.clear()
         clearPendingDoorInteraction()
         semanticGraph.resetForNewFloor(semanticFloorSessionSequence)
         (recognizer as? SemanticFloorSessionAwareRecognizer)
@@ -171,6 +173,13 @@ class GameAutomationEngine(
         kotlin.math.abs(first.x - second.x) <= DOOR_PASSAGE_MATCH_TOLERANCE &&
         kotlin.math.abs(first.y - second.y) <= DOOR_PASSAGE_MATCH_TOLERANCE
 
+    private fun sameDoorRegion(
+        first: com.nonamebelow.bot.platform.NormalizedPoint?,
+        second: com.nonamebelow.bot.platform.NormalizedPoint?,
+    ): Boolean = first != null && second != null &&
+        kotlin.math.abs(first.x - second.x) <= DOOR_DUPLICATE_REGION_TOLERANCE &&
+        kotlin.math.abs(first.y - second.y) <= DOOR_DUPLICATE_REGION_TOLERANCE
+
     private fun resetPostconditionRetries() {
         postconditionRetryTarget = null
         postconditionRetryExpectedState = null
@@ -249,10 +258,15 @@ class GameAutomationEngine(
                         it.kind == semanticObservation.kind && it.associationKey == semanticObservation.associationKey
                     }
                     val node = semanticGraph.observe(semanticObservation)
+                    val targetPoint = semanticObservation.targetPoint
+                    val nearAttemptedDoor = targetPoint != null && attemptedDoorRegions.values.any { regions ->
+                        regions.any { attemptedPoint -> sameDoorRegion(attemptedPoint, targetPoint) }
+                    }
                     if (node?.kind == SemanticNodeKind.DOOR &&
                         semanticObservation.evidence.state == SemanticEvidenceState.CONFIRMED &&
-                        semanticObservation.targetPoint != null &&
-                        node.id !in attemptedDoorInteractions
+                        targetPoint != null &&
+                        node.id !in attemptedDoorInteractions &&
+                        !nearAttemptedDoor
                     ) {
                         actionableDoorTargets[node.id] = DetectedTarget(
                             kind = GameTarget.DOOR_INTERACT,
@@ -382,7 +396,10 @@ class GameAutomationEngine(
                     navigationTracker.cancelExpectedTransition(source, destination)
                 }
                 input.cancelPendingAction()
-                if (interruptedDoorId != null) attemptedDoorInteractions.remove(interruptedDoorId)
+                if (interruptedDoorId != null) {
+                    attemptedDoorInteractions.remove(interruptedDoorId)
+                    attemptedDoorRegions.remove(interruptedDoorId)
+                }
                 clearPendingDoorInteraction()
                 pendingExpectedState = null
                 pendingSourceState = null
@@ -439,9 +456,13 @@ class GameAutomationEngine(
                     passage.id !in pendingDoorPreexistingPassageIds &&
                     sameSemanticRegion(doorNode?.targetPoint, passage.targetPoint) &&
                     startedAt != null &&
-                    passage.evidence.any { it.observedAtMillis > startedAt }
+                    passage.evidence.size >= 2 && passage.evidence.all { it.observedAtMillis > startedAt }
             }
             if (openedPassage != null) {
+                openedPassage.targetPoint?.let { passagePoint ->
+                    val attemptedRegions = attemptedDoorRegions.getOrPut(pendingDoorId) { mutableListOf() }
+                    if (attemptedRegions.none { sameDoorRegion(it, passagePoint) }) attemptedRegions += passagePoint
+                }
                 semanticGraph.connect(
                     SemanticEdge(
                         fromId = pendingDoorId,
@@ -704,6 +725,7 @@ class GameAutomationEngine(
                     .map { it.id }
                     .toSet()
                 attemptedDoorInteractions += semanticNodeId
+                attemptedDoorRegions.getOrPut(semanticNodeId) { mutableListOf() }.add(command.point)
                 pendingExpectedState = null
                 pendingSourceState = null
                 pendingSinceMillis = now
@@ -758,5 +780,6 @@ class GameAutomationEngine(
         const val MAX_DUNGEON_ENTRY_WAIT_MILLIS = 45_000L
         const val MAX_POSTCONDITION_RETRIES = 2
         const val DOOR_PASSAGE_MATCH_TOLERANCE = 0.035f
+        const val DOOR_DUPLICATE_REGION_TOLERANCE = 0.06f
     }
 }
