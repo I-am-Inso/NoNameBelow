@@ -1,6 +1,7 @@
 package com.nonamebelow.bot.automation
 
 import com.nonamebelow.bot.platform.ScreenFrame
+import com.nonamebelow.bot.platform.NormalizedPoint
 import kotlin.math.abs
 import kotlin.math.sqrt
 import kotlin.math.roundToInt
@@ -136,6 +137,9 @@ class DoorPassageAnalyzer(
                 kind = kind,
                 associationKey = associationKey,
                 cell = null,
+                targetPoint = if (detection.state == DoorPassageState.CLOSED_DOOR) {
+                    NormalizedPoint(detection.bounds.centerX, detection.bounds.centerY)
+                } else null,
                 evidence = SemanticEvidence(
                     sourceFrameId = frame.capturedAtMillis,
                     state = evidenceState,
