@@ -141,6 +141,9 @@ val generatedDoorPassageSourceFile = generatedDungeonEntrySourceDir.map {
 val generatedChestSourceFile = generatedDungeonEntrySourceDir.map {
     it.file("com/nonamebelow/bot/automation/ChestTemplateBank.kt")
 }
+val generatedTreasureRewardSourceFile = generatedDungeonEntrySourceDir.map {
+    it.file("com/nonamebelow/bot/automation/TreasureRewardTemplateBank.kt")
+}
 val generatedDungeonEntryTestResourcesDir = layout.buildDirectory.dir("generated/testResources/dungeonEntryReferences")
 
 val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplates") {
@@ -148,6 +151,7 @@ val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplate
     outputs.file(generatedDungeonEntrySourceFile)
     outputs.file(generatedDoorPassageSourceFile)
     outputs.file(generatedChestSourceFile)
+    outputs.file(generatedTreasureRewardSourceFile)
     outputs.dir(generatedDungeonEntryTestResourcesDir)
 
     doLast {
@@ -377,6 +381,67 @@ val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplate
         val chestSourceFile = generatedChestSourceFile.get().asFile
         chestSourceFile.parentFile.mkdirs()
         chestSourceFile.writeText(chestSource.toString())
+
+        // Reward modal anchors are sampled from each original 1/2/3-item screenshot.
+        // The title and button are independent descriptors; runtime matching searches
+        // around their layout-specific normalized bands and never taps a fixed coordinate.
+        data class RewardTemplateSpec(
+            val id: String,
+            val imageIndex: Int,
+            val titleCenterY: Float,
+            val continueCenterY: Float,
+        )
+        val rewardSpecs = listOf(
+            RewardTemplateSpec("one-item", 10, 0.307f, 0.728f),
+            RewardTemplateSpec("two-items", 11, 0.278f, 0.758f),
+            RewardTemplateSpec("three-items", 12, 0.249f, 0.789f),
+        )
+        fun sampleRewardAnchor(
+            image: java.awt.image.BufferedImage,
+            centerY: Float,
+            widthFraction: Float,
+            heightFraction: Float,
+        ): ByteArray {
+            val centerX = 0.5f
+            val left = (image.width * (centerX - widthFraction / 2f)).toInt().coerceIn(0, image.width - 1)
+            val top = (image.height * (centerY - heightFraction / 2f)).toInt().coerceIn(0, image.height - 1)
+            val right = (image.width * (centerX + widthFraction / 2f)).toInt().coerceIn(left + 1, image.width)
+            val bottom = (image.height * (centerY + heightFraction / 2f)).toInt().coerceIn(top + 1, image.height)
+            return ByteArray(64 * 10) { index ->
+                val row = index / 64
+                val column = index % 64
+                val x = (left + (column + 0.5f) * (right - left) / 64f).toInt().coerceIn(left, right - 1)
+                val y = (top + (row + 0.5f) * (bottom - top) / 10f).toInt().coerceIn(top, bottom - 1)
+                val rgb = image.getRGB(x, y)
+                val red = (rgb ushr 16) and 0xFF
+                val green = (rgb ushr 8) and 0xFF
+                val blue = rgb and 0xFF
+                ((red * 299 + green * 587 + blue * 114) / 1000).toByte()
+            }
+        }
+        val rewardSource = StringBuilder()
+        rewardSource.appendLine("package com.nonamebelow.bot.automation")
+        rewardSource.appendLine()
+        rewardSource.appendLine("import java.util.Base64")
+        rewardSource.appendLine()
+        rewardSource.appendLine("/** Generated from the three original reward screenshots; do not edit by hand. */")
+        rewardSource.appendLine("internal object TreasureRewardTemplateBank {")
+        rewardSource.appendLine("    val templates: List<TreasureRewardTemplate> = listOf(")
+        rewardSpecs.forEach { spec ->
+            val image = minimapImages[spec.imageIndex]
+            val title = Base64.getEncoder().encodeToString(sampleRewardAnchor(image, spec.titleCenterY, 0.40f, 0.055f))
+            val button = Base64.getEncoder().encodeToString(sampleRewardAnchor(image, spec.continueCenterY, 0.80f, 0.050f))
+            rewardSource.appendLine(
+                "        TreasureRewardTemplate(\"" + spec.id + "\", " + spec.titleCenterY + "f, " +
+                    spec.continueCenterY + "f, decode(\"" + title + "\"), decode(\"" + button + "\")),"
+            )
+        }
+        rewardSource.appendLine("    )")
+        rewardSource.appendLine("    private fun decode(value: String): ByteArray = Base64.getDecoder().decode(value)")
+        rewardSource.appendLine("}")
+        val rewardSourceFile = generatedTreasureRewardSourceFile.get().asFile
+        rewardSourceFile.parentFile.mkdirs()
+        rewardSourceFile.writeText(rewardSource.toString())
 
         fun writeRgbaFixture(
             target: File,
