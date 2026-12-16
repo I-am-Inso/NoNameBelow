@@ -1,3 +1,15 @@
+## 2026-12-16 — treasure reward recognizer implementation in CI
+
+- **Implementation commits:** `4caede4` generates local grayscale descriptors for the three original treasure-reward layouts; `5b34efe` adds `TreasureRewardAnalyzer`; `3906782` routes a positively matched reward modal to one current-frame `REWARD_CONTINUE` target and clears navigation state for that observation.
+- **Detector design:** two independent anchors (the «Сокровище» title and the Continue button) are matched against layout-specific templates. The button point is returned from the current captured frame; the template bank is generated from the original JPEGs and the originals remain outside APK assets. Ambiguous or low-score matches return null.
+- **Tests already committed:** three reward positive fixtures, 23 minimap/door/world-chest hard negatives, and a recognizer→policy contract asserting a single Continue tap expecting FLOOR_MAP. These tests were committed before the production analyzer and previously caused the expected RED CI failure.
+- **Current exact head:** `39067823c1949087cfb4129c0a750d54767ee024`; PR #10 OPEN/DRAFT; PR #9 unchanged OPEN/DRAFT. No merge, close or retarget action.
+- **CI:** push run [#941](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49856259869) is running; Kotlin core checks passed and Android unit tests are in progress. PR run [#942](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49856275841) is queued. No new APK has been published from this head.
+- **Device/game:** not tested on a physical phone. No reward modal interaction, chest collection, movement or complete floor is claimed.
+- **Next:** inspect the focused reward analyzer test results; correct any false-negative/false-positive or compilation issue; require push and PR CI PASS for the exact final head before preparing an APK for the first supervised phone test.
+
+---
+
 ## 2026-12-16 — Android-native product direction and treasure reward recognition
 
 ### Product architecture decision
