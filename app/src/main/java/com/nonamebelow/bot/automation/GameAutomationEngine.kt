@@ -123,6 +123,9 @@ class GameAutomationEngine(
             pendingSinceMillis = now
             pendingActionStartedAtMillis = now
         }
+        if (pendingDoorInteractionNodeId != null) {
+            pendingDoorInteractionStartedAtMillis = now
+        }
         events.record(AutomationEvent("BOT_RESUMED", "Продолжение текущего этажа", now))
     }
 

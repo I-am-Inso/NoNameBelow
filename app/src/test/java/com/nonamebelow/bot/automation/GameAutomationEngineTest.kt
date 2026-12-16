@@ -737,7 +737,7 @@ class GameAutomationEngineTest {
                 frameHeight = 100,
                 semanticObservations = listOf(
                     SemanticCandidateObservation(
-                        floorSessionId = 0L,
+                        floorSessionId = 1L,
                         kind = if (isPassage) SemanticNodeKind.PASSAGE else SemanticNodeKind.DOOR,
                         associationKey = if (isPassage) "open-passage:10:9" else "closed-door:10:9",
                         cell = null,
@@ -797,7 +797,7 @@ class GameAutomationEngineTest {
                 frameHeight = 100,
                 semanticObservations = listOf(
                     SemanticCandidateObservation(
-                        floorSessionId = 0L,
+                        floorSessionId = 1L,
                         kind = SemanticNodeKind.DOOR,
                         associationKey = "closed-door:10:9",
                         cell = null,

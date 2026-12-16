@@ -137,7 +137,9 @@ class DoorPassageAnalyzer(
                 kind = kind,
                 associationKey = associationKey,
                 cell = null,
-                targetPoint = if (detection.state == DoorPassageState.CLOSED_DOOR) {
+                targetPoint = if (detection.state == DoorPassageState.CLOSED_DOOR ||
+                    detection.state == DoorPassageState.OPEN_PASSAGE
+                ) {
                     NormalizedPoint(detection.bounds.centerX, detection.bounds.centerY)
                 } else null,
                 evidence = SemanticEvidence(
