@@ -442,6 +442,13 @@ class GameAutomationEngine(
                     passage.evidence.any { it.observedAtMillis > startedAt }
             }
             if (openedPassage != null) {
+                semanticGraph.connect(
+                    SemanticEdge(
+                        fromId = pendingDoorId,
+                        toId = openedPassage.id,
+                        kind = SemanticRelationKind.LEADS_TO,
+                    ),
+                )
                 events.record(AutomationEvent(
                     "DOOR_OPEN_CONFIRMED",
                     "door=$pendingDoorId passage=${openedPassage.id} frames=${openedPassage.evidence.map { it.sourceFrameId }.distinct()}",

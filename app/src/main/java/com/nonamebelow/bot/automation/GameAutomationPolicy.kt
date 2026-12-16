@@ -5,7 +5,11 @@ class GameAutomationPolicy(
     private val minimumStateConfidence: Float = 0.90f,
     private val minimumTargetConfidence: Float = 0.92f,
 ) {
-    private companion object { const val MINIMAP_TRAVEL_MIN_STEPS = 4 }
+    private companion object {
+        const val MINIMAP_TRAVEL_MIN_STEPS = 4
+        // Door templates already require a confirmed detector score and two independent graph frames.
+        const val MINIMUM_CONFIRMED_DOOR_CONFIDENCE = 0.81f
+    }
     fun decide(observation: GameObservation): BotCommand {
         if (observation.state == GameState.UNKNOWN) {
             return BotCommand.Wait("Экран переходный или не распознан; ожидаю следующий кадр без касаний")
@@ -39,7 +43,7 @@ class GameAutomationPolicy(
     }
 
     private fun navigationDecision(observation: GameObservation): BotCommand {
-        val confirmedDoor = observation.target(GameTarget.DOOR_INTERACT, minimumTargetConfidence)
+        val confirmedDoor = observation.target(GameTarget.DOOR_INTERACT, MINIMUM_CONFIRMED_DOOR_CONFIDENCE)
         if (confirmedDoor != null) {
             val nodeId = confirmedDoor.semanticNodeId
                 ?: return BotCommand.Pause("У двери отсутствует подтверждённая идентичность графа")
