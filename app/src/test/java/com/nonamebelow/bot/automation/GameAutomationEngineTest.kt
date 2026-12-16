@@ -719,6 +719,119 @@ class GameAutomationEngineTest {
         )
     }
 
+    @Test
+    fun confirmedDoorIsTappedOnceAndRequiresNearbyNewOpenPassageEvidence() = runBlocking {
+        var now = 1_000L
+        var passageVisible = false
+        val doorPoint = NormalizedPoint(0.43f, 0.38f)
+        val input = RecordingInput()
+        val events = mutableListOf<AutomationEvent>()
+        val recognizer = GameScreenRecognizer { captured ->
+            val isPassage = passageVisible
+            GameObservation(
+                state = GameState.FLOOR_MAP,
+                stateConfidence = 0.96f,
+                targets = emptyList(),
+                capturedAtMillis = captured.capturedAtMillis,
+                frameWidth = 100,
+                frameHeight = 100,
+                semanticObservations = listOf(
+                    SemanticCandidateObservation(
+                        floorSessionId = 0L,
+                        kind = if (isPassage) SemanticNodeKind.PASSAGE else SemanticNodeKind.DOOR,
+                        associationKey = if (isPassage) "open-passage:10:9" else "closed-door:10:9",
+                        cell = null,
+                        targetPoint = doorPoint,
+                        evidence = SemanticEvidence(
+                            sourceFrameId = captured.capturedAtMillis,
+                            state = SemanticEvidenceState.CONFIRMED,
+                            quality = 0.96f,
+                            observedAtMillis = captured.capturedAtMillis,
+                            detectorId = if (isPassage) "passage-test" else "door-test",
+                        ),
+                    ),
+                ),
+            )
+        }
+        val engine = GameAutomationEngine(
+            recognizer = recognizer,
+            policy = GameAutomationPolicy(),
+            input = input,
+            events = AutomationEventSink { events += it },
+            clockMillis = { now },
+        )
+        engine.start()
+
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        assertEquals(0, input.tapCount, "one frame is not enough to authorize a door interaction")
+
+        now += 1_000L
+        val doorTap = assertIs<BotCommand.Tap>(engine.process(frame(now)).command)
+        assertEquals(GameTarget.DOOR_INTERACT, doorTap.target)
+        assertEquals(doorPoint, doorTap.point)
+        assertTrue(!doorTap.semanticNodeId.isNullOrBlank())
+        assertEquals(1, input.tapCount)
+
+        passageVisible = true
+        now += 1_000L
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        now += 1_000L
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+
+        assertTrue(events.any { it.name == "DOOR_OPEN_CONFIRMED" })
+        assertEquals(1, input.tapCount, "the same door must not be tapped again after confirmation")
+    }
+
+    @Test
+    fun unconfirmedDoorInteractionStopsInsteadOfBlindlyRepeatingTheTap() = runBlocking {
+        var now = 1_000L
+        val doorPoint = NormalizedPoint(0.43f, 0.38f)
+        val input = RecordingInput()
+        val recognizer = GameScreenRecognizer { captured ->
+            GameObservation(
+                state = GameState.FLOOR_MAP,
+                stateConfidence = 0.96f,
+                targets = emptyList(),
+                capturedAtMillis = captured.capturedAtMillis,
+                frameWidth = 100,
+                frameHeight = 100,
+                semanticObservations = listOf(
+                    SemanticCandidateObservation(
+                        floorSessionId = 0L,
+                        kind = SemanticNodeKind.DOOR,
+                        associationKey = "closed-door:10:9",
+                        cell = null,
+                        targetPoint = doorPoint,
+                        evidence = SemanticEvidence(
+                            sourceFrameId = captured.capturedAtMillis,
+                            state = SemanticEvidenceState.CONFIRMED,
+                            quality = 0.96f,
+                            observedAtMillis = captured.capturedAtMillis,
+                            detectorId = "door-test",
+                        ),
+                    ),
+                ),
+            )
+        }
+        val engine = GameAutomationEngine(
+            recognizer = recognizer,
+            policy = GameAutomationPolicy(),
+            input = input,
+            events = AutomationEventSink {},
+            clockMillis = { now },
+        )
+        engine.start()
+
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        now += 1_000L
+        assertIs<BotCommand.Tap>(engine.process(frame(now)).command)
+        assertEquals(1, input.tapCount)
+
+        now += 16_000L
+        assertIs<BotCommand.Pause>(engine.process(frame(now)).command)
+        assertEquals(1, input.tapCount, "timeout must not generate another tap")
+    }
+
     private fun minimapObservation(start: GridPoint, goal: GridPoint, timestamp: Long): GameObservation {
         val routeCells = (start.x..goal.x).map { GridPoint(it, start.y) }
         return GameObservation(

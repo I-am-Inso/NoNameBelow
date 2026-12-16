@@ -62,6 +62,19 @@ class DoorPassageAnalyzerTest {
     }
 
     @Test
+    fun closedDoorSemanticObservationPreservesItsCurrentFrameTapPoint() {
+        val frame = loadFrame("door-reference-0")
+        val detection = analyzer.analyze(frame).first { it.state == DoorPassageState.CLOSED_DOOR }
+        val observation = analyzer.semanticObservations(frame, floorSessionId = 41L)
+            .first { it.kind == SemanticNodeKind.DOOR && it.evidence.state == SemanticEvidenceState.CONFIRMED }
+
+        assertEquals(
+            com.nonamebelow.bot.platform.NormalizedPoint(detection.bounds.centerX, detection.bounds.centerY),
+            observation.targetPoint,
+        )
+    }
+
+    @Test
     fun graphRequiresTwoIndependentFramesForTheSameDetectedDoor() {
         val firstFrame = loadFrame("door-reference-0")
         val first = analyzer.semanticObservations(firstFrame, floorSessionId = 41L)
