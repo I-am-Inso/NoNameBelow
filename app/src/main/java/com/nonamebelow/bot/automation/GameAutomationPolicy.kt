@@ -9,6 +9,9 @@ class GameAutomationPolicy(
         const val MINIMAP_TRAVEL_MIN_STEPS = 4
         // Door templates already require a confirmed detector score and two independent graph frames.
         const val MINIMUM_CONFIRMED_DOOR_CONFIDENCE = 0.81f
+        // The chest modal requires two independent template anchors, each >= 0.80.
+        // This calibrated correlation score is separate from the generic 0.92 target floor.
+        const val MINIMUM_CHEST_LOOT_CONTINUE_CONFIDENCE = 0.80f
     }
     fun decide(observation: GameObservation): BotCommand {
         if (observation.state == GameState.UNKNOWN) {
