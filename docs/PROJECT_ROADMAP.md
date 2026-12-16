@@ -1,3 +1,34 @@
+## 2026-12-16 — Android-native product direction and treasure reward recognition
+
+### Product architecture decision
+
+- User delegated technical choices and confirmed the product requirement: a standalone Android application; no PC-side runtime or framework selection is expected from the user.
+- Chosen architecture: continue the existing Kotlin Android app, MediaProjection (with Android consent) for capture, AccessibilityService for bounded taps, and local on-device recognition/decision-making.
+- Rejected as required runtime dependencies: MaaFramework/MaaFwApp + Shizuku, Python + ADB host, root and cloud vision. They add installation/runtime complexity without solving game-specific recognition and navigation.
+- OpenCV remains optional only if a measured detector improvement justifies the dependency. No external frame transfer or paid cloud model.
+- Product target remains universal Android phones; Redmi Note 10 Pro is the first validation device, not a hard-coded screen profile.
+- Decision records: [ADR-010](adr/ADR-010-native-android-product-architecture.md) and [design spec](superpowers/specs/2026-12-16-native-android-product-direction-design.md).
+
+### Current implementation checkpoint
+
+- Active branch: `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9. Neither PR was merged, closed or retargeted.
+- Branch head before this checkpoint: `38c4bc36567408e19933e650af597816a442afe5`.
+- Door interaction is already implemented in code: two-frame graph confirmation, current-frame tap point, one bounded attempt and post-tap passage evidence. It has not been verified on the physical phone.
+- Latest CI: push #931 and PR #932 PASS for `38c4bc36567408e19933e650af597816a442afe5`.
+- Latest APK: [`ci-build-931-1`](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-931-1), [direct download](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-931-1/app-debug.apk), SHA-256 `aaa76da858ea5ab5e315a5281fd47ed3b16a6abc5b251082033b4d72fbecbb2a`. CI-built, not installed or game-tested.
+- Last confirmed in-game path remains HOME → dungeon-entry menu → loading → FLOOR_MAP. Movement, doors, chests, stairs, full clear and complete run are not confirmed.
+
+### Next implementation slice — treasure reward modal
+
+- Existing code detects world-chest candidates and carries target geometry into the floor semantic graph. Three reward screenshots already exist as full-frame test fixtures and are not packaged as APK assets.
+- Add local recognition for the reward-modal structure and its dynamic Continue button. The button's vertical position changes with one, two or three item rows; derive its target from the current frame.
+- Positive fixtures: three reward-reference frames. Hard negatives: 10 minimap frames, 7 door frames and 3 world-chest frames.
+- Wire a confirmed reward modal to existing `CHEST_REWARD` / `REWARD_CONTINUE` policy path. After Continue, require a fresh `FLOOR_MAP` postcondition before resuming exploration.
+- Do not tap a world chest merely because it was detected. There is no reliable screen-space player-to-chest approach/reachability mapping; arbitrary direct center taps are not accepted.
+- Plan: [2026-12-16 treasure reward recognition](superpowers/plans/2026-12-16-treasure-reward-recognition.md).
+- Device/game verification: pending. Do not claim chest collection or full dungeon completion from screenshot tests or CI.
+
+---
 ## 2026-12-16 — First actionable door-interaction loop
 
 - **Implementation commit:** `dcd9108d15be86ac2e1da8c0823fdd33d3fd0882` on `fix/dungeon-entry-loading-and-overlay-safety`.
