@@ -56,7 +56,7 @@ class GameAutomationPolicyTest {
             observation(
                 GameState.FLOOR_MAP,
                 0.95f,
-                DetectedTarget(GameTarget.DOOR_INTERACT, doorPoint, 0.95f, semanticNodeId = "door:confirmed"),
+                DetectedTarget(GameTarget.DOOR_INTERACT, doorPoint, 0.85f, semanticNodeId = "door:confirmed"),
             ).copy(navigationProposal = proposal),
         )
 

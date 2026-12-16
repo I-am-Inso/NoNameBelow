@@ -46,6 +46,9 @@ class DoorPassageAnalyzerTest {
             "the locked door must not also be exposed as an ordinary interactable door: $detections",
             detections.any { it.state == DoorPassageState.CLOSED_DOOR },
         )
+        val lockedSemantic = analyzer.semanticObservations(loadFrame("door-reference-6"), floorSessionId = 41L)
+            .first { it.kind == SemanticNodeKind.DOOR && it.evidence.state == SemanticEvidenceState.CONFIRMED }
+        assertNull("a locked door must never receive an ordinary tap point", lockedSemantic.targetPoint)
     }
 
     @Test

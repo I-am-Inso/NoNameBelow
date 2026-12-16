@@ -779,6 +779,10 @@ class GameAutomationEngineTest {
         assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
 
         assertTrue(events.any { it.name == "DOOR_OPEN_CONFIRMED" })
+        val graph = engine.semanticGraphSnapshot()
+        assertEquals(setOf(SemanticNodeKind.DOOR, SemanticNodeKind.PASSAGE), graph.nodes.map { it.kind }.toSet())
+        assertEquals(1, graph.edges.size)
+        assertEquals(SemanticRelationKind.LEADS_TO, graph.edges.single().kind)
         assertEquals(1, input.tapCount, "the same door must not be tapped again after confirmation")
     }
 
