@@ -63,7 +63,7 @@ class ChestAnalyzer(
     private val confirmedThreshold: Float = CONFIRMED_THRESHOLD,
 ) {
     private data class Prepared(val template: ChestTemplate, val normalized: FloatArray)
-    private data class Match(val template: ChestTemplate, val x: Int, val y: Int, val score: Float)
+    private data class Match(val template: ChestTemplate, val x: Int, val y: Int, val width: Int, val height: Int, val score: Float)
 
     private val templates = ChestTemplateBank.templates.map { template ->
         val values = FloatArray(template.pixels.size) { (template.pixels[it].toInt() and 0xFF).toFloat() }
@@ -85,6 +85,7 @@ class ChestAnalyzer(
     }
 
     fun analyze(frame: ScreenFrame): List<ChestDetection> {
+        val scale = validatedScale(frame) ?: return emptyList()
         val region = PixelRegion.fromNormalized(
             frameWidth = frame.width,
             frameHeight = frame.height,
@@ -94,7 +95,7 @@ class ChestAnalyzer(
             bottom = FIELD_BOTTOM,
         )
         val buffer = IntArray(ChestTemplate.SAMPLE_COUNT)
-        val matches = templates.flatMap { scan(frame, region, it, buffer) }
+        val matches = templates.flatMap { scan(frame, region, it, buffer, scale) }
         val detections = matches.map { match ->
             ChestDetection(
                 bounds = ChestBounds(
@@ -143,25 +144,28 @@ class ChestAnalyzer(
         }
     }
 
-    private fun scan(frame: ScreenFrame, region: PixelRegion, prepared: Prepared, buffer: IntArray): List<Match> {
+    private fun scan(frame: ScreenFrame, region: PixelRegion, prepared: Prepared, buffer: IntArray, scale: Float): List<Match> {
         val template = prepared.template
-        if (template.sourceWidth >= region.width || template.sourceHeight >= region.height) return emptyList()
-        val lastX = region.left + region.width - template.sourceWidth
-        val lastY = region.top + region.height - template.sourceHeight
+        val scaledWidth = (template.sourceWidth * scale).roundToInt().coerceAtLeast(2)
+        val scaledHeight = (template.sourceHeight * scale).roundToInt().coerceAtLeast(2)
+        if (scaledWidth >= region.width || scaledHeight >= region.height) return emptyList()
+        val lastX = region.left + region.width - scaledWidth
+        val lastY = region.top + region.height - scaledHeight
+        val step = (scanStep * scale).roundToInt().coerceAtLeast(2)
         val result = mutableListOf<Match>()
         var y = region.top
         while (y <= lastY) {
             var x = region.left
             while (x <= lastX) {
-                val cx = x + template.sourceWidth / 2
-                val cy = y + template.sourceHeight / 2
+                val cx = x + scaledWidth / 2
+                val cy = y + scaledHeight / 2
                 if (!insideMinimap(frame, cx, cy)) {
-                    val score = correlation(frame, x, y, template, prepared.normalized, buffer)
+                    val score = correlation(frame, x, y, scaledWidth, scaledHeight, template, prepared.normalized, buffer)
                     if (score >= candidateThreshold) {
-                        val match = Match(template, x, y, score)
+                        val match = Match(template, x, y, scaledWidth, scaledHeight, score)
                         val nearby = result.indexOfFirst {
-                            abs(it.x - x) <= maxOf(24, template.sourceWidth / 3) &&
-                                abs(it.y - y) <= maxOf(24, template.sourceHeight / 3)
+                            abs(it.x - x) <= maxOf((24 * scale).roundToInt(), scaledWidth / 3) &&
+                                abs(it.y - y) <= maxOf((24 * scale).roundToInt(), scaledHeight / 3)
                         }
                         if (nearby >= 0) {
                             if (score > result[nearby].score) result[nearby] = match
@@ -174,9 +178,9 @@ class ChestAnalyzer(
                         }
                     }
                 }
-                x += scanStep
+                x += step
             }
-            y += scanStep
+            y += step
         }
         return result
     }
@@ -185,6 +189,8 @@ class ChestAnalyzer(
         frame: ScreenFrame,
         left: Int,
         top: Int,
+        width: Int,
+        height: Int,
         template: ChestTemplate,
         normalized: FloatArray,
         buffer: IntArray,
@@ -192,11 +198,11 @@ class ChestAnalyzer(
         var sum = 0f
         var index = 0
         for (row in 0 until ChestTemplate.SAMPLE_HEIGHT) {
-            val y = top + ((row + 0.5f) * template.sourceHeight / ChestTemplate.SAMPLE_HEIGHT)
-                .toInt().coerceIn(0, template.sourceHeight - 1)
+            val y = top + ((row + 0.5f) * height / ChestTemplate.SAMPLE_HEIGHT)
+                .toInt().coerceIn(0, height - 1)
             for (column in 0 until ChestTemplate.SAMPLE_WIDTH) {
-                val x = left + ((column + 0.5f) * template.sourceWidth / ChestTemplate.SAMPLE_WIDTH)
-                    .toInt().coerceIn(0, template.sourceWidth - 1)
+                val x = left + ((column + 0.5f) * width / ChestTemplate.SAMPLE_WIDTH)
+                    .toInt().coerceIn(0, width - 1)
                 val offset = (y * frame.width + x) * ScreenFrame.BYTES_PER_PIXEL
                 val red = frame.pixels[offset].toInt() and 0xFF
                 val green = frame.pixels[offset + 1].toInt() and 0xFF
@@ -218,6 +224,14 @@ class ChestAnalyzer(
         return (dot / sqrt(candidateNormSquared)).coerceIn(-1f, 1f)
     }
 
+    private fun validatedScale(frame: ScreenFrame): Float? {
+        val scaleX = frame.width.toFloat() / REFERENCE_WIDTH
+        val scaleY = frame.height.toFloat() / REFERENCE_HEIGHT
+        if (!scaleX.isFinite() || !scaleY.isFinite() || scaleX <= 0f || scaleY <= 0f) return null
+        if (kotlin.math.abs(scaleX - scaleY) > maxOf(scaleX, scaleY) * MAX_SCALE_AXIS_DELTA) return null
+        return (scaleX + scaleY) / 2f
+    }
+
     private fun insideMinimap(frame: ScreenFrame, x: Int, y: Int): Boolean =
         x >= frame.width * MINIMAP_LEFT && x <= frame.width * MINIMAP_RIGHT &&
             y >= frame.height * MINIMAP_TOP && y <= frame.height * MINIMAP_BOTTOM
@@ -235,6 +249,9 @@ class ChestAnalyzer(
     }
 
     private companion object {
+        const val REFERENCE_WIDTH = 1220f
+        const val REFERENCE_HEIGHT = 2712f
+        const val MAX_SCALE_AXIS_DELTA = 0.015f
         const val DEFAULT_SCAN_STEP = 16
         const val CANDIDATE_THRESHOLD = 0.76f
         const val CONFIRMED_THRESHOLD = 0.88f
