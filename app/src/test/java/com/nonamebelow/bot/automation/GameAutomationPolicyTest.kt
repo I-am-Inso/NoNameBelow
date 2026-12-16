@@ -38,6 +38,35 @@ class GameAutomationPolicyTest {
         assertIs<BotCommand.Pause>(result)
     }
 
+    @Test
+    fun confirmedDoorInteractionTakesPriorityOverAnotherFrontierMove() {
+        val doorPoint = NormalizedPoint(0.43f, 0.38f)
+        val proposal = NavigationProposal(
+            start = GridPoint(4, 5),
+            nextStep = GridPoint(5, 5),
+            goal = GridPoint(7, 5),
+            reachable = true,
+            mapConfidence = 0.90f,
+            playerConfidence = 0.83f,
+            targetConfidence = 0.90f,
+            mapRevision = 42L,
+            targetPoint = NormalizedPoint(0.68f, 0.43f),
+        )
+        val result = policy.decide(
+            observation(
+                GameState.FLOOR_MAP,
+                0.95f,
+                DetectedTarget(GameTarget.DOOR_INTERACT, doorPoint, 0.95f),
+            ).copy(navigationProposal = proposal),
+        )
+
+        val tap = assertIs<BotCommand.Tap>(result)
+        assertEquals(GameTarget.DOOR_INTERACT, tap.target)
+        assertEquals(doorPoint, tap.point)
+        assertEquals(GameState.FLOOR_MAP, tap.expectedState)
+        assertEquals(null, tap.expectedPlayerCell)
+    }
+
     @Test fun confirmedFrontierUsesGameFieldDirectionAndVerifiesOneCellStep() {
         val start = GridPoint(4, 5)
         val goal = GridPoint(7, 5)
