@@ -10,7 +10,7 @@ enum class GameState {
 }
 
 enum class GameTarget {
-    ENTER_DUNGEON, DESCEND_DUNGEON, MINIMAP_TOGGLE, MINIMAP_DESTINATION, MAP_FRONTIER, CHEST_INTERACT, REWARD_CONTINUE,
+    ENTER_DUNGEON, DESCEND_DUNGEON, MINIMAP_TOGGLE, MINIMAP_DESTINATION, MAP_FRONTIER, DOOR_INTERACT, CHEST_INTERACT, REWARD_CONTINUE,
     FLOOR_EXIT, CROSSED_SWORDS_ROUTE, RUN_AGAIN, RETURN_TO_SHELTER,
 }
 
@@ -18,6 +18,8 @@ data class DetectedTarget(
     val kind: GameTarget,
     val point: NormalizedPoint,
     val confidence: Float,
+    /** Stable floor-graph identity; non-null only for a graph-confirmed semantic target. */
+    val semanticNodeId: String? = null,
 ) {
     init { require(confidence.isFinite() && confidence in 0f..1f) }
 }
@@ -97,6 +99,7 @@ sealed interface BotCommand {
         val expectedPlayerCell: GridPoint? = null,
         val sourcePlayerCell: GridPoint? = null,
         val verifyIntermediateProgress: Boolean = false,
+        val semanticNodeId: String? = null,
     ) : BotCommand
 
     data class Wait(val reason: String) : BotCommand
