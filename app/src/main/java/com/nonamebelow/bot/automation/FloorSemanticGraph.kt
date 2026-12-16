@@ -1,5 +1,7 @@
 package com.nonamebelow.bot.automation
 
+import com.nonamebelow.bot.platform.NormalizedPoint
+
 enum class SemanticNodeKind { ROOM, PASSAGE, DOOR, CHEST, STAIRS, POINT_OF_INTEREST }
 enum class SemanticRelationKind { CONNECTS_TO, LOCATED_IN, APPROACHES, LEADS_TO }
 enum class SemanticEvidenceState { CANDIDATE, CONFIRMED, ABSENT, AMBIGUOUS }
@@ -25,6 +27,8 @@ data class SemanticCandidateObservation(
     val associationKey: String,
     val cell: GridPoint?,
     val evidence: SemanticEvidence,
+    /** Current-frame normalized object center; never reused as a stale click coordinate. */
+    val targetPoint: NormalizedPoint? = null,
 ) {
     init {
         require(floorSessionId >= 0L)
@@ -40,6 +44,7 @@ data class SemanticNode(
     val cell: GridPoint?,
     val status: FloorObjectiveStatus,
     val evidence: List<SemanticEvidence>,
+    val targetPoint: NormalizedPoint? = null,
 )
 
 data class SemanticEdge(
@@ -82,6 +87,7 @@ class FloorSemanticGraph(initialFloorSessionId: Long) {
                 val updated = existing.copy(
                     cell = observation.cell ?: existing.cell,
                     evidence = existing.evidence + evidence,
+                    targetPoint = observation.targetPoint ?: existing.targetPoint,
                 )
                 nodes[id] = updated
                 return updated
@@ -103,6 +109,7 @@ class FloorSemanticGraph(initialFloorSessionId: Long) {
             cell = observation.cell,
             status = FloorObjectiveStatus.DISCOVERED,
             evidence = confirmedEvidence,
+            targetPoint = observation.targetPoint,
         )
         nodes[id] = node
         pending.remove(association)
