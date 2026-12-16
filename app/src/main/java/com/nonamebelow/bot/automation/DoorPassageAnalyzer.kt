@@ -179,7 +179,7 @@ class DoorPassageAnalyzer(
                 val centerX = x + scaledWidth / 2
                 val centerY = y + scaledHeight / 2
                 if (isInsideMinimap(frame, centerX, centerY)) {
-                    x += scanStep
+                    x += step
                     continue
                 }
                 val score = correlation(frame, x, y, scaledWidth, scaledHeight, prepared.normalized, sampleBuffer)
