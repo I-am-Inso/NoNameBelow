@@ -589,9 +589,13 @@ class GameAutomationEngine(
                     val sourceState = pendingSourceState
                     val retryKeyMatches = postconditionRetryTarget != null &&
                         postconditionRetryExpectedState == expectedState
+                    // Continue closes a modal. If its postcondition is delayed or missed,
+                    // repeating the tap can act on a different screen; require one attempt only.
+                    val retryAllowed = postconditionRetryTarget != GameTarget.REWARD_CONTINUE
                     if (sourceState != null &&
                         observation.state == sourceState &&
                         retryKeyMatches &&
+                        retryAllowed &&
                         postconditionRetryCount < MAX_POSTCONDITION_RETRIES
                     ) {
                         postconditionRetryCount++
