@@ -48,7 +48,7 @@ class TreasureRewardAnalyzerTest {
         assertTrue(observation.targets.size == 1)
         assertTrue(observation.targets.single().kind == GameTarget.REWARD_CONTINUE)
         val command = GameAutomationPolicy().decide(observation)
-        assertTrue(command is BotCommand.Tap)
+        assertTrue("reward target confidence=${observation.targets.single().confidence}; policy command=$command", command is BotCommand.Tap)
         command as BotCommand.Tap
         assertTrue(command.target == GameTarget.REWARD_CONTINUE)
         assertTrue(command.expectedState == GameState.FLOOR_MAP)
