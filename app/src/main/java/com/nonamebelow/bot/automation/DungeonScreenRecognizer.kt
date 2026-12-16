@@ -14,6 +14,7 @@ class DungeonScreenRecognizer(
     private val entryMenuTextReader: DungeonEntryTextFrameReader? = null,
     private val doorPassageAnalyzer: DoorPassageAnalyzer = DoorPassageAnalyzer(),
     private val chestAnalyzer: ChestAnalyzer = ChestAnalyzer(),
+    private val treasureRewardAnalyzer: TreasureRewardAnalyzer = TreasureRewardAnalyzer(),
 ) : GameScreenRecognizer, NavigationMemoryAwareRecognizer, SemanticFloorSessionAwareRecognizer {
     private var semanticFloorSessionId: Long = 0L
     private var lastSemanticAnalysisAtMillis: Long = Long.MIN_VALUE
@@ -145,6 +146,27 @@ class DungeonScreenRecognizer(
                 return observation(frame, GameState.COMBAT_RESULT, COMBAT_RESULT_CONFIDENCE)
             }
             CombatVisualState.NONE -> Unit
+        }
+
+        val reward = treasureRewardAnalyzer.analyze(frame)
+        if (reward != null) {
+            previousPlayerCell = null
+            stablePlayerFrames = 0
+            return GameObservation(
+                state = GameState.CHEST_REWARD,
+                stateConfidence = REWARD_CONFIDENCE,
+                targets = listOf(
+                    DetectedTarget(
+                        kind = GameTarget.REWARD_CONTINUE,
+                        point = reward.continuePoint,
+                        confidence = reward.confidence,
+                    ),
+                ),
+                capturedAtMillis = frame.capturedAtMillis,
+                frameWidth = frame.width,
+                frameHeight = frame.height,
+                recognitionDiagnostics = "treasure-reward confidence=${reward.confidence}",
+            )
         }
 
         val features = extractFeatures(frame)
@@ -352,6 +374,7 @@ class DungeonScreenRecognizer(
         const val ENTRY_LOCKED_CONFIDENCE = 0.96f
         const val COMBAT_CONFIDENCE = 0.96f
         const val COMBAT_RESULT_CONFIDENCE = 0.96f
+        const val REWARD_CONFIDENCE = 0.96f
         const val HOME_CONFIDENCE = 0.96f
         const val HOME_TARGET_CONFIDENCE = 0.96f
         const val HOME_ENTER_TEXT_MIN = 0.020f
