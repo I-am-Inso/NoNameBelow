@@ -78,6 +78,9 @@ class GameAutomationEngine(
     private var pendingDoorInteractionStartedAtMillis: Long? = null
     private var pendingDoorTapFrameAtMillis: Long? = null
     private var pendingDoorPreexistingPassageIds: Set<String> = emptySet()
+    private var pendingDoorLastSemanticScanFrameAtMillis: Long? = null
+    private var pendingDoorClosedScanCount: Int = 0
+    private var pendingDoorMissingScanCount: Int = 0
     private var lastSemanticTargetId: String? = null
     private var lastObservedState: GameState? = null
 
@@ -168,6 +171,9 @@ class GameAutomationEngine(
         pendingDoorInteractionStartedAtMillis = null
         pendingDoorTapFrameAtMillis = null
         pendingDoorPreexistingPassageIds = emptySet()
+        pendingDoorLastSemanticScanFrameAtMillis = null
+        pendingDoorClosedScanCount = 0
+        pendingDoorMissingScanCount = 0
     }
 
     private fun sameSemanticRegion(
@@ -293,6 +299,39 @@ class GameAutomationEngine(
                         ))
                     }
                 }
+            }
+        }
+        if (observation.state == GameState.FLOOR_MAP &&
+            observation.semanticAnalysisPerformed &&
+            pendingDoorInteractionNodeId != null
+        ) {
+            val pendingNode = semanticGraph.snapshot().nodes.firstOrNull {
+                it.id == pendingDoorInteractionNodeId
+            }
+            val scanFrameAt = observation.capturedAtMillis
+            if (scanFrameAt > (pendingDoorTapFrameAtMillis ?: Long.MAX_VALUE) &&
+                scanFrameAt > (pendingDoorLastSemanticScanFrameAtMillis ?: Long.MIN_VALUE)
+            ) {
+                pendingDoorLastSemanticScanFrameAtMillis = scanFrameAt
+                val stillClosed = observation.semanticObservations.any {
+                    it.kind == SemanticNodeKind.DOOR &&
+                        it.associationKey == pendingNode?.associationKey &&
+                        it.evidence.state == SemanticEvidenceState.CONFIRMED &&
+                        it.evidence.sourceFrameId == scanFrameAt &&
+                        it.evidence.observedAtMillis > (pendingDoorInteractionStartedAtMillis ?: Long.MAX_VALUE)
+                }
+                if (stillClosed) {
+                    pendingDoorClosedScanCount++
+                    pendingDoorMissingScanCount = 0
+                } else {
+                    pendingDoorClosedScanCount = 0
+                    pendingDoorMissingScanCount++
+                }
+                events.record(AutomationEvent(
+                    "DOOR_PRESENCE_SCAN",
+                    "door=$pendingDoorInteractionNodeId frame=$scanFrameAt present=$stillClosed closedScans=$pendingDoorClosedScanCount missingScans=$pendingDoorMissingScanCount",
+                    now,
+                ))
             }
         } else if (observation.state == GameState.FLOOR_EXIT) {
             observation.floorCoverageEvidence?.let { evidence ->
@@ -481,12 +520,8 @@ class GameAutomationEngine(
                 ))
                 clearPendingDoorInteraction()
             } else if (startedAt != null && now - startedAt >= postconditionTimeoutMillis) {
-                val tapFrameAt = pendingDoorTapFrameAtMillis ?: startedAt
-                val freshClosedDoorFrames = doorNode?.evidence.orEmpty().count { evidence ->
-                    evidence.state == SemanticEvidenceState.CONFIRMED &&
-                        evidence.sourceFrameId > tapFrameAt &&
-                        evidence.observedAtMillis > startedAt
-                }
+                val freshClosedDoorFrames = pendingDoorClosedScanCount
+                val missingDoorFrames = pendingDoorMissingScanCount
                 val attempts = doorInteractionAttemptCounts[pendingDoorId] ?: 0
                 if (freshClosedDoorFrames >= REQUIRED_POST_TAP_CLOSED_DOOR_FRAMES &&
                     attempts < MAX_DOOR_INTERACTION_ATTEMPTS
@@ -512,7 +547,7 @@ class GameAutomationEngine(
                 }
                 events.record(AutomationEvent(
                     "DOOR_INTERACTION_UNCONFIRMED",
-                    "$reason freshClosedFrames=$freshClosedDoorFrames attempts=$attempts",
+                    "$reason freshClosedFrames=$freshClosedDoorFrames missingFrames=$missingDoorFrames attempts=$attempts",
                     now,
                 ))
                 clearPendingDoorInteraction()
