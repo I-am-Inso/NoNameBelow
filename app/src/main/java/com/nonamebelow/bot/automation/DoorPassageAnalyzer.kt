@@ -261,12 +261,10 @@ class DoorPassageAnalyzer(
             0f
         }
 
-        // Skip patch comparison only for clearly unrelated windows. A localized
-        // spotlight can lower whole-template correlation below the candidate floor,
-        // even when the wooden panel structure is still present in every local region.
-        if (globalScore < MINIMUM_ILLUMINATION_GLOBAL_SCORE) {
-            return globalScore.coerceIn(-1f, 1f)
-        }
+        // Do not reject a window on whole-template luminance correlation alone:
+        // a localized spotlight can alter enough samples to push that score low
+        // while the four local structural patches still match. The stricter
+        // all-patch guard below remains mandatory for low-global-score candidates.
 
         // A torch/spotlight changes brightness unevenly across a door. Compare four
         // corresponding subregions independently, removing each patch's local mean
