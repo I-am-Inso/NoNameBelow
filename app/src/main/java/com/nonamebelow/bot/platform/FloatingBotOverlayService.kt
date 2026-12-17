@@ -121,9 +121,6 @@ class FloatingBotOverlayService : Service() {
     private var stopJob: Job? = null
     private var lastAnalysisAt = 0L
     private var frameDiagnostics = OverlayFrameDiagnostics()
-    private var panelState = OverlayPanelState()
-    private var screenStatusText: TextView? = null
-    private var detailsText: TextView? = null
     private var toggleRunButton: OverlayIconButton? = null
     private var uploadStatusDot: View? = null
     private val pendingLogWrites = mutableListOf<Job>()
@@ -172,7 +169,7 @@ class FloatingBotOverlayService : Service() {
 
     private fun createOverlay() {
         val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
+            orientation = LinearLayout.HORIZONTAL
             setPadding(dp(2), dp(2), dp(2), dp(2))
             background = roundedBackground(Color.argb(155, 24, 27, 33), 10)
             elevation = dp(8).toFloat()
@@ -190,53 +187,46 @@ class FloatingBotOverlayService : Service() {
     private fun renderOverlayPresentation() {
         val root = overlay as? LinearLayout ?: return
         root.removeAllViews()
-        screenStatusText = null; detailsText = null; toggleRunButton = null; uploadStatusDot = null
-        if (panelState.isCollapsed) {
-            val launcher = TextView(this).apply {
-                text = "●"; textSize = 24f; gravity = Gravity.CENTER
-                setTextColor(Color.rgb(95, 235, 145)); contentDescription = "Открыть управление ботом"
-                minWidth = dp(48); minHeight = dp(48); background = roundedBackground(Color.argb(210, 35, 42, 58), 12)
-                setOnTouchListener(DragTouchListener { panelState = panelState.toggleCollapsed(); renderOverlayPresentation() })
-            }
-            root.addView(launcher, LinearLayout.LayoutParams(dp(48), dp(48))); return
-        }
-        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setOnTouchListener(DragTouchListener()) }
-        screenStatusText = TextView(this).apply {
-            text = OverlayScreenLabel.fromStateName(frameDiagnostics.lastScreenState); textSize = 10f; maxLines = 1
-            ellipsize = android.text.TextUtils.TruncateAt.END
-            minWidth = dp(68); maxWidth = dp(68)
-            setTextColor(Color.WHITE); setPadding(dp(4), dp(2), dp(4), dp(2)); contentDescription = "Текущий экран; показать подробности"
-            setOnTouchListener(DragTouchListener {
-                panelState = panelState.toggleDetails()
-                renderOverlayPresentation()
-            })
-        }
-        header.addView(screenStatusText, LinearLayout.LayoutParams(dp(68), dp(40)))
-        header.addView(iconButton(OverlayIcon.COLLAPSE, "Свернуть окно") { panelState = panelState.toggleCollapsed(); renderOverlayPresentation() }, LinearLayout.LayoutParams(dp(40), dp(40)))
-        root.addView(header)
-        val controls = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
+        toggleRunButton = null
+        uploadStatusDot = null
+
         toggleRunButton = iconButton(OverlayIcon.PLAY, "Запустить или продолжить бота") {
-            when (BotControlRuntime.state.value) { BotRunState.RUNNING -> BotControlRuntime.pause(); BotRunState.PAUSED, BotRunState.STOPPED -> startOrResumeFromUser() }
+            when (BotControlRuntime.state.value) {
+                BotRunState.RUNNING -> BotControlRuntime.pause()
+                BotRunState.PAUSED, BotRunState.STOPPED -> startOrResumeFromUser()
+            }
         }
-        controls.addView(toggleRunButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(2) })
-        controls.addView(iconButton(OverlayIcon.STOP, "Остановить текущий забег; окно останется открытым") { stopBot() }, LinearLayout.LayoutParams(dp(48), dp(48)))
-        controls.addView(TextView(this).apply {
-            text = "Лог"; textSize = 9f; gravity = Gravity.CENTER_VERTICAL
-            setTextColor(Color.WHITE); setPadding(dp(5), 0, dp(3), 0)
-        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(48)))
-        val logDot = View(this).apply {
+        root.addView(
+            toggleRunButton,
+            LinearLayout.LayoutParams(dp(OverlayControlLayout.buttonSizeDp), dp(OverlayControlLayout.buttonSizeDp))
+                .apply { marginEnd = dp(OverlayControlLayout.itemSpacingDp) },
+        )
+        root.addView(
+            iconButton(OverlayIcon.STOP, "Остановить текущий забег; окно останется открытым"),
+            LinearLayout.LayoutParams(dp(OverlayControlLayout.buttonSizeDp), dp(OverlayControlLayout.buttonSizeDp))
+                .apply { marginEnd = dp(OverlayControlLayout.itemSpacingDp) },
+        )
+
+        uploadStatusDot = View(this).apply {
             background = uploadStatusBackground(false)
-            contentDescription = "Лог ещё не отправлен на GitHub"
+            contentDescription = "Статус загрузки журнала: красный — не отправлен, зелёный — отправлен"
         }
-        uploadStatusDot = logDot
-        controls.addView(logDot, LinearLayout.LayoutParams(dp(10), dp(10)).apply {
-            marginStart = dp(2); marginEnd = dp(6)
-        })
-        root.addView(controls)
-        if (panelState.areDetailsExpanded) {
-            detailsText = TextView(this).apply { textSize = 9f; maxLines = 8; setTextColor(Color.LTGRAY); setPadding(dp(4), dp(3), dp(4), dp(3)) }
-            root.addView(detailsText)
+        root.addView(
+            uploadStatusDot,
+            LinearLayout.LayoutParams(dp(OverlayControlLayout.uploadDotSizeDp), dp(OverlayControlLayout.uploadDotSizeDp))
+                .apply { gravity = Gravity.CENTER_VERTICAL; marginEnd = dp(2) },
+        )
+
+        val dragHandle = View(this).apply {
+            contentDescription = "Переместить плавающее окно"
+            setOnTouchListener(DragTouchListener())
+            background = roundedBackground(Color.argb(90, 255, 255, 255), 4)
         }
+        root.addView(
+            dragHandle,
+            LinearLayout.LayoutParams(dp(OverlayControlLayout.dragHandleWidthDp), dp(OverlayControlLayout.buttonSizeDp))
+                .apply { gravity = Gravity.CENTER_VERTICAL },
+        )
         refreshControls()
     }
 
@@ -249,7 +239,7 @@ class FloatingBotOverlayService : Service() {
         setColor(color); cornerRadius = dp(radiusDp).toFloat(); setStroke(dp(1), Color.argb(65, 255, 255, 255))
     }
 
-    private enum class OverlayIcon { PLAY, PAUSE, STOP, COLLAPSE }
+    private enum class OverlayIcon { PLAY, PAUSE, STOP }
 
     private fun iconButton(icon: OverlayIcon, description: String, action: () -> Unit) =
         OverlayIconButton(this, icon, description, action)
@@ -280,7 +270,7 @@ class FloatingBotOverlayService : Service() {
             super.onDraw(canvas)
             val centerX = width / 2f
             val centerY = height / 2f
-            val buttonHalf = dp(13).toFloat()
+            val buttonHalf = dp(8).toFloat()
             paint.style = Paint.Style.FILL
             paint.color = if (isEnabled) Color.argb(235, 48, 59, 82) else Color.argb(150, 70, 70, 70)
             canvas.drawRoundRect(
@@ -292,33 +282,21 @@ class FloatingBotOverlayService : Service() {
             when (icon) {
                 OverlayIcon.PLAY -> {
                     val path = Path().apply {
-                        moveTo(centerX - dp(4), centerY - dp(6))
-                        lineTo(centerX + dp(6), centerY)
-                        lineTo(centerX - dp(4), centerY + dp(6))
+                        moveTo(centerX - dp(3), centerY - dp(4))
+                        lineTo(centerX + dp(4), centerY)
+                        lineTo(centerX - dp(3), centerY + dp(4))
                         close()
                     }
                     canvas.drawPath(path, paint)
                 }
                 OverlayIcon.PAUSE -> {
-                    val halfHeight = dp(6).toFloat()
-                    canvas.drawRoundRect(centerX - dp(5), centerY - halfHeight, centerX - dp(2), centerY + halfHeight, dp(1).toFloat(), dp(1).toFloat(), paint)
-                    canvas.drawRoundRect(centerX + dp(2), centerY - halfHeight, centerX + dp(5), centerY + halfHeight, dp(1).toFloat(), dp(1).toFloat(), paint)
+                    val halfHeight = dp(4).toFloat()
+                    canvas.drawRoundRect(centerX - dp(3), centerY - halfHeight, centerX - dp(1), centerY + halfHeight, dp(1).toFloat(), dp(1).toFloat(), paint)
+                    canvas.drawRoundRect(centerX + dp(1), centerY - halfHeight, centerX + dp(3), centerY + halfHeight, dp(1).toFloat(), dp(1).toFloat(), paint)
                 }
                 OverlayIcon.STOP -> {
-                    val half = dp(5).toFloat()
+                    val half = dp(3).toFloat()
                     canvas.drawRoundRect(centerX - half, centerY - half, centerX + half, centerY + half, dp(1).toFloat(), dp(1).toFloat(), paint)
-                }
-                OverlayIcon.COLLAPSE -> {
-                    paint.style = Paint.Style.STROKE
-                    paint.strokeWidth = dp(2).toFloat()
-                    paint.strokeCap = Paint.Cap.ROUND
-                    paint.strokeJoin = Paint.Join.ROUND
-                    val path = Path().apply {
-                        moveTo(centerX - dp(5), centerY - dp(2))
-                        lineTo(centerX, centerY + dp(3))
-                        lineTo(centerX + dp(5), centerY - dp(2))
-                    }
-                    canvas.drawPath(path, paint)
                 }
             }
         }
@@ -451,7 +429,6 @@ class FloatingBotOverlayService : Service() {
             !hasForegroundPackage -> "Открой игру"
             else -> "Готов к запуску"
         }
-        screenStatusText?.text = "${OverlayScreenLabel.fromStateName(frameDiagnostics.lastScreenState)} · $stateLabel"
         toggleRunButton?.apply {
             icon = if (state == BotRunState.RUNNING) OverlayIcon.PAUSE else OverlayIcon.PLAY
             contentDescription = if (state == BotRunState.RUNNING) "Приостановить бота" else "Запустить или продолжить бота"
@@ -466,7 +443,6 @@ class FloatingBotOverlayService : Service() {
             background = uploadStatusBackground(logUploaded)
             contentDescription = if (logUploaded) "Лог отправлен на GitHub" else "Лог ещё не отправлен на GitHub"
         }
-        detailsText?.text = frameDiagnostics.summary(SystemClock.elapsedRealtime()) + "\n" + BotControlRuntime.diagnostic.value
     }
 
     private fun observeFrames() {
