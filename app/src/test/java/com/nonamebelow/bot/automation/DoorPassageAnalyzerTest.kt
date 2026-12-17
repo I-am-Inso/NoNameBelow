@@ -191,6 +191,39 @@ class DoorPassageAnalyzerTest {
         })
     }
 
+    @Test
+    fun chestAndRewardReferencesDoNotCreateDoorTargetsInsideTheirAnnotatedRegions() {
+        val hardNegativeFrames = listOf(
+            Triple("chest-reference-0", 568, 982 to (664 to 1062)),
+            Triple("chest-reference-1", 328, 1350 to (416 to 1430)),
+            Triple("chest-reference-2", 824, 1350 to (912 to 1430)),
+        )
+        hardNegativeFrames.forEach { (stem, left, geometry) ->
+            val (top, rightBottom) = geometry
+            val (right, bottom) = rightBottom
+            val detections = analyzer.analyze(loadFrame(stem))
+            assertFalse(
+                "$stem chest ROI must not become a closed door: $detections",
+                detections.any {
+                    it.state == DoorPassageState.CLOSED_DOOR &&
+                        it.bounds.centerX * 1220f in left.toFloat()..right.toFloat() &&
+                        it.bounds.centerY * 2712f in top.toFloat()..bottom.toFloat()
+                },
+            )
+        }
+        for (index in 0..2) {
+            val detections = analyzer.analyze(loadFrame("reward-reference-$index"))
+            assertFalse(
+                "reward modal $index must not create an actionable closed-door target: $detections",
+                detections.any {
+                    it.state == DoorPassageState.CLOSED_DOOR &&
+                        it.bounds.centerX in 0.15f..0.85f &&
+                        it.bounds.centerY in 0.15f..0.80f
+                },
+            )
+        }
+    }
+
     private fun warmSpotlight(
         frame: ScreenFrame,
         centerX: Int,

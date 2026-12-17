@@ -150,7 +150,8 @@ val generatedTreasureRewardSourceFile = generatedDungeonEntrySourceDir.map {
 val generatedDungeonEntryTestResourcesDir = layout.buildDirectory.dir("generated/testResources/dungeonEntryReferences")
 
 val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplates") {
-    inputs.files(dungeonEntryReferenceFiles + dungeonMinimapReferenceFiles + doorAppearanceReferenceFiles)
+    val doorAnnotationManifestFile = rootProject.file("docs/research/dungeon-screenshots/door-annotations-v1.tsv")
+    inputs.files(dungeonEntryReferenceFiles + dungeonMinimapReferenceFiles + doorAppearanceReferenceFiles + doorAnnotationManifestFile)
     outputs.file(generatedDungeonEntrySourceFile)
     outputs.file(generatedDoorPassageSourceFile)
     outputs.file(generatedChestSourceFile)
@@ -236,6 +237,7 @@ val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplate
         // They are placed on the JVM unit-test classpath, never in the APK.
         val testResourcesDir = generatedDungeonEntryTestResourcesDir.get().asFile
         testResourcesDir.mkdirs()
+        File(testResourcesDir, "door-annotations-v1.tsv").writeText(doorAnnotationManifestFile.readText())
         images.forEachIndexed { index, image ->
             val compressed = ByteArrayOutputStream()
             DataOutputStream(GZIPOutputStream(compressed)).use { data ->
@@ -289,19 +291,29 @@ val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplate
             val right: Int,
             val bottom: Int,
         )
-        val doorTemplateSpecs = listOf(
-            DoorTemplateSpec("closed-north-a", 0, "CLOSED_DOOR", 548, 735, 748, 980),
-            DoorTemplateSpec("closed-north-b", 1, "CLOSED_DOOR", 520, 970, 720, 1225),
-            DoorTemplateSpec("closed-north-c", 2, "CLOSED_DOOR", 640, 845, 845, 1090),
-            DoorTemplateSpec("closed-south-a", 3, "CLOSED_DOOR", 735, 1220, 930, 1470),
-            DoorTemplateSpec("closed-south-b", 4, "CLOSED_DOOR", 520, 1215, 720, 1480),
-            DoorTemplateSpec("closed-west", 5, "CLOSED_DOOR", 120, 1238, 168, 1326),
-            DoorTemplateSpec("closed-east", 5, "CLOSED_DOOR", 936, 1190, 984, 1278),
-            DoorTemplateSpec("locked-south", 6, "KEY_LOCKED_DOOR", 568, 1510, 680, 1694),
-            DoorTemplateSpec("open-arch-south-east", 2, "OPEN_PASSAGE", 895, 1580, 1115, 2090),
-            // Same east-side door geometry under the strong warm light in the user's new reference.
-            DoorTemplateSpec("closed-east-lit", 7, "CLOSED_DOOR", 752, 1302, 800, 1366),
-        )
+        val annotationRows = doorAnnotationManifestFile.readLines().drop(1)
+            .filter { it.isNotBlank() }
+            .mapIndexed { index, line ->
+                val columns = line.split('\t')
+                require(columns.size == 14) {
+                    "Door annotation row ${index + 2} must have 14 columns, got ${columns.size}"
+                }
+                columns
+            }
+        val doorTemplateSpecs = annotationRows
+            .filter { it[5] == "template" && it[7] in setOf("CLOSED_DOOR", "KEY_LOCKED_DOOR", "OPEN_PASSAGE") }
+            .map { columns ->
+                DoorTemplateSpec(
+                    id = columns[6],
+                    imageIndex = columns[2].toInt(),
+                    state = columns[7],
+                    left = columns[8].toInt(),
+                    top = columns[9].toInt(),
+                    right = columns[10].toInt(),
+                    bottom = columns[11].toInt(),
+                )
+            }
+        require(doorTemplateSpecs.isNotEmpty()) { "Door annotation manifest has no template rows" }
         val descriptorWidth = 12
         val descriptorHeight = 18
         fun sampleDoorTemplate(image: java.awt.image.BufferedImage, spec: DoorTemplateSpec): Pair<ByteArray, Pair<Int, Int>> {
