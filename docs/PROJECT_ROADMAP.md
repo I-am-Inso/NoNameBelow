@@ -1,3 +1,16 @@
+## Актуальная контрольная точка — 2026-12-17 (minimap-first frontier continuation; implementation in progress)
+
+- User-confirmed behavior: tapping a dark minimap area directly connected to an explored corridor makes the character pathfind there and automatically open an ordinary non-key door.
+- New decision: minimap is the primary exploration input. The planner may target exactly one UNKNOWN terminal cell only when it is a straight cardinal continuation of at least two confirmed WALKABLE corridor cells. Known route cells remain strictly WALKABLE; arbitrary dark, side and diagonal taps remain forbidden.
+- Short minimap frontier moves are in scope; the old route-length threshold must not force game-field taps when a safe minimap terminal exists.
+- Ordinary door/passage analysis is being removed from the live navigation loop. Its implementation/tests remain available for future key-lock work. Key-required doors are out of scope.
+- Branch: fix/dungeon-entry-loading-and-overlay-safety; PR #10 and PR #9 remain OPEN/DRAFT. No merge/close/retarget.
+- Test-first commit: 567457fb91490e9b203f281b2f1d88cd42028bff adds extendsStraightConfirmedCorridorOneUnknownCellOnTheMinimap. Exact-head CI is running; inspect it before claiming RED or verification.
+- No APK publication. Phone/game behavior is not verified; supervised test must confirm movement, ordinary door opening, map reveal and JSONL progress events.
+- Design, plan and ADR: docs/superpowers/specs/2026-12-17-minimap-frontier-continuation-design.md, docs/superpowers/plans/2026-12-17-minimap-frontier-continuation.md, docs/adr/ADR-011-minimap-frontier-continuation.md.
+
+---
+
 ## Актуальная контрольная точка — 2026-12-17 (high-pass spotlight gate correction; CI startup blocked)
 
 - **Branch / PR:** `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, PR #9 OPEN/DRAFT. No merge/close/retarget.

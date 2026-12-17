@@ -1,0 +1,72 @@
+# Minimap-first corridor exploration implementation plan
+
+> Required workflow: implement task-by-task with tests first on the existing feature branch.
+
+**Goal:** Route exploration through the minimap by clicking one unknown terminal cell only when a confirmed open corridor visibly continues straight into it.
+
+**Architecture:** Extend the existing BFS frontier proposal and NavigationProposal; do not add a second planner or input loop. Keep all known route cells confirmed WALKABLE, validate one UNKNOWN terminal cell, and extend the existing movement postcondition to accept either the terminal or its preceding known frontier.
+
+**Tech Stack:** Existing Kotlin Android code and JUnit/Kotlin test suite; no new dependencies.
+
+**Spec:** docs/superpowers/specs/2026-12-17-minimap-frontier-continuation-design.md
+
+## Global Constraints
+
+- All frame analysis and decisions remain local on-device.
+- No root, anti-cheat bypass, stealth, network-protocol manipulation or external frame transfer.
+- Unknown/low-confidence/stale states fail closed.
+- One bounded action at a time; preserve pause, stop, combat cancellation and emergency stop.
+- Key-required doors are out of scope.
+- Do not publish an APK in this slice.
+
+## Review Focus
+
+- A side/diagonal UNKNOWN cell must never be mistaken for a corridor continuation.
+- A wall or UNKNOWN cell inside the known route must never be treated as traversable.
+- A stale frame or out-of-minimap coordinate must never authorize a click.
+- Player marker may remain on the last known frontier while the minimap reveals the terminal.
+- Combat interruption and timeout must not create a false blocked-edge result or duplicate tap.
+
+## Tasks
+
+### Task 1: Planner terminal proposal
+
+Files: FrontierRoutePlanner.kt; FrontierRoutePlannerTest.kt.
+
+- [x] Add a failing test for a straight corridor ending in one UNKNOWN cell.
+- [ ] Add a negative test for side/diagonal continuation.
+- [ ] Extend NavigationRouteProposal with frontierCell and optional minimapDestination.
+- [ ] BFS must traverse WALKABLE only; append at most one UNKNOWN terminal when the last two known route cells and terminal are collinear.
+- [ ] Prefer a valid minimap continuation over a frontier with no straight continuation; retain shortest-path tie-breaking within each class.
+- [ ] Run planner tests and full Android unit tests.
+
+### Task 2: Policy and recognizer contract
+
+Files: GameModel.kt, DungeonScreenRecognizer.kt, GameAutomationPolicy.kt; tests in GameAutomationPolicyTest.kt and DungeonScreenRecognizerTest.kt.
+
+- [ ] Carry the known frontier cell separately from the minimap terminal.
+- [ ] Map the UNKNOWN terminal cell to its normalized minimap coordinate.
+- [ ] Prefer valid minimap frontier targets regardless of route length.
+- [ ] Accept a single UNKNOWN terminal only after validating every known route cell, alignment, frame timestamp and minimap ROI.
+- [ ] Preserve long known-WALKABLE travel and game-field fallback.
+- [ ] Stop live ordinary door/passage detection; retain detector implementation for later key-lock work.
+- [ ] Test short minimap route, fallback, malformed terminal, stale frame and live door-scan exclusion.
+
+### Task 3: Movement postcondition
+
+Files: GameModel.kt, GameAutomationEngine.kt; test GameAutomationEngineTest.kt.
+
+- [ ] Add an optional alternate expected player cell to a tap command.
+- [ ] Confirm arrival at either the UNKNOWN terminal after reveal or the immediately preceding known frontier.
+- [ ] Calculate intermediate progress against the nearer of the two accepted endpoints.
+- [ ] Clear alternate expectation on success, timeout, stop, combat interruption and floor reset.
+- [ ] Test alternate arrival and ensure only one minimap tap is dispatched.
+
+### Task 4: Documentation and verification
+
+Files: ADR-011, this spec/plan, PROJECT_ROADMAP.md, AI_AGENT_WORKFLOW.md.
+
+- [ ] Record implementation commit, PR, exact-head CI, and device/game verification boundary.
+- [ ] Run the full Android unit-test suite and Kotlin core checks on the exact implementation HEAD.
+- [ ] Keep APK publication skipped.
+- [ ] Keep PR #9 and #10 OPEN/DRAFT; do not merge or close.

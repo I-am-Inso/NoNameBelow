@@ -1,3 +1,14 @@
+## Актуальная контрольная точка — 2026-12-17 (minimap-first corridor continuation)
+
+- User-confirmed behavior supersedes the previous short-frontier game-field default: tapping a dark minimap area connected to an explored corridor makes the game pathfind there and open ordinary non-key doors automatically.
+- New rule: use minimap for short and long exploration when the target is exactly one UNKNOWN terminal cell continuing straight from at least two confirmed WALKABLE cells. The unknown terminal is a click destination only, never a traversed cell.
+- Keep side/diagonal/arbitrary dark clicks forbidden. Keep stale-frame checks, full known-route confidence, one action, visual progress confirmation and safe stop.
+- Ordinary door/passage analyzer is not part of live navigation; preserve source/tests for later key-lock work. Key-required doors are not addressed.
+- Test-first commit 567457fb91490e9b203f281b2f1d88cd42028bff adds a straight-corridor regression; exact-head CI is running.
+- No APK. No physical-device/game verification yet. See ADR-011, spec and plan linked in roadmap.
+
+---
+
 ## Актуальная контрольная точка — 2026-12-17 (high-pass spotlight gate correction; CI startup blocked)
 
 - **Branch / PR:** `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, PR #9 OPEN/DRAFT. No merge/close/retarget.
