@@ -8,6 +8,6 @@ internal object OverlayControlLayout {
     const val dragHandleWidthDp = 10
     const val itemSpacingDp = 3
 
-    const val widthDp = 94
-    const val heightDp = 36
+    const val widthDp = buttonSizeDp * 2 + itemSpacingDp * 2 + uploadDotSizeDp + 2 + dragHandleWidthDp + 4
+    const val heightDp = buttonSizeDp + 4
 }
