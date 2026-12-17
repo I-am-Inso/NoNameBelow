@@ -47,7 +47,12 @@ class FrontierRoutePlannerTest {
             blockedEdges = setOf(NavigationEdge(GridPoint(0, 0), GridPoint(1, 0))),
         )
 
-        assertEquals(listOf(GridPoint(0, 0), GridPoint(0, 1), GridPoint(1, 1)), proposal?.path)
+        assertEquals(
+            listOf(GridPoint(0, 0), GridPoint(0, 1), GridPoint(1, 1), GridPoint(2, 1)),
+            proposal?.path,
+        )
+        assertEquals(GridPoint(1, 1), proposal?.frontierCell)
+        assertEquals(GridPoint(2, 1), proposal?.minimapDestination)
     }
 
 
@@ -69,6 +74,18 @@ class FrontierRoutePlannerTest {
             listOf(GridPoint(0, 1), GridPoint(1, 1), GridPoint(2, 1), GridPoint(3, 1)),
             proposal?.path,
         )
+    }
+
+    @Test
+    fun doesNotChooseSideOrDiagonalUnknownCellsAsCorridorContinuation() {
+        val grid = grid(listOf(
+            listOf(MinimapCellClass.BLOCKED, MinimapCellClass.BLOCKED, MinimapCellClass.UNKNOWN, MinimapCellClass.BLOCKED),
+            listOf(MinimapCellClass.WALKABLE, MinimapCellClass.WALKABLE, MinimapCellClass.WALKABLE, MinimapCellClass.BLOCKED),
+            listOf(MinimapCellClass.BLOCKED, MinimapCellClass.BLOCKED, MinimapCellClass.BLOCKED, MinimapCellClass.BLOCKED),
+        ))
+        val proposal = FrontierRoutePlanner.propose(grid, GridPoint(0, 1), setOf(GridPoint(0, 1)))
+        assertEquals(GridPoint(2, 1), proposal?.goal)
+        assertNull(proposal?.minimapDestination)
     }
 
     @Test

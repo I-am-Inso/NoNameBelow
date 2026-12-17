@@ -168,6 +168,27 @@ class GameAutomationPolicyTest {
         assertIs<BotCommand.Pause>(policy.decide(observation(GameState.FLOOR_MAP, 0.95f).copy(navigationProposal = valid.copy(minimapTargetPoint = NormalizedPoint(0.50f, 0.50f)))))
     }
 
+    @Test
+    fun shortStraightFrontierUsesMinimapUnknownTerminalInsteadOfGameField() {
+        val start = GridPoint(2, 3)
+        val frontier = GridPoint(4, 3)
+        val destination = GridPoint(5, 3)
+        val proposal = NavigationProposal(
+            start = start, nextStep = GridPoint(3, 3), goal = destination, reachable = true,
+            mapConfidence = 0.95f, playerConfidence = 0.90f, targetConfidence = 0.92f, mapRevision = 7L,
+            targetPoint = NormalizedPoint(0.68f, 0.43f), routeLength = 3,
+            minimapTargetPoint = NormalizedPoint(0.20f, 0.79f),
+            routeCells = listOf(start, GridPoint(3, 3), frontier, destination),
+            routeCellClasses = listOf(MinimapCellClass.WALKABLE, MinimapCellClass.WALKABLE, MinimapCellClass.WALKABLE, MinimapCellClass.UNKNOWN),
+            routeCellConfidences = listOf(0.90f, 0.90f, 0.90f, 0f),
+            minimapDestinationCell = destination, frontierCell = frontier, sourceFrameTimestampMillis = 100L,
+        )
+        val tap = assertIs<BotCommand.Tap>(policy.decide(observation(GameState.FLOOR_MAP, 0.95f).copy(navigationProposal = proposal)))
+        assertEquals(GameTarget.MINIMAP_DESTINATION, tap.target)
+        assertEquals(destination, tap.expectedPlayerCell)
+        assertEquals(frontier, tap.alternateExpectedPlayerCell)
+    }
+
     @Test fun shortRouteKeepsGameFieldExplorationInputEvenWhenMinimapPointExists() {
         val start = GridPoint(2, 3)
         val fieldPoint = NormalizedPoint(0.68f, 0.43f)
@@ -182,7 +203,7 @@ class GameAutomationPolicyTest {
             mapRevision = 7L,
             targetPoint = fieldPoint,
             routeLength = 2,
-            minimapTargetPoint = NormalizedPoint(0.18f, 0.79f),
+            minimapTargetPoint = null,
         )
 
         val tap = assertIs<BotCommand.Tap>(
