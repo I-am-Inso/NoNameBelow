@@ -50,6 +50,27 @@ class FrontierRoutePlannerTest {
         assertEquals(listOf(GridPoint(0, 0), GridPoint(0, 1), GridPoint(1, 1)), proposal?.path)
     }
 
+
+    @Test
+    fun extendsStraightConfirmedCorridorOneUnknownCellOnTheMinimap() {
+        val grid = grid(listOf(
+            listOf(MinimapCellClass.BLOCKED, MinimapCellClass.BLOCKED, MinimapCellClass.BLOCKED, MinimapCellClass.BLOCKED, MinimapCellClass.BLOCKED),
+            listOf(MinimapCellClass.WALKABLE, MinimapCellClass.WALKABLE, MinimapCellClass.WALKABLE, MinimapCellClass.UNKNOWN, MinimapCellClass.BLOCKED),
+            listOf(MinimapCellClass.BLOCKED, MinimapCellClass.BLOCKED, MinimapCellClass.BLOCKED, MinimapCellClass.BLOCKED, MinimapCellClass.BLOCKED),
+        ))
+        val proposal = FrontierRoutePlanner.propose(
+            grid = grid,
+            start = GridPoint(0, 1),
+            visited = setOf(GridPoint(0, 1)),
+        )
+
+        assertEquals(GridPoint(3, 1), proposal?.goal)
+        assertEquals(
+            listOf(GridPoint(0, 1), GridPoint(1, 1), GridPoint(2, 1), GridPoint(3, 1)),
+            proposal?.path,
+        )
+    }
+
     @Test
     fun returnsNullWhenThereIsNoConfirmedWalkableFrontier() {
         val grid = grid(listOf(
