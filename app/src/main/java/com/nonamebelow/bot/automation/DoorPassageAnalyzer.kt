@@ -267,8 +267,8 @@ class DoorPassageAnalyzer(
         // remains mandatory for low-global-score candidates.
 
         // A torch/spotlight changes brightness unevenly across a door. Compare a
-        // 3×3 grid preserves smaller localized structures such as the gold key emblem,
-        // while local mean removal discounts smooth illumination gradients.
+        // 3×3 grid of corresponding local regions, preserving small structures such
+        // as the gold key emblem while local mean removal discounts smooth gradients.
         val patchWidth = DoorPassageTemplate.TEMPLATE_SAMPLE_WIDTH / LOCAL_PATCH_COLUMNS
         val patchHeight = DoorPassageTemplate.TEMPLATE_SAMPLE_HEIGHT / LOCAL_PATCH_ROWS
         val patchSize = patchWidth * patchHeight
@@ -445,10 +445,10 @@ class DoorPassageAnalyzer(
         const val TEMPLATE_SCAN_DIVISIONS = 12
         const val GLOBAL_SCORE_WEIGHT = 0.25f
         const val LOCAL_SCORE_WEIGHT = 0.75f
-        const val LOCAL_ILLUMINATION_MIN_GLOBAL_SCORE = 0.60f
-        const val MINIMUM_LOCAL_PATCH_SCORE = 0.50f
-        const val STRONG_ILLUMINATION_LOCAL_SCORE = 0.82f
-        const val STRONG_ILLUMINATION_MIN_PATCH_SCORE = 0.62f
+        const val LOCAL_ILLUMINATION_MIN_GLOBAL_SCORE = 0.78f
+        const val MINIMUM_LOCAL_PATCH_SCORE = 0.55f
+        const val STRONG_ILLUMINATION_LOCAL_SCORE = 0.86f
+        const val STRONG_ILLUMINATION_MIN_PATCH_SCORE = 0.72f
         const val MAX_MATCHES_PER_TEMPLATE = 8
         const val OVERLAP_IOU = 0.22f
         const val ASSOCIATION_BUCKETS = 24f
