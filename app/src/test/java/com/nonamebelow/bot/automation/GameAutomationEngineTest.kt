@@ -1065,6 +1065,69 @@ class GameAutomationEngineTest {
         assertTrue(events.any { it.name == "DOOR_INTERACTION_UNCONFIRMED" })
     }
 
+    @Test
+    fun doorDisappearingBeforeRetryDeadlineIsNotTappedAgain() = runBlocking {
+        var now = 1_000L
+        var doorVisible = true
+        val doorPoint = NormalizedPoint(0.43f, 0.38f)
+        val input = RecordingInput()
+        val events = mutableListOf<AutomationEvent>()
+        val recognizer = GameScreenRecognizer { captured ->
+            val semantic = if (doorVisible) listOf(
+                SemanticCandidateObservation(
+                    floorSessionId = 1L,
+                    kind = SemanticNodeKind.DOOR,
+                    associationKey = "closed-door:10:9",
+                    cell = null,
+                    targetPoint = doorPoint,
+                    evidence = SemanticEvidence(
+                        sourceFrameId = captured.capturedAtMillis,
+                        state = SemanticEvidenceState.CONFIRMED,
+                        quality = 0.96f,
+                        observedAtMillis = captured.capturedAtMillis,
+                        detectorId = "door-test",
+                    ),
+                ),
+            ) else emptyList()
+            GameObservation(
+                state = GameState.FLOOR_MAP,
+                stateConfidence = 0.96f,
+                targets = emptyList(),
+                capturedAtMillis = captured.capturedAtMillis,
+                frameWidth = 100,
+                frameHeight = 100,
+                semanticObservations = semantic,
+            )
+        }
+        val engine = GameAutomationEngine(
+            recognizer = recognizer,
+            policy = GameAutomationPolicy(),
+            input = input,
+            events = AutomationEventSink { events += it },
+            clockMillis = { now },
+        )
+        engine.start()
+
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        now += 1_000L
+        assertIs<BotCommand.Tap>(engine.process(frame(now)).command)
+        assertEquals(1, input.tapCount)
+
+        now += 1_000L
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        now += 1_000L
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+
+        // The detector no longer sees the door before the retry deadline.
+        doorVisible = false
+        now += 1_000L
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        now += 13_000L
+        assertIs<BotCommand.Pause>(engine.process(frame(now)).command)
+        assertEquals(1, input.tapCount, "a disappeared door must never be retried from stale graph evidence")
+        assertTrue(events.any { it.name == "DOOR_INTERACTION_UNCONFIRMED" })
+    }
+
     private fun minimapObservation(start: GridPoint, goal: GridPoint, timestamp: Long): GameObservation {
         val routeCells = (start.x..goal.x).map { GridPoint(it, start.y) }
         return GameObservation(
