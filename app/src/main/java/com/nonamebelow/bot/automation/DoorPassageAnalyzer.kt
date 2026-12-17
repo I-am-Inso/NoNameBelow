@@ -56,8 +56,8 @@ internal data class DoorPassageTemplate(
     }
 
     companion object {
-        const val TEMPLATE_SAMPLE_WIDTH = 8
-        const val TEMPLATE_SAMPLE_HEIGHT = 12
+        const val TEMPLATE_SAMPLE_WIDTH = 12
+        const val TEMPLATE_SAMPLE_HEIGHT = 18
         const val TEMPLATE_SAMPLE_COUNT = TEMPLATE_SAMPLE_WIDTH * TEMPLATE_SAMPLE_HEIGHT
     }
 }
@@ -266,8 +266,8 @@ class DoorPassageAnalyzer(
         // while the four local structural patches still match. The stricter
         // all-patch guard below remains mandatory for low-global-score candidates.
 
-        // A torch/spotlight changes brightness unevenly across a door. Compare four
-        // corresponding subregions independently, removing each patch's local mean
+        // A torch/spotlight changes brightness unevenly across a door. Compare a 3×3
+        // grid of corresponding local regions, removing each patch's local mean
         // and contrast before combining their structural similarity.
         val patchWidth = DoorPassageTemplate.TEMPLATE_SAMPLE_WIDTH / LOCAL_PATCH_COLUMNS
         val patchHeight = DoorPassageTemplate.TEMPLATE_SAMPLE_HEIGHT / LOCAL_PATCH_ROWS
@@ -440,8 +440,8 @@ class DoorPassageAnalyzer(
         const val CANDIDATE_SCORE_THRESHOLD = 0.78f
         const val CONFIRMED_SCORE_THRESHOLD = 0.81f
         const val MINIMUM_PATCH_VARIANCE = 2f
-        const val LOCAL_PATCH_COLUMNS = 2
-        const val LOCAL_PATCH_ROWS = 2
+        const val LOCAL_PATCH_COLUMNS = 3
+        const val LOCAL_PATCH_ROWS = 3
         const val GLOBAL_SCORE_WEIGHT = 0.25f
         const val LOCAL_SCORE_WEIGHT = 0.75f
         const val MINIMUM_ILLUMINATION_GLOBAL_SCORE = 0.60f
