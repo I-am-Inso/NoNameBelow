@@ -341,16 +341,24 @@ class DoorPassageAnalyzer(
                 width = sampleWidth,
                 height = sampleHeight,
             )
+            // Grayscale uses a 3×3 grid of small patches, but gradient matching needs
+            // larger regions: a 4×6 patch contains only 2×4 usable central-difference
+            // samples after its border is excluded. Requiring every such tiny patch to
+            // correlate strongly rejects otherwise valid doors under local illumination.
+            // A 2×3 gradient grid doubles the evidence per patch without weakening the
+            // whole-template structural score or the all-patch requirement.
+            val gradientPatchWidth = sampleWidth / GRADIENT_PATCH_COLUMNS
+            val gradientPatchHeight = sampleHeight / GRADIENT_PATCH_ROWS
             var minimumGradientPatchScore = Float.POSITIVE_INFINITY
-            for (patchRow in 0 until LOCAL_PATCH_ROWS) {
-                for (patchColumn in 0 until LOCAL_PATCH_COLUMNS) {
+            for (patchRow in 0 until GRADIENT_PATCH_ROWS) {
+                for (patchColumn in 0 until GRADIENT_PATCH_COLUMNS) {
                     val patchScore = gradientCorrelation(
                         candidate = sampleBuffer,
                         prepared = prepared,
-                        left = patchColumn * patchWidth,
-                        top = patchRow * patchHeight,
-                        width = patchWidth,
-                        height = patchHeight,
+                        left = patchColumn * gradientPatchWidth,
+                        top = patchRow * gradientPatchHeight,
+                        width = gradientPatchWidth,
+                        height = gradientPatchHeight,
                     )
                     minimumGradientPatchScore = minOf(minimumGradientPatchScore, patchScore)
                 }
@@ -538,6 +546,8 @@ class DoorPassageAnalyzer(
         const val STRONG_ILLUMINATION_MIN_GRADIENT_PATCH_SCORE = 0.52f
         const val LOCAL_PATCH_COLUMNS = 3
         const val LOCAL_PATCH_ROWS = 3
+        const val GRADIENT_PATCH_COLUMNS = 2
+        const val GRADIENT_PATCH_ROWS = 3
         const val TEMPLATE_SCAN_DIVISIONS = 12
         const val GLOBAL_SCORE_WEIGHT = 0.25f
         const val LOCAL_SCORE_WEIGHT = 0.75f
