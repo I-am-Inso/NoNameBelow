@@ -80,6 +80,25 @@ class SemanticDetectorResolutionTest {
     }
 
     @Test
+    fun defaultScanGridCanStillSeeSpotlightedDoorBelowTheActionCandidateFloor() {
+        val source = loadFrame("door-reference-2")
+        val illuminated = applyWarmSpotlights(source, listOf(742 to 967))
+        val detections = DoorPassageAnalyzer(
+            scanStep = 16,
+            candidateScoreThreshold = 0.70f,
+            confirmedScoreThreshold = 0.81f,
+        ).analyze(illuminated)
+
+        assertTrue(
+            "coarse-grid near-miss should retain the annotated door for local refinement: $detections",
+            detections.any {
+                abs(it.bounds.centerX - 742f / source.width) <= 0.025f &&
+                    abs(it.bounds.centerY - 967f / source.height) <= 0.025f
+            },
+        )
+    }
+
+    @Test
     fun halfSampleScanStepCanRecoverSpotlightedNorthDoor() {
         val source = loadFrame("door-reference-2")
         val illuminated = applyWarmSpotlights(source, listOf(742 to 967))
