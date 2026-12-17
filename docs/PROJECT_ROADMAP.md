@@ -1,3 +1,19 @@
+## Актуальная контрольная точка — 2026-12-17 (persistent run logs: exporter order regression fix pending CI)
+
+- **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. No PR merged/closed/retargeted.
+- **Current branch HEAD at this checkpoint:** `708896ec1cc6102d165b43827e9a8584b7ed5f86` (documentation commit); app-code fix: `4434459e8cd3ee589348f12155c60f3f36524d2c`; prior test-fixture commit: `558433bda9b87aec1de5ea1fc482fa6250a07fe`.
+- **Feature scope:** per-run bounded JSONL logs, sanitized event details, local retention, AES-GCM/Android Keystore PAT storage, GitHub Contents API upload to public branch `bot-diagnostics`, WorkManager retry queue, latest-run red/green upload dot, reusable overlay after Stop, and a fresh log on a subsequent Start.
+- **CI evidence on `558433b`:** push CI #1168 (run `50129686816`) and PR CI #1169 (run `50129697257`) both completed FAILURE. Kotlin Core Checks passed; Android Unit Tests ran 242 tests with 1 failure. The same failure reproduced in both runs: `RunEventLogExporterTest.exportsRotatedLogBeforeActiveLog`.
+- **Root cause:** the exporter for all runs sorted by modification timestamp and then raw filename. When rotated and active segments had equal filesystem timestamps, lexical order placed the active `.jsonl` before `.previous.jsonl`.
+- **Fix:** `RunEventLogExporter.kt` now sorts equal-timestamp files by run base name and explicitly places `.previous.jsonl` before the active `.jsonl`. The existing test checks the required OLD → NEW output order. Commit `4434459e8cd3ee589348f12155c60f3f36524d2c`.
+- **Plan:** `docs/superpowers/plans/2026-12-17-persistent-run-logs-github-upload.md` records completed implementation steps, the CI failure evidence and the ordering fix. Overlay start ordering remains a checklist item to verify/fix before considering the lifecycle complete.
+- **Exact-HEAD CI for `708896e`:** pending. Do not claim PASS until push and PR runs complete with Kotlin Core Checks and all Android Unit Tests successful.
+- **APK / device / game:** all feature commits carry `[no-apk]`; no APK was built or published for this feature. Not installed or tested on a physical phone; upload, overlay persistence and gameplay are not yet device-verified. Full dungeon completion remains unverified.
+- **Public log setup:** user explicitly accepted public diagnostic logs. A fine-grained PAT restricted to this repository with Contents Read and write must be entered in the app; never request the token in chat. No real log upload has yet been confirmed.
+- **Next:** verify exact-HEAD CI; if green, finish the logger-before-engine-start lifecycle guard, then request authorization to build/install an APK for supervised phone validation. Do not merge PR #10.
+
+---
+
 ## Актуальная контрольная точка — 2026-12-17 (exact minimap destination reveal guard)
 
 - **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. Do not merge, close, retarget or delete either PR without explicit user approval.
