@@ -20,7 +20,7 @@ Spec: `docs/superpowers/specs/2026-12-17-persistent-door-recognition-design.md`
 Expected: the test demonstrates the exact illumination false negative and any false-positive collision, not merely a threshold miss.
 
 ## Task 2 — robust local door matching
-1. Use a compact HOG descriptor as the illumination fallback: unsigned 9-bin gradient-orientation histograms over a 2×3 cell grid, with overlapping 2×2-cell L2-Hys normalized blocks. Retain the ordinary grayscale matcher for normal lighting and do not lower candidate/confirmed action thresholds.
+1. Do not add another descriptor-only fallback. First create an annotated candidate dataset and implement a two-stage detector: geometry-based door-opening candidates, followed by a positive-vs-hard-negative classifier. Lock-symbol recognition remains an independent veto.
 2. Ensure a local warm spotlight cannot shift the accepted detection to another region or promote unrelated warm scenery.
 3. Preserve template IDs and normalized geometry for side/bright doors and the key-lock priority.
 4. Add/extend synthetic transformations for spotlight offsets, warm/cool tint, exposure/gamma and partial shadow only where they model the observed game lighting.
@@ -131,3 +131,20 @@ The next descriptor is HOG:
 The side-door resolution test now uses the known annotated centers (144,1282) and (960,1234) in the 1220×2712 source frame. It no longer treats the detector's own unscaled output as ground truth.
 
 RED evidence: CI #1060 failed 2/219 tests on the Census experiment; the warm spotlight test failed on door-reference-0. HOG is a different shape descriptor, not another luminance filter. The full positive/hard-negative suite remains the acceptance gate.
+
+
+## Architecture decision checkpoint — 2026-12-17
+
+Experiments rejected:
+- 5×5 high-pass + gradient: 1/219 regression remained and test runtime increased.
+- Census/LBP: 2/219 failures; the spatially varying additive spotlight was not handled reliably.
+- HOG-only fallback: 5/219 failures, including false ordinary doors on key-locked imagery and open-arch confusion.
+
+Do not attempt a fourth pixel-descriptor swap or threshold relaxation. The positive-only sliding-window template matcher is the wrong boundary: it scans too much unrelated screen area and has no calibrated negative class. The next implementation must:
+1. annotate all available screenshot positives and hard negatives;
+2. generate geometrically plausible doorway candidates from wall/arch boundaries;
+3. classify only those candidates with a discriminative positive/negative descriptor;
+4. keep key-lock recognition as a mandatory separate veto;
+5. measure per-frame precision/recall and false-positive count, including spotlight and 691×1536 variants.
+
+The detector returns no actionable target when candidate class or lock state is uncertain. This plan change requires a fresh RED test on annotated fixtures before production code.

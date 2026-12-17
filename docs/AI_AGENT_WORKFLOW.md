@@ -1,3 +1,15 @@
+## Актуальная контрольная точка — 2026-12-17 (restore baseline; detector architecture pivot)
+
+- HOG experiment on `391aca3`: PR CI #1062 failed 5/219 tests. It created many false CLOSED_DOOR matches on a key-locked scene, failed key-lock exclusion, misclassified an open arch, and lost a current-frame semantic tap point. HOG is rejected and must not be reintroduced by threshold tuning.
+- Census experiment on `c3d4bac`: PR CI #1060 failed 2/219. Monotonic grayscale invariance was insufficient for the spatially varying spotlight.
+- Restore the last less-regressive detector baseline `6085b473` (218/219; one known warm-spotlight false negative). Keep the corrected side-door test oracle based on annotated source coordinates, not analyzer self-output.
+- Root architectural issue: positive-only tiny templates are scanned over a large screen region. Descriptor swaps alone either miss illuminated doors or promote visually similar walls/floor/arches. This is not safe for interaction.
+- Next design: candidate-first door detection using room/wall/arch geometry, then a discriminative classifier trained/tested against hard negatives. Lock-symbol classification must remain a separate veto; uncertainty must never expose an ordinary tap point.
+- Prepare annotated real screenshot dataset before another production detector change. Record positive door boxes and hard negatives (open arches, walls/torches, crates, floor, minimap/UI). Evaluate per-frame precision/recall and false positives, not only positive detection.
+- Restored-baseline CI pending; no APK, phone test or in-game verification.
+
+---
+
 ## Актуальная контрольная точка — 2026-12-17 (HOG shape descriptor; CI pending)
 
 - Census experiment on `c3d4bac`: PR CI #1060 failed 2/219. Warm spotlight regression moved from door-reference-2 to door-reference-0; LBP/Census monotonic-gray invariance did not handle this spatially varying additive spotlight robustly enough.
