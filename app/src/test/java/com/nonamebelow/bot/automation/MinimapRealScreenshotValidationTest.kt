@@ -68,11 +68,29 @@ class MinimapRealScreenshotValidationTest {
                 if (player != null && route.path.first() != player) {
                     failures += reference.name + ": route does not start at the detected player cell"
                 }
-                if (route.path.any {
+                val knownRoute = if (route.minimapDestination != null) route.path.dropLast(1) else route.path
+                if (knownRoute.any {
                         !analysis.grid.isTraversable(it, MinimapFrameAnalyzer.MINIMUM_GRID_CONFIDENCE)
                     }
                 ) {
-                    failures += reference.name + ": route contains a non-WALKABLE cell"
+                    failures += reference.name + ": known route contains a non-WALKABLE cell"
+                }
+                if (route.minimapDestination != null) {
+                    val destination = route.minimapDestination
+                    if (route.path.lastOrNull() != destination ||
+                        analysis.grid.classAt(destination) != MinimapCellClass.UNKNOWN
+                    ) {
+                        failures += reference.name + ": minimap terminal is not exactly one UNKNOWN cell"
+                    }
+                    if (route.frontierCell != knownRoute.lastOrNull()) {
+                        failures += reference.name + ": terminal is not attached to the last known frontier"
+                    }
+                    val anchor = route.corridorAnchorCell
+                    if (route.path.size == 2 && (anchor == null ||
+                            !analysis.grid.isTraversable(anchor, MinimapFrameAnalyzer.MINIMUM_GRID_CONFIDENCE))
+                    ) {
+                        failures += reference.name + ": current-frontier terminal has no confirmed opposite anchor"
+                    }
                 }
             }
         }
