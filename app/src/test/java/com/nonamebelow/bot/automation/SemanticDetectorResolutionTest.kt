@@ -147,8 +147,15 @@ class SemanticDetectorResolutionTest {
         radius: Float = 100f,
     ): ScreenFrame {
         val pixels = source.pixels.copyOf()
-        for (y in 0 until source.height) {
-            for (x in 0 until source.width) {
+        // A Gaussian spotlight contributes less than 0.5 intensity beyond 4.5 radii
+        // for the strengths used below. Pixels outside this clipped union are unchanged.
+        val reach = (radius * 4.5f).toInt()
+        val left = centers.minOf { it.first - reach }.coerceAtLeast(0)
+        val top = centers.minOf { it.second - reach }.coerceAtLeast(0)
+        val right = centers.maxOf { it.first + reach }.coerceAtMost(source.width - 1)
+        val bottom = centers.maxOf { it.second + reach }.coerceAtMost(source.height - 1)
+        for (y in top..bottom) {
+            for (x in left..right) {
                 var intensity = 0f
                 centers.forEach { (centerX, centerY) ->
                     val dx = (x - centerX).toFloat()
