@@ -13,7 +13,7 @@ class DoorAnnotationManifestTest {
         val lines = resource.bufferedReader().use { it.readLines() }.filter { it.isNotBlank() }
         assertTrue("manifest must contain a header and annotation rows", lines.size > 1)
         assertEquals(
-            "frame_id\tsource_file\twidth\theight\trole\tannotation_id\tlabel\tleft\ttop\tright\tbottom\tconfidence\tnotes",
+            "frame_id\tsource_file\timage_index\twidth\theight\trole\tannotation_id\tlabel\tleft\ttop\tright\tbottom\tconfidence\tnotes",
             lines.first(),
         )
 
