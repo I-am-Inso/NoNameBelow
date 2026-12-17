@@ -73,8 +73,10 @@ class GameAutomationEngine(
     private var semanticFloorSessionSequence = 0L
     private val attemptedDoorInteractions = linkedSetOf<String>()
     private val attemptedDoorRegions = linkedMapOf<String, MutableList<com.nonamebelow.bot.platform.NormalizedPoint>>()
+    private val doorInteractionAttemptCounts = linkedMapOf<String, Int>()
     private var pendingDoorInteractionNodeId: String? = null
     private var pendingDoorInteractionStartedAtMillis: Long? = null
+    private var pendingDoorTapFrameAtMillis: Long? = null
     private var pendingDoorPreexistingPassageIds: Set<String> = emptySet()
     private var lastSemanticTargetId: String? = null
     private var lastObservedState: GameState? = null
@@ -85,6 +87,7 @@ class GameAutomationEngine(
         semanticFloorSessionSequence++
         attemptedDoorInteractions.clear()
         attemptedDoorRegions.clear()
+        doorInteractionAttemptCounts.clear()
         clearPendingDoorInteraction()
         semanticGraph.resetForNewFloor(semanticFloorSessionSequence)
         (recognizer as? SemanticFloorSessionAwareRecognizer)
@@ -163,6 +166,7 @@ class GameAutomationEngine(
     private fun clearPendingDoorInteraction() {
         pendingDoorInteractionNodeId = null
         pendingDoorInteractionStartedAtMillis = null
+        pendingDoorTapFrameAtMillis = null
         pendingDoorPreexistingPassageIds = emptySet()
     }
 
@@ -477,9 +481,40 @@ class GameAutomationEngine(
                 ))
                 clearPendingDoorInteraction()
             } else if (startedAt != null && now - startedAt >= postconditionTimeoutMillis) {
+                val tapFrameAt = pendingDoorTapFrameAtMillis ?: startedAt
+                val freshClosedDoorFrames = doorNode?.evidence.orEmpty().count { evidence ->
+                    evidence.state == SemanticEvidenceState.CONFIRMED &&
+                        evidence.sourceFrameId > tapFrameAt &&
+                        evidence.observedAtMillis > startedAt
+                }
+                val attempts = doorInteractionAttemptCounts[pendingDoorId] ?: 0
+                if (freshClosedDoorFrames >= REQUIRED_POST_TAP_CLOSED_DOOR_FRAMES &&
+                    attempts < MAX_DOOR_INTERACTION_ATTEMPTS
+                ) {
+                    // The door is still positively present after the previous tap.
+                    // Release only this door's attempt lock; the next cycle must
+                    // reconfirm it and obtain a new current-frame tap point.
+                    attemptedDoorInteractions.remove(pendingDoorId)
+                    attemptedDoorRegions.remove(pendingDoorId)
+                    events.record(AutomationEvent(
+                        "DOOR_RETRY_READY",
+                        "door=$pendingDoorId attempts=$attempts freshClosedFrames=$freshClosedDoorFrames; waiting for a new current-frame target",
+                        now,
+                    ))
+                    clearPendingDoorInteraction()
+                    return AutomationResult(observation, BotCommand.Wait("Дверь всё ещё закрыта; повторно подтверждаю её перед ограниченной попыткой"))
+                }
                 halted = true
-                val reason = "Открытие двери $pendingDoorId не подтверждено новым проходом; повторное касание запрещено"
-                events.record(AutomationEvent("DOOR_INTERACTION_UNCONFIRMED", reason, now))
+                val reason = if (attempts >= MAX_DOOR_INTERACTION_ATTEMPTS) {
+                    "Дверь $pendingDoorId не открылась после $attempts попыток; бот остановлен"
+                } else {
+                    "Дверь $pendingDoorId не подтвердила открытие и не была надёжно распознана повторно; бот остановлен"
+                }
+                events.record(AutomationEvent(
+                    "DOOR_INTERACTION_UNCONFIRMED",
+                    "$reason freshClosedFrames=$freshClosedDoorFrames attempts=$attempts",
+                    now,
+                ))
                 clearPendingDoorInteraction()
                 return AutomationResult(observation, BotCommand.Pause(reason))
             } else {
@@ -724,6 +759,9 @@ class GameAutomationEngine(
                 }
                 pendingDoorInteractionNodeId = semanticNodeId
                 pendingDoorInteractionStartedAtMillis = now
+                pendingDoorTapFrameAtMillis = frame.capturedAtMillis
+                val attemptCount = (doorInteractionAttemptCounts[semanticNodeId] ?: 0) + 1
+                doorInteractionAttemptCounts[semanticNodeId] = attemptCount
                 pendingDoorPreexistingPassageIds = semanticGraph.snapshot().nodes
                     .filter { it.kind == SemanticNodeKind.PASSAGE }
                     .map { it.id }
@@ -736,7 +774,7 @@ class GameAutomationEngine(
                 resetPostconditionRetries()
                 events.record(AutomationEvent(
                     "DOOR_INTERACTION_DISPATCHED",
-                    "door=$semanticNodeId point=${command.point} frame=${observation.frameWidth}x${observation.frameHeight}",
+                    "door=$semanticNodeId attempt=$attemptCount/$MAX_DOOR_INTERACTION_ATTEMPTS point=${command.point} frame=${observation.frameWidth}x${observation.frameHeight}",
                     now,
                 ))
             } else {
@@ -785,5 +823,7 @@ class GameAutomationEngine(
         const val MAX_POSTCONDITION_RETRIES = 2
         const val DOOR_PASSAGE_MATCH_TOLERANCE = 0.035f
         const val DOOR_DUPLICATE_REGION_TOLERANCE = 0.06f
+        const val REQUIRED_POST_TAP_CLOSED_DOOR_FRAMES = 2
+        const val MAX_DOOR_INTERACTION_ATTEMPTS = 3
     }
 }
