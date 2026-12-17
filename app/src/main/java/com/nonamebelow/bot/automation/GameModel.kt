@@ -45,6 +45,8 @@ data class NavigationProposal(
     val routeCellConfidences: List<Float> = emptyList(),
     val minimapDestinationCell: GridPoint? = null,
     val frontierCell: GridPoint? = null,
+    val corridorAnchorCell: GridPoint? = null,
+    val corridorAnchorConfidence: Float = 0f,
     val sourceFrameTimestampMillis: Long = -1L,
 ) {
     init {
@@ -55,6 +57,7 @@ data class NavigationProposal(
         require(routeLength >= 0)
         require(sourceFrameTimestampMillis >= -1L)
         require(routeCellConfidences.all { it.isFinite() && it in 0f..1f })
+        require(corridorAnchorConfidence.isFinite() && corridorAnchorConfidence in 0f..1f)
         val hasRouteEvidence = routeCells.isNotEmpty() || routeCellClasses.isNotEmpty() || routeCellConfidences.isNotEmpty()
         if (hasRouteEvidence) {
             require(routeCells.size == routeCellClasses.size && routeCells.size == routeCellConfidences.size)

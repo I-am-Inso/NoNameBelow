@@ -3,14 +3,15 @@ package com.nonamebelow.bot.automation
 import java.util.ArrayDeque
 
 /**
- * Chooses the nearest confirmed walkable cell on the explored/unknown boundary.
- * Unknown cells are frontier markers only; they are never included in a route.
+ * Chooses a reachable frontier through confirmed walkable cells. A single UNKNOWN
+ * terminal may be appended only when it is a straight continuation of that corridor.
  */
 data class NavigationRouteProposal(
     val goal: GridPoint,
     val path: List<GridPoint>,
     val frontierCell: GridPoint = goal,
     val minimapDestination: GridPoint? = null,
+    val corridorAnchorCell: GridPoint? = null,
 ) {
     val nextStep: GridPoint? get() = path.getOrNull(1)
 }
@@ -36,13 +37,32 @@ object FrontierRoutePlanner {
         previous[start] = null
         var best: NavigationRouteProposal? = null
 
+        // If the player is already standing on a frontier, infer direction only
+        // from one UNKNOWN neighbor and the opposite confirmed WALKABLE anchor.
+        val startContinuation = straightUnknownContinuationAtStart(grid, start, minimumConfidence)
+        if (startContinuation != null) {
+            best = NavigationRouteProposal(
+                goal = startContinuation.first,
+                path = listOf(start, startContinuation.first),
+                frontierCell = start,
+                minimapDestination = startContinuation.first,
+                corridorAnchorCell = startContinuation.second,
+            )
+        }
+
         while (queue.isNotEmpty()) {
             val current = queue.removeFirst()
             if (current != start && current !in visited && isFrontier(grid, current, minimumConfidence)) {
                 val knownPath = buildPath(previous, current)
                 val destination = straightUnknownContinuation(grid, knownPath)
                 val path = if (destination == null) knownPath else knownPath + destination
-                val candidate = NavigationRouteProposal(destination ?: current, path, current, destination)
+                val candidate = NavigationRouteProposal(
+                    goal = destination ?: current,
+                    path = path,
+                    frontierCell = current,
+                    minimapDestination = destination,
+                    corridorAnchorCell = if (destination != null) knownPath[knownPath.lastIndex - 1] else null,
+                )
                 val candidateHasTarget = candidate.minimapDestination != null
                 val bestHasTarget = best?.minimapDestination != null
                 if (best == null || (candidateHasTarget && !bestHasTarget) ||
@@ -62,6 +82,21 @@ object FrontierRoutePlanner {
             }
         }
         return best
+    }
+
+    private fun straightUnknownContinuationAtStart(
+        grid: NavigationGrid,
+        start: GridPoint,
+        minimumConfidence: Float,
+    ): Pair<GridPoint, GridPoint>? {
+        val candidates = offsets.mapNotNull { direction ->
+            val destination = GridPoint(start.x + direction.x, start.y + direction.y)
+            val anchor = GridPoint(start.x - direction.x, start.y - direction.y)
+            if (grid.classAt(destination) == MinimapCellClass.UNKNOWN &&
+                grid.isTraversable(anchor, minimumConfidence)
+            ) destination to anchor else null
+        }
+        return candidates.singleOrNull()
     }
 
     /** A single UNKNOWN terminal is allowed only as a straight continuation of a confirmed corridor. */
