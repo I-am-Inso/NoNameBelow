@@ -967,9 +967,16 @@ class GameAutomationEngineTest {
         assertTrue(events.none { it.name == "DOOR_OPEN_CONFIRMED" })
 
         now += 14_000L
-        assertIs<BotCommand.Pause>(engine.process(frame(now)).command)
-        assertTrue(events.any { it.name == "DOOR_INTERACTION_UNCONFIRMED" })
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        assertTrue(events.none { it.name == "DOOR_OPEN_CONFIRMED" })
+        assertTrue(events.any { it.name == "DOOR_RETRY_READY" })
         assertEquals(1, input.tapCount)
+
+        now += 1_300L
+        val retry = assertIs<BotCommand.Tap>(engine.process(frame(now)).command)
+        assertEquals(GameTarget.DOOR_INTERACT, retry.target)
+        assertEquals(2, input.tapCount)
+        assertTrue(events.none { it.name == "DOOR_OPEN_CONFIRMED" }, "a passage with pre-tap evidence must never confirm opening")
     }
 
     @Test
