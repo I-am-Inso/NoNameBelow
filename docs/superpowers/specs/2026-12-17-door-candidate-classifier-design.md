@@ -79,3 +79,14 @@ Safety acceptance:
 ## Next concrete task
 
 Create the annotation manifest and a JVM test report from the existing repository screenshots. Only after the report exposes the full positive/negative error profile should the candidate generator and classifier be implemented.
+
+
+## Dataset checkpoint — 2026-12-17
+
+The first annotation manifest is `docs/research/dungeon-screenshots/door-annotations-v1.tsv`. It contains 14 source frames, 10 positive instances, 15 hard-negative regions and one lock-emblem subregion. The build-time template bank now derives its positive IDs and source ROIs from this manifest; test resources receive the TSV, while original JPEGs remain outside APK assets.
+
+The JVM tests verify schema/bounds/template parity, positive localization by semantic class and annotated geometry, and absence of ordinary-door targets in hard-negative/lock regions. Template IDs are intentionally not used as localization ground truth.
+
+First CI #1075/#1076: 222 tests, 2 failures. One is the known door-reference-2 localized warm spotlight false negative. The other was a test oracle requiring the exact `closed-north-b` template ID even though `closed-north-a` detected the object at the correct location; that oracle is corrected.
+
+See `docs/research/dungeon-screenshots/door-annotation-report.md`. The 9 coarse scenery negatives need review; positive boxes are crop ROIs, not exact segmentation masks. Candidate-first detector implementation remains pending.

@@ -28,25 +28,20 @@ class DoorPassageAnalyzerTest {
                     "KEY_LOCKED_DOOR" -> DoorPassageState.KEY_LOCKED_DOOR
                     else -> DoorPassageState.OPEN_PASSAGE
                 }
-                val detection = detections.firstOrNull {
-                    it.templateId == annotation.id && it.state == expectedState
-                }
-                assertNotNull(
-                    "${annotation.id} was not detected in its annotated source region; detections=$detections",
-                    detection,
-                )
-                val centerX = detection!!.bounds.centerX * 1220f
-                val centerY = detection.bounds.centerY * 2712f
                 val toleranceX = maxOf(20f, (annotation.right - annotation.left) * 0.15f)
                 val toleranceY = maxOf(20f, (annotation.bottom - annotation.top) * 0.15f)
+                val matchingIndex = detections.indexOfFirst { detection ->
+                    val centerX = detection.bounds.centerX * 1220f
+                    val centerY = detection.bounds.centerY * 2712f
+                    detection.state == expectedState &&
+                        centerX in (annotation.left - toleranceX)..(annotation.right + toleranceX) &&
+                        centerY in (annotation.top - toleranceY)..(annotation.bottom + toleranceY)
+                }
                 assertTrue(
-                    "${annotation.id} centerX=$centerX is outside annotated box ${annotation.left}..${annotation.right}",
-                    centerX in (annotation.left - toleranceX)..(annotation.right + toleranceX),
+                    "${annotation.id} (${annotation.label}) was not localized in its annotated source region; detections=$detections",
+                    matchingIndex >= 0,
                 )
-                assertTrue(
-                    "${annotation.id} centerY=$centerY is outside annotated box ${annotation.top}..${annotation.bottom}",
-                    centerY in (annotation.top - toleranceY)..(annotation.bottom + toleranceY),
-                )
+                if (matchingIndex >= 0) detections.toMutableList().removeAt(matchingIndex)
             }
         }
     }

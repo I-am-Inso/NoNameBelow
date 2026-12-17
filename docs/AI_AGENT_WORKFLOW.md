@@ -1,13 +1,16 @@
-## Актуальная контрольная точка — 2026-12-17 (baseline restored; candidate-first redesign required)
+## Актуальная контрольная точка — 2026-12-17 (door annotation v1; candidate-first evaluation)
 
-- PR #10 OPEN/DRAFT; PR #9 OPEN/DRAFT. Current exact HEAD: `489885456de51f8a84c7dfa395318d4552c4fce0`.
-- Push CI #1063 and PR CI #1064 both FAILED 218/219. Kotlin core checks PASS. The sole failure is `ordinaryDoorTemplatesRemainRecognizableUnderLocalizedWarmSpotlights`: door-reference-2 returns no detection. Runtime: PR 5m18s, push 6m17s. APK steps skipped.
-- App source restored to baseline `6085b473` by commit `03175bdb`; the side-door geometry test now uses manually annotated source coordinates and passes.
-- Rejected experiments: Census 217/219; HOG 214/219, including false closed doors on key-lock imagery, open-arch confusion and lost tap points. Do not reintroduce by threshold tuning.
-- Root issue: positive-only small templates are scanned across nearly the entire game field; no calibrated negative class exists for walls/floor/torches/crates/player/UI. NMS only removes overlapping detections. Descriptor swaps cannot solve this safely.
-- MinimapFrameAnalyzer only returns minimap WALKABLE/UNKNOWN cells and player marker; it does not provide main-field wall/door geometry. FloorSemanticGraph's two-frame confirmation cannot repair a persistent visual false positive.
-- Next architecture: main-field geometry-based candidate generation, followed by a discriminative positive-vs-hard-negative classifier, plus a separate key-symbol veto. Uncertain class or lock state must produce no tap point.
-- Prepare annotated positive/negative dataset and per-frame precision/recall/false-positive evaluation before more production detector code. No APK, phone test or in-game verification.
+- PR #10 OPEN/DRAFT, PR #9 OPEN/DRAFT; active branch `fix/dungeon-entry-loading-and-overlay-safety`. Exact current code/test HEAD before the latest test-oracle correction: `ebf7cc5ce0834a780f4cd1f61723d6aed5e3f40f`.
+- CI #1075 push / #1076 PR: Kotlin core PASS; Android unit tests 222 total, 2 failed; runtime 7m54s; APK steps skipped.
+- One failure is the known spotlight false negative: door-reference-2 returns no detections. The other is a test-oracle issue: the door in the `closed-north-b` annotated box was detected at the correct geometry using template ID `closed-north-a`; the test now matches by semantic class and annotated geometry rather than exact template ID.
+- Added `docs/research/dungeon-screenshots/door-annotations-v1.tsv`: 14 full-resolution reference frames, 10 positive door/passage instances, 15 hard-negative regions and one lock-emblem subregion. Includes walls/floor/player/crate/torches, three chest ROIs and three reward UI regions.
+- `app/build.gradle.kts` uses the manifest as the source of positive template ROIs and copies the TSV only to generated JVM test resources. Original JPEGs remain outside APK assets.
+- `DoorAnnotationManifestTest` validates schema, source frames, bounds, expected labels and template-bank parity. `DoorPassageAnalyzerTest` evaluates positive localization and hard-negative exclusion.
+- Report: `docs/research/dungeon-screenshots/door-annotation-report.md`. Positive boxes are template crops, not pixel-perfect masks; 9 scenery negatives are coarse and require a second review.
+- No APK, physical-device test or in-game verification.
+- Next: exact-head CI for corrected geometry oracle; then use false-positive evidence to implement bounded doorway candidate generation. No threshold relaxation or fourth descriptor fallback.
+
+---
 
 ---
 

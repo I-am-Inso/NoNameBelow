@@ -171,3 +171,12 @@ Next implementation order:
 5. Mine new hard negatives from false-positive candidate windows and repeat the full suite. No threshold tuning without a labeled report.
 
 Acceptance: all annotated ordinary doors localized; no ordinary-door result in locked/open/negative boxes; zero actionable tap points for uncertain lock state; performance measured before device test.
+
+
+## Door annotation v1 and evaluation — 2026-12-17
+
+- Added `docs/research/dungeon-screenshots/door-annotations-v1.tsv` as the source of positive door/passage template ROIs and initial hard negatives. It covers 14 full-screen source frames: 8 ordinary doors, one key-locked door, one open passage, 15 hard-negative regions and one lock-emblem subregion.
+- Build-time generation now reads door template IDs/states/coordinates from the TSV and copies it only to generated JVM test resources. Original screenshots remain docs-only and are not added to APK assets.
+- Added manifest validation and annotated geometry/negative-region tests. The first run (#1075/#1076) had 222 tests and 2 failures: the known localized warm spotlight false negative, plus an oracle that incorrectly required exact template ID despite correct geometric localization. The oracle is corrected to match semantic class and source-image region.
+- See `docs/research/dungeon-screenshots/door-annotation-report.md` for the annotation inventory, first CI result and limitations.
+- Nine scenery negatives are coarse; positive ROIs are template crops, not exact object masks. Do not use this v1 set as a fully reviewed training dataset.
