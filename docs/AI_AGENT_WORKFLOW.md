@@ -1,3 +1,14 @@
+## Актуальная контрольная точка — 2026-12-17 (HOG shape descriptor; CI pending)
+
+- Census experiment on `c3d4bac`: PR CI #1060 failed 2/219. Warm spotlight regression moved from door-reference-2 to door-reference-0; LBP/Census monotonic-gray invariance did not handle this spatially varying additive spotlight robustly enough.
+- The side-door resolution test used the analyzer's own unscaled detections as its reference. This self-referential oracle could preserve a wrong match. It now compares the 691×1536 detections against the original screenshot's annotated door centers (144,1282) and (960,1234).
+- App-code change: replace Census fallback with shape-first HOG: unsigned 9-bin gradient orientation histograms, 2×3 cells, overlapping 2×2 blocks and L2-Hys normalization. Reuse candidate scratch arrays. Normal grayscale matching and action thresholds 0.78/0.81 remain unchanged.
+- HOG research basis: locally normalized gradient-orientation histograms are designed to reduce sensitivity to illumination and contrast variation. This is an alternative descriptor, not another pixel-brightness filter.
+- New exact-head CI pending; no APK, phone test or in-game verification.
+- Next: verify full suite, especially spotlighted doors, wall/open-arch hard negatives, key-lock exclusion and both side doors at 691×1536.
+
+---
+
 ## Актуальная контрольная точка — 2026-12-17 (Census illumination fallback; CI pending)
 
 - Базовый HEAD: `6085b4738503440d5b46eb78b1cabb278c55f21f`; PR #10 OPEN/DRAFT, PR #9 OPEN/DRAFT. Текущий branch ref проверен перед записью.

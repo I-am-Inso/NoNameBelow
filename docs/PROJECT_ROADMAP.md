@@ -1,3 +1,16 @@
+## Актуальная контрольная точка — 2026-12-17 (HOG shape descriptor; CI pending)
+
+- Базовый HEAD: `c3d4bac2266c4724678c1932e582652d5c7a3457`; PR #10 OPEN/DRAFT. Census experiment CI #1059 push / #1060 PR завершился FAILURE: 217/219 Android unit tests.
+- Ошибка подсветки сместилась на `door-reference-0`: localized warm spotlight returned empty detections. Это показывает, что Census/LBP-подобный порядок яркости недостаточно устойчив к пространственно меняющемуся аддитивному свету в этом кадре.
+- Вторая ошибка была дефектом тестового oracle: `bothSideDoorsKeepIndependentNormalizedGeometryOn691x1536Capture` сравнивал масштабированный результат с результатом того же детектора на исходном кадре, который сам мог содержать неверное совпадение. Теперь тест сравнивает с известными координатами двух дверей (144,1282) и (960,1234) из исходного 1220×2712 кадра.
+- Новый shape-first fallback в `DoorPassageAnalyzer.kt`: HOG — unsigned 9-bin gradient orientation histograms, 2×3 cells, overlapping 2×2 blocks, L2-Hys normalization. Template HOG precomputed; candidate scratch arrays reused. Нормальный grayscale path и пороги 0.78/0.81 сохранены.
+- Обоснование: HOG с локальной нормализацией контраста разработан для устойчивого распознавания формы при локальных изменениях освещения/контраста. В отличие от Census, он агрегирует направления границ в пространственных ячейках.
+- RED: точный базовый CI #1058 показывал одну исходную регрессию (door-reference-2); Census CI #1060 — две (door-reference-0 и ошибочный oracle масштабирования). Новый exact-HEAD CI pending.
+- APK не создавать; телефон и игра не проверены.
+- Следующий шаг: полный CI на HOG-версии; обязательно проверить door-reference-0..4, warm-wall, open-arch, key-lock, обе боковые двери, яркую дверь и 691×1536.
+
+---
+
 ## Актуальная контрольная точка — 2026-12-17 (Census illumination fallback; CI pending)
 
 - Ветка: `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9. PR #9 также OPEN/DRAFT. Не сливать/закрывать/переназначать.

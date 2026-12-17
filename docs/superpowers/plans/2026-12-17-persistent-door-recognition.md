@@ -20,7 +20,7 @@ Spec: `docs/superpowers/specs/2026-12-17-persistent-door-recognition-design.md`
 Expected: the test demonstrates the exact illumination false negative and any false-positive collision, not merely a threshold miss.
 
 ## Task 2 — robust local door matching
-1. Use a local Census (LBP-style intensity-order) descriptor as the illumination fallback. It compares the ordering of each sampled pixel against its 8 neighbours, rather than raw brightness or a repeatedly blurred residual. Keep a global descriptor threshold and spatial patch agreement; do not lower the ordinary candidate/confirmed action thresholds.
+1. Use a compact HOG descriptor as the illumination fallback: unsigned 9-bin gradient-orientation histograms over a 2×3 cell grid, with overlapping 2×2-cell L2-Hys normalized blocks. Retain the ordinary grayscale matcher for normal lighting and do not lower candidate/confirmed action thresholds.
 2. Ensure a local warm spotlight cannot shift the accepted detection to another region or promote unrelated warm scenery.
 3. Preserve template IDs and normalized geometry for side/bright doors and the key-lock priority.
 4. Add/extend synthetic transformations for spotlight offsets, warm/cool tint, exposure/gamma and partial shadow only where they model the observed game lighting.
@@ -115,3 +115,19 @@ Research basis: LBP descriptors are invariant to monotonic grayscale transformat
 RED evidence: exact-head CI #1058 failed 1/219 tests on door-reference-2. The existing spotlight test remains the regression gate; the illuminated-wall, key-lock, open-arch, side-door and resolution tests remain hard guards.
 
 Implementation is committed in the app-code parent of the documentation checkpoint. CI for the new exact HEAD is pending. No APK, phone test or in-game verification is included.
+
+
+## Shape-first illumination fallback — 2026-12-17
+
+The Census experiment on `c3d4bac` still failed two tests: door-reference-0 under a warm spotlight, and a side-door scaling test whose oracle compared the analyzer against its own possibly incorrect unscaled detections. The Census result demonstrates that monotonic-intensity invariance alone is insufficient for the spatially varying additive spotlight used by the fixture.
+
+The next descriptor is HOG:
+- unsigned 9-bin gradient-orientation histograms over a 2×3 cell grid;
+- two overlapping 2×2-cell blocks with L2-Hys normalization;
+- template descriptors precomputed once and candidate scratch buffers reused per template scan;
+- local block similarity prevents a single bright region from dominating the whole window;
+- the existing grayscale path, action thresholds, locked-door priority and overlap suppression remain in place.
+
+The side-door resolution test now uses the known annotated centers (144,1282) and (960,1234) in the 1220×2712 source frame. It no longer treats the detector's own unscaled output as ground truth.
+
+RED evidence: CI #1060 failed 2/219 tests on the Census experiment; the warm spotlight test failed on door-reference-0. HOG is a different shape descriptor, not another luminance filter. The full positive/hard-negative suite remains the acceptance gate.
