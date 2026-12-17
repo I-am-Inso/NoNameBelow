@@ -108,3 +108,22 @@
 - Fix commit: `4434459e8cd3ee589348f12155c60f3f36524d2c` — after timestamp and run base name, explicitly order `.previous.jsonl` before the active `.jsonl`. The focused regression test remains unchanged and directly checks the intended export order.
 - Exact-HEAD CI for the fix is pending. Do not claim this implementation is CI-green until both push and PR runs pass.
 - APK remains intentionally skipped; no phone or in-game validation has been performed.
+
+
+### Task 5: Replace expanded panel with the user's narrower always-visible layout
+
+**Files:**
+- Modify: \`app/src/main/java/com/nonamebelow/bot/platform/FloatingBotOverlayService.kt\`
+- Modify: \`app/src/main/java/com/nonamebelow/bot/platform/OverlayPanelState.kt\`
+- Modify: \`app/src/test/java/com/nonamebelow/bot/platform/OverlayPanelStateTest.kt\`
+- Modify: \`docs/superpowers/specs/2026-12-15-compact-floating-overlay-design.md\`
+- Modify: \`docs/PROJECT_ROADMAP.md\`
+
+- [x] Add focused tests for 32 dp controls, 17 dp button bodies, 8 dp upload dot, and 94×36 dp panel geometry.
+- [x] Remove screen/status text, the collapse control and collapsed/expanded presentation states.
+- [x] Keep Start/Pause and Stop as the only action buttons.
+- [x] Keep the red/green upload dot without status words; preserve current-run-only upload status.
+- [x] Keep a draggable handle and existing guarded touch pass-through.
+- [ ] Verify focused and full Android unit suites on the exact final commit.
+- [ ] Verify push and PR CI on the exact final commit; no APK build under [no-apk].
+- [ ] Verify compact overlay touch usability and upload dot on a physical Android phone.
