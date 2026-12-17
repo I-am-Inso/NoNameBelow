@@ -147,10 +147,15 @@ class GameAutomationPolicy(
             return kotlin.math.abs(dx) + kotlin.math.abs(dy) == 1 &&
                 anchor.x - frontier.x == -dx && anchor.y - frontier.y == -dy
         }
-        if (cells.size < 4 || cells[cells.lastIndex - 1] != proposal.frontierCell) return false
+        if (cells.size < 3 || cells[cells.lastIndex - 1] != proposal.frontierCell) return false
         val previous = cells[cells.lastIndex - 2]
+        val corridorAnchor = cells[cells.lastIndex - 2 - 1]
         val frontier = cells[cells.lastIndex - 1]
         val terminal = cells.last()
+        if (proposal.corridorAnchorCell != corridorAnchor ||
+            proposal.corridorAnchorClass != MinimapCellClass.WALKABLE ||
+            proposal.corridorAnchorConfidence < MinimapFrameAnalyzer.MINIMUM_GRID_CONFIDENCE
+        ) return false
         val dx = frontier.x - previous.x
         val dy = frontier.y - previous.y
         return kotlin.math.abs(dx) + kotlin.math.abs(dy) == 1 &&

@@ -101,7 +101,7 @@ object FrontierRoutePlanner {
 
     /** A single UNKNOWN terminal is allowed only as a straight continuation of a confirmed corridor. */
     private fun straightUnknownContinuation(grid: NavigationGrid, path: List<GridPoint>): GridPoint? {
-        if (path.size < 3) return null
+        if (path.size < 2) return null
         val previous = path[path.lastIndex - 1]
         val frontier = path.last()
         val dx = frontier.x - previous.x

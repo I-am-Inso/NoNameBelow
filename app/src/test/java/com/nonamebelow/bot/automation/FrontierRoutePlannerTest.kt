@@ -17,7 +17,7 @@ class FrontierRoutePlannerTest {
     }
 
     @Test
-    fun proposesShortestReachableUnvisitedFrontierWithoutEnteringUnknownCells() {
+    fun extendsShortestTwoCellConfirmedCorridorToOneUnknownTerminal() {
         val grid = grid(listOf(
             listOf(MinimapCellClass.WALKABLE, MinimapCellClass.WALKABLE, MinimapCellClass.UNKNOWN),
             listOf(MinimapCellClass.BLOCKED, MinimapCellClass.WALKABLE, MinimapCellClass.UNKNOWN),
@@ -29,8 +29,10 @@ class FrontierRoutePlannerTest {
             visited = setOf(GridPoint(0, 0)),
         )
 
-        assertEquals(GridPoint(1, 0), proposal?.goal)
-        assertEquals(listOf(GridPoint(0, 0), GridPoint(1, 0)), proposal?.path)
+        assertEquals(GridPoint(2, 0), proposal?.goal)
+        assertEquals(listOf(GridPoint(0, 0), GridPoint(1, 0), GridPoint(2, 0)), proposal?.path)
+        assertEquals(GridPoint(1, 0), proposal?.frontierCell)
+        assertEquals(GridPoint(2, 0), proposal?.minimapDestination)
         assertEquals(GridPoint(1, 0), proposal?.nextStep)
     }
 
