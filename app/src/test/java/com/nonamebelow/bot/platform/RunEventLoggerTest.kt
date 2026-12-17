@@ -35,7 +35,8 @@ class RunEventLoggerTest {
         val directory = Files.createTempDirectory("no-name-below-log-rotation").toFile()
         val logger = RunEventLogger(directory, runId = "run-rotation", maximumBytes = 180L)
         logger.record(AutomationEvent("FIRST", "quote=\" newline=\n", 123L))
-        logger.record(AutomationEvent("SECOND", "quote=\\" " + "x".repeat(220), 124L))
+        val secondDetail = "quote=" + '"' + " " + "x".repeat(220)
+        logger.record(AutomationEvent("SECOND", secondDetail, 124L))
         logger.record(AutomationEvent("THIRD", "tail", 125L))
 
         val active = File(directory, "run-rotation.jsonl")
@@ -77,7 +78,7 @@ class RunEventLoggerTest {
         val directory = Files.createTempDirectory("no-name-below-log-path").toFile()
         val failure = runCatching { RunEventLogger(directory, runId = "../outside") }.exceptionOrNull()
         assertTrue(failure is IllegalArgumentException)
-        assertEquals(emptyList<File>(), directory.listFiles()?.toList() ?: emptyList())
+        assertEquals(emptyList<File>(), directory.listFiles()?.toList() ?: emptyList<File>())
         directory.deleteRecursively()
     }
 }
