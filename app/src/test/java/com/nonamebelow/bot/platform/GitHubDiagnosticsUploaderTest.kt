@@ -132,10 +132,10 @@ class GitHubDiagnosticsUploaderTest {
                 if (separator > 0) headers[line.substring(0, separator).lowercase()] = line.substring(separator + 1).trim()
             }
             val length = headers["content-length"]?.toIntOrNull() ?: 0
-            val bodyBytes = ByteArray(length)
+            val bodyChars = CharArray(length)
             var offset = 0
             while (offset < length) {
-                val count = input.read(bodyBytes, offset, length - offset)
+                val count = reader.read(bodyChars, offset, length - offset)
                 if (count < 0) break
                 offset += count
             }
@@ -144,15 +144,16 @@ class GitHubDiagnosticsUploaderTest {
                     method = parts.getOrElse(0) { "" },
                     path = parts.getOrElse(1) { "" },
                     headers = headers,
-                    body = String(bodyBytes, 0, offset, StandardCharsets.UTF_8),
+                    body = String(bodyChars, 0, offset),
                 ),
             )
             val bytes = response.body.toByteArray(StandardCharsets.UTF_8)
             val output = client.getOutputStream()
             output.write(
-                "HTTP/1.1 ${response.status} Result\r\nContent-Type: application/json\r\n" +
-                    "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
-                    .toByteArray(StandardCharsets.UTF_8),
+                (
+                    "HTTP/1.1 ${response.status} Result\r\nContent-Type: application/json\r\n" +
+                        "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
+                ).toByteArray(StandardCharsets.UTF_8),
             )
             output.write(bytes)
             output.flush()
