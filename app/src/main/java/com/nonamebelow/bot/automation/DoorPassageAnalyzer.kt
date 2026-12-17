@@ -261,10 +261,12 @@ class DoorPassageAnalyzer(
             0f
         }
 
-        // Most scan windows are unrelated to doors. Skip the more expensive
-        // illumination-invariant patch comparison unless the established global
-        // matcher already sees a plausible door candidate.
-        if (globalScore < candidateScoreThreshold) return globalScore.coerceIn(-1f, 1f)
+        // Skip patch comparison only for clearly unrelated windows. A localized
+        // spotlight can lower whole-template correlation below the candidate floor,
+        // even when the wooden panel structure is still present in every local region.
+        if (globalScore < MINIMUM_ILLUMINATION_GLOBAL_SCORE) {
+            return globalScore.coerceIn(-1f, 1f)
+        }
 
         // A torch/spotlight changes brightness unevenly across a door. Compare four
         // corresponding subregions independently, removing each patch's local mean
@@ -323,10 +325,21 @@ class DoorPassageAnalyzer(
         // into a door while preserving normal-light matches exactly.
         if (
             validPatches != LOCAL_PATCH_COLUMNS * LOCAL_PATCH_ROWS ||
-            globalScore < LOCAL_ILLUMINATION_MIN_GLOBAL_SCORE ||
             minimumPatchScore < MINIMUM_LOCAL_PATCH_SCORE
         ) return baseScore
         val localScore = localScoreSum / validPatches
+
+        // For well-lit reference matches, local normalization can only improve
+        // the original score. For a low global score, require a much stronger
+        // four-patch structural match before promoting the window to a candidate.
+        if (globalScore < LOCAL_ILLUMINATION_MIN_GLOBAL_SCORE) {
+            if (
+                localScore < STRONG_ILLUMINATION_LOCAL_SCORE ||
+                minimumPatchScore < STRONG_ILLUMINATION_MIN_PATCH_SCORE
+            ) return baseScore
+            return localScore.coerceIn(-1f, 1f)
+        }
+
         val illuminationAdjusted = globalScore * GLOBAL_SCORE_WEIGHT + localScore * LOCAL_SCORE_WEIGHT
         return maxOf(baseScore, illuminationAdjusted).coerceIn(-1f, 1f)
     }
@@ -433,8 +446,11 @@ class DoorPassageAnalyzer(
         const val LOCAL_PATCH_ROWS = 2
         const val GLOBAL_SCORE_WEIGHT = 0.25f
         const val LOCAL_SCORE_WEIGHT = 0.75f
+        const val MINIMUM_ILLUMINATION_GLOBAL_SCORE = 0.60f
         const val LOCAL_ILLUMINATION_MIN_GLOBAL_SCORE = 0.78f
         const val MINIMUM_LOCAL_PATCH_SCORE = 0.55f
+        const val STRONG_ILLUMINATION_LOCAL_SCORE = 0.86f
+        const val STRONG_ILLUMINATION_MIN_PATCH_SCORE = 0.72f
         const val MAX_MATCHES_PER_TEMPLATE = 4
         const val OVERLAP_IOU = 0.22f
         const val ASSOCIATION_BUCKETS = 24f
