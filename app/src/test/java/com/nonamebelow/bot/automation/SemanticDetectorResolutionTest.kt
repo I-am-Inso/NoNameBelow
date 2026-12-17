@@ -115,7 +115,7 @@ class SemanticDetectorResolutionTest {
     @Test
     fun keyRequiredDoorRemainsLockedUnderStrongWarmSpotlight() {
         val source = loadFrame("door-reference-6")
-        val illuminated = applyWarmSpotlights(source, listOf(624 to 1602), strength = 105, radius = 115)
+        val illuminated = applyWarmSpotlights(source, listOf(624 to 1602), strength = 105, radius = 115f)
         val detections = DoorPassageAnalyzer().analyze(illuminated)
 
         assertTrue("key lock symbol must still be recognized under warm light: $detections",
