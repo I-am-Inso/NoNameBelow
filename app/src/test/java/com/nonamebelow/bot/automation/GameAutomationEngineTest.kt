@@ -1043,6 +1043,26 @@ class GameAutomationEngineTest {
         assertEquals(doorPoint, retry.point, "retry must use the latest detected point")
         assertEquals(2, input.tapCount)
         assertEquals(2, events.count { it.name == "DOOR_INTERACTION_DISPATCHED" })
+
+        // A third attempt is the hard ceiling. The engine must stop rather than
+        // loop forever if the game keeps showing the same closed door.
+        now += 1_000L
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        now += 1_000L
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        now += 13_000L
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        now += 1_300L
+        assertIs<BotCommand.Tap>(engine.process(frame(now)).command)
+        assertEquals(3, input.tapCount)
+        now += 1_000L
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        now += 1_000L
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        now += 13_000L
+        assertIs<BotCommand.Pause>(engine.process(frame(now)).command)
+        assertEquals(3, input.tapCount, "the third attempt must be the final attempt")
+        assertTrue(events.any { it.name == "DOOR_INTERACTION_UNCONFIRMED" })
     }
 
     private fun minimapObservation(start: GridPoint, goal: GridPoint, timestamp: Long): GameObservation {
