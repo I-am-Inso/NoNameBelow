@@ -176,12 +176,13 @@ class DoorPassageAnalyzer(
         val lastX = region.left + region.width - scaledWidth
         val lastY = region.top + region.height - scaledHeight
         val baseStep = (scanStep * scale).roundToInt().coerceAtLeast(2)
-        // Narrow side-door templates are only 48 px wide in the reference set.
-        // Sample narrow features more densely on each axis independently. At half
-        // resolution a 48 px side-door template is only ~27 px wide; a 4 px stride
-        // can still skip the best alignment after nearest-neighbour capture scaling.
-        val stepX = minOf(baseStep, (scaledWidth / TEMPLATE_SCAN_DIVISIONS).coerceAtLeast(2))
-        val stepY = minOf(baseStep, (scaledHeight / TEMPLATE_SCAN_DIVISIONS).coerceAtLeast(2))
+        // Derive scan spacing from the actual descriptor density. The locked-door
+        // descriptor is 24×36 (ordinary doors are 12×18); a fixed 12-division
+        // stride skips too many alignments for the denser key-symbol template.
+        // One scan step per descriptor sample keeps alignment error bounded to
+        // roughly half a sample cell on both axes, including scaled captures.
+        val stepX = minOf(baseStep, (scaledWidth / template.sampleWidth).coerceAtLeast(2))
+        val stepY = minOf(baseStep, (scaledHeight / template.sampleHeight).coerceAtLeast(2))
         val candidates = mutableListOf<RawMatch>()
 
         var y = region.top
@@ -332,7 +333,13 @@ class DoorPassageAnalyzer(
         // when one part of the object is strongly illuminated.
         // The locked-door template is sampled at twice the linear resolution so the small
         // gold key emblem contributes real structure instead of being averaged away.
-        if (globalScore < LOCAL_ILLUMINATION_MIN_GLOBAL_SCORE) {
+        val grayscalePatchesMatch =
+            validPatches == LOCAL_PATCH_COLUMNS * LOCAL_PATCH_ROWS &&
+                minimumPatchScore >= MINIMUM_LOCAL_PATCH_SCORE
+        // A localized spotlight can leave the whole-image correlation above the
+        // fallback boundary while still invalidating one or more local grayscale
+        // patches. Trigger structural matching on either failure signal.
+        if (globalScore < LOCAL_ILLUMINATION_MIN_GLOBAL_SCORE || !grayscalePatchesMatch) {
             val gradientScore = gradientCorrelation(
                 candidate = sampleBuffer,
                 prepared = prepared,
@@ -372,9 +379,7 @@ class DoorPassageAnalyzer(
 
         // In normal lighting retain the conservative grayscale/local-correlation
         // gate unchanged. The gradient path is reserved for illumination failures.
-        if (validPatches != LOCAL_PATCH_COLUMNS * LOCAL_PATCH_ROWS ||
-            minimumPatchScore < MINIMUM_LOCAL_PATCH_SCORE
-        ) return baseScore
+        if (!grayscalePatchesMatch) return baseScore
         val localScore = localScoreSum / validPatches
 
         val illuminationAdjusted = globalScore * GLOBAL_SCORE_WEIGHT + localScore * LOCAL_SCORE_WEIGHT
@@ -548,7 +553,6 @@ class DoorPassageAnalyzer(
         const val LOCAL_PATCH_ROWS = 3
         const val GRADIENT_PATCH_COLUMNS = 2
         const val GRADIENT_PATCH_ROWS = 3
-        const val TEMPLATE_SCAN_DIVISIONS = 12
         const val GLOBAL_SCORE_WEIGHT = 0.25f
         const val LOCAL_SCORE_WEIGHT = 0.75f
         const val LOCAL_ILLUMINATION_MIN_GLOBAL_SCORE = 0.78f
