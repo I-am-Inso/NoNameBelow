@@ -1,3 +1,18 @@
+## 2026-12-17 — door detector illumination and scaled side-door regression
+
+- **CI finding:** Push CI #1019 on `5d62f3d` failed 2 of 217 Android tests: `ordinaryDoorTemplatesRemainRecognizableUnderLocalizedWarmSpotlights` and `bothSideDoorsKeepIndependentNormalizedGeometryOn691x1536Capture`. Kotlin core checks passed. No APK was built or published.
+- **Evidence:** The failing scaled frame retained only `closed-west`; the east side-door template was not detected. The illumination test lost an ordinary door under a localized warm spotlight. The existing matcher used a 3×3 grid of very small local patches and one shared scan stride for both axes.
+- **Regression coverage:** Added `bothSideDoorsRemainDistinctUnderWarmSpotlightsAt691x1536` to combine the two failure conditions in one test. Test commit: `3a05a575beed0a5f830e6cb442539f8c9431fb58`.
+- **Implementation:** `DoorPassageAnalyzer.scanTemplate` now computes independent X/Y scan strides from scaled feature width/height (12 divisions), improving alignment coverage for narrow templates at reduced capture sizes. Local illumination scoring now uses a 2×3 grid of larger patches, with a conservative global floor of 0.60, local mean floor 0.82 and per-patch floor 0.62 for the illumination fallback. All six local patches remain required; no brightness/color-only signal authorizes a door. Candidate retention per template increased from 4 to 8 to avoid prematurely discarding spatially distinct matches.
+- **Implementation commit:** `1ef53b413a81a4644155e941bfac7c9c6b8b253b` — https://github.com/I-am-Inso/NoNameBelowBot/commit/1ef53b413a81a4644155e941bfac7c9c6b8b253b.
+- **CI:** Push run #1023 is running. Kotlin core checks passed; Android unit tests are still executing. Do not claim detector tests PASS until the run completes.
+- **APK:** Intentionally skipped via `[no-apk]`. No APK or Release created.
+- **Device/game:** Not tested on a physical phone or in the game.
+- **PR:** #10 remains OPEN/DRAFT, branch `fix/dungeon-entry-loading-and-overlay-safety`; no merge, close or retarget.
+- **Limitations:** This change improves template matching against the current regression fixtures; it does not prove general illumination invariance or real-game door interaction. Reduced-resolution scan cost must be checked from CI duration and later on-device profiling.
+- **Next:** Inspect CI #1023, fix any remaining false negatives/false positives without weakening lock/negative-fixture safety, then continue camera-drift/attempt-cap lifecycle coverage. Keep APK creation deferred.
+
+---
 ## 2026-12-17 — retry requires live door presence (implementation awaiting CI)
 
 - **Root cause:** The earlier bounded-retry implementation counted historical SemanticNode.evidence. A door could be present in two post-tap frames, disappear in a later completed scan, and still qualify for retry because the semantic graph intentionally retained old evidence.
