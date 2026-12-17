@@ -174,7 +174,7 @@ class DoorPassageAnalyzer(
         // A fixed 16 px scan stride can skip most of their possible alignments,
         // especially after the captured frame is scaled down. Limit the stride
         // relative to feature width while keeping the existing stride for broad templates.
-        val featureStep = (scaledWidth / 6).coerceAtLeast(2)
+        val featureStep = (scaledWidth / 10).coerceAtLeast(2)
         val step = minOf(baseStep, featureStep)
         val candidates = mutableListOf<RawMatch>()
 
@@ -268,6 +268,7 @@ class DoorPassageAnalyzer(
         val patchHeight = DoorPassageTemplate.TEMPLATE_SAMPLE_HEIGHT / LOCAL_PATCH_ROWS
         val patchSize = patchWidth * patchHeight
         var localScoreSum = 0f
+        var minimumPatchScore = Float.POSITIVE_INFINITY
         var validPatches = 0
         for (patchRow in 0 until LOCAL_PATCH_ROWS) {
             for (patchColumn in 0 until LOCAL_PATCH_COLUMNS) {
@@ -301,16 +302,28 @@ class DoorPassageAnalyzer(
                     candidatePatchNorm > MINIMUM_PATCH_VARIANCE &&
                     templatePatchNorm > MINIMUM_PATCH_VARIANCE
                 ) {
-                    localScoreSum += patchDot / sqrt(candidatePatchNorm * templatePatchNorm)
+                    val patchScore = (patchDot / sqrt(candidatePatchNorm * templatePatchNorm)).coerceIn(-1f, 1f)
+                    localScoreSum += patchScore
+                    minimumPatchScore = minOf(minimumPatchScore, patchScore)
                     validPatches++
                 }
             }
         }
 
-        if (validPatches < MINIMUM_LOCAL_PATCHES) return globalScore.coerceIn(-1f, 1f)
+        val baseScore = globalScore.coerceIn(-1f, 1f)
+        // Keep the established whole-template score as the baseline. A local
+        // illumination boost is accepted only when all four subregions contain
+        // consistent structure and the complete candidate already has reasonable
+        // global similarity. This avoids turning isolated wall/decorative patches
+        // into a door while preserving normal-light matches exactly.
+        if (
+            validPatches != LOCAL_PATCH_COLUMNS * LOCAL_PATCH_ROWS ||
+            globalScore < LOCAL_ILLUMINATION_MIN_GLOBAL_SCORE ||
+            minimumPatchScore < MINIMUM_LOCAL_PATCH_SCORE
+        ) return baseScore
         val localScore = localScoreSum / validPatches
-        return (globalScore * GLOBAL_SCORE_WEIGHT + localScore * LOCAL_SCORE_WEIGHT)
-            .coerceIn(-1f, 1f)
+        val illuminationAdjusted = globalScore * GLOBAL_SCORE_WEIGHT + localScore * LOCAL_SCORE_WEIGHT
+        return maxOf(baseScore, illuminationAdjusted).coerceIn(-1f, 1f)
     }
 
     private fun isInsideMinimap(frame: ScreenFrame, x: Int, y: Int): Boolean =
@@ -413,9 +426,10 @@ class DoorPassageAnalyzer(
         const val MINIMUM_PATCH_VARIANCE = 2f
         const val LOCAL_PATCH_COLUMNS = 2
         const val LOCAL_PATCH_ROWS = 2
-        const val MINIMUM_LOCAL_PATCHES = 3
         const val GLOBAL_SCORE_WEIGHT = 0.25f
         const val LOCAL_SCORE_WEIGHT = 0.75f
+        const val LOCAL_ILLUMINATION_MIN_GLOBAL_SCORE = 0.65f
+        const val MINIMUM_LOCAL_PATCH_SCORE = 0.55f
         const val MAX_MATCHES_PER_TEMPLATE = 4
         const val OVERLAP_IOU = 0.22f
         const val ASSOCIATION_BUCKETS = 24f
