@@ -102,6 +102,24 @@ class SemanticDetectorResolutionTest {
     }
 
     @Test
+    fun warmSpotlightOnPlainWallDoesNotCreateAnOrdinaryDoor() {
+        val source = loadFrame("door-reference-1")
+        // The upper wall is not a doorway. A bright warm patch must not be treated
+        // as a door merely because its luminance resembles the wooden door template.
+        val illuminated = applyWarmSpotlights(source, listOf(610 to 620), strength = 105, radius = 65f)
+        val detections = DoorPassageAnalyzer().analyze(illuminated)
+            .filter { it.state == DoorPassageState.CLOSED_DOOR }
+
+        assertTrue(
+            "plain illuminated wall must not become an actionable door: $detections",
+            detections.none {
+                abs(it.bounds.centerX - 610f / source.width) <= 0.035f &&
+                    abs(it.bounds.centerY - 620f / source.height) <= 0.035f
+            },
+        )
+    }
+
+    @Test
     fun bothSideDoorsRemainDistinctWhenBothAreWarmlyIlluminated() {
         val source = loadFrame("door-reference-5")
         val illuminated = applyWarmSpotlights(source, listOf(144 to 1282, 960 to 1234))
