@@ -1130,6 +1130,49 @@ class GameAutomationEngineTest {
         assertTrue(events.any { it.name == "DOOR_INTERACTION_UNCONFIRMED" })
     }
 
+    @Test
+    fun minimapFrontierMovementAcceptsArrivalAtLastKnownCellBeforeReveal() = runBlocking {
+        var now = 1_000L
+        val start = GridPoint(1, 1)
+        val frontier = GridPoint(3, 1)
+        val destination = GridPoint(4, 1)
+        var current = GameObservation(
+            state = GameState.FLOOR_MAP, stateConfidence = 0.95f, targets = emptyList(),
+            capturedAtMillis = now, frameWidth = 1220, frameHeight = 2712,
+            navigationProposal = NavigationProposal(
+                start = start, nextStep = GridPoint(2, 1), goal = destination, reachable = true,
+                mapConfidence = 0.95f, playerConfidence = 0.95f, targetConfidence = 0.95f, mapRevision = 1L,
+                targetPoint = NormalizedPoint(0.68f, 0.43f), routeLength = 3,
+                minimapTargetPoint = NormalizedPoint(0.20f, 0.79f),
+                routeCells = listOf(start, GridPoint(2, 1), frontier, destination),
+                routeCellClasses = listOf(MinimapCellClass.WALKABLE, MinimapCellClass.WALKABLE, MinimapCellClass.WALKABLE, MinimapCellClass.UNKNOWN),
+                routeCellConfidences = listOf(0.90f, 0.90f, 0.90f, 0f),
+                minimapDestinationCell = destination, frontierCell = frontier, sourceFrameTimestampMillis = now,
+            ),
+        )
+        val input = RecordingInput()
+        val events = mutableListOf<AutomationEvent>()
+        val engine = GameAutomationEngine(
+            recognizer = GameScreenRecognizer { current }, policy = GameAutomationPolicy(), input = input,
+            events = AutomationEventSink { events += it }, clockMillis = { now },
+        )
+        engine.start()
+        assertEquals(GameTarget.MINIMAP_DESTINATION, assertIs<BotCommand.Tap>(engine.process(frame(now)).command).target)
+        assertEquals(1, input.tapCount)
+
+        now += 2_000L
+        current = current.copy(
+            capturedAtMillis = now,
+            navigationProposal = NavigationProposal(
+                start = frontier, nextStep = null, goal = frontier, reachable = false,
+                mapConfidence = 0.95f, playerConfidence = 0.95f, targetConfidence = 0f, mapRevision = 2L,
+            ),
+        )
+        engine.process(frame(now))
+        assertTrue(events.any { it.name == "MOVEMENT_CONFIRMED" })
+        assertEquals(1, input.tapCount)
+    }
+
     private fun minimapObservation(start: GridPoint, goal: GridPoint, timestamp: Long): GameObservation {
         val routeCells = (start.x..goal.x).map { GridPoint(it, start.y) }
         return GameObservation(

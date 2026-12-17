@@ -64,6 +64,12 @@ class DungeonScreenRecognizerTest {
         assertEquals(expected, result.floorHudReading)
     }
 
+    @Test
+    fun liveDungeonRecognizerDoesNotRunOrdinaryDoorInteractionDetection() = runBlocking {
+        val result = DungeonScreenRecognizer().recognize(dungeonAnchorFrame(includeFloorBadge = true))
+        assertTrue(result.semanticObservations.none { it.kind == SemanticNodeKind.DOOR })
+    }
+
     private fun dungeonAnchorFrame(includeFloorBadge: Boolean, includeTitle: Boolean = true) = frameWith { x, y ->
         when {
             includeFloorBadge && inRoi(x, y, 0.015f, 0.015f, 0.19f, 0.13f) -> Triple(220, 220, 220)
