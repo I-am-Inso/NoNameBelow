@@ -1,16 +1,17 @@
-## Актуальная контрольная точка — 2026-12-17 (door annotation v1; candidate-first evaluation)
+## Актуальная контрольная точка — 2026-12-17 (high-pass spotlight gate correction; CI startup blocked)
 
-- PR #10 OPEN/DRAFT, PR #9 OPEN/DRAFT; active branch `fix/dungeon-entry-loading-and-overlay-safety`. Exact current code/test HEAD before the latest test-oracle correction: `ebf7cc5ce0834a780f4cd1f61723d6aed5e3f40f`.
-- CI #1075 push / #1076 PR: Kotlin core PASS; Android unit tests 222 total, 2 failed; runtime 7m54s; APK steps skipped.
-- One failure is the known spotlight false negative: door-reference-2 returns no detections. The other is a test-oracle issue: the door in the `closed-north-b` annotated box was detected at the correct geometry using template ID `closed-north-a`; the test now matches by semantic class and annotated geometry rather than exact template ID.
-- Added `docs/research/dungeon-screenshots/door-annotations-v1.tsv`: 14 full-resolution reference frames, 10 positive door/passage instances, 15 hard-negative regions and one lock-emblem subregion. Includes walls/floor/player/crate/torches, three chest ROIs and three reward UI regions.
-- `app/build.gradle.kts` uses the manifest as the source of positive template ROIs and copies the TSV only to generated JVM test resources. Original JPEGs remain outside APK assets.
-- `DoorAnnotationManifestTest` validates schema, source frames, bounds, expected labels and template-bank parity. `DoorPassageAnalyzerTest` evaluates positive localization and hard-negative exclusion.
-- Report: `docs/research/dungeon-screenshots/door-annotation-report.md`. Positive boxes are template crops, not pixel-perfect masks; 9 scenery negatives are coarse and require a second review.
-- No APK, physical-device test or in-game verification.
-- Next: exact-head CI for corrected geometry oracle; then use false-positive evidence to implement bounded doorway candidate generation. No threshold relaxation or fourth descriptor fallback.
+- **Branch / PR:** `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, PR #9 OPEN/DRAFT. No merge/close/retarget.
+- **Exact app/test HEAD:** `25c7b88c460bfec0c7479f2c772df6d83a7cb628`. Test-first commit `5aee514608d67d90d3db7f369002ed154812a728` adds a focused regression for door-reference-2 under localized warm spotlight; implementation commit `25c7b88c460bfec0c7479f2c772df6d83a7cb628`.
+- **Root cause in current matcher:** the 5×5 high-pass correlation was calculated but could not independently validate a candidate. The acceptance branch took `max(gradientScore, highPassScore)` and then unconditionally required at least 4/6 gradient patches. A spotlight can damage those gradients while the high-pass residual structure still matches, so the high-pass score was vetoed by an unrelated second condition.
+- **Code correction:** high-pass correlation (existing descriptor, not a new fallback) now independently passes the same 0.82 whole-structure floor. Gradient correlation still requires both the same 0.82 floor and 4/6 local patches. If neither route qualifies, the candidate is rejected. Candidate/confirmed thresholds 0.78/0.81 are unchanged; key-lock, open-passage, hard-negative, NMS and two-frame graph rules were not changed.
+- **Regression test:** `highPassStructureKeepsThirdNorthDoorUnderLocalizedWarmSpotlight` targets door-reference-2 at the annotated source center; the broader five-door spotlight test and warm-wall/key-lock/open-arch/negative tests remain in the suite.
+- **CI status:** latest workflow runs #1085/#1086 (test-only HEAD) and #1087/#1088 (implementation HEAD) were marked FAILURE within 3–4 seconds. Their workflow jobs returned `steps=null` and `logs_url=null`; rerunning the PR job twice reproduced the same pre-step failure. This is a runner/job-startup failure, not evidence that the Android tests passed or failed. The last actual Android test execution remains CI #1084: 222 tests, one failure on the old coupled high-pass/gradient gate, runtime 6m29s; Kotlin core checks PASS. Exact-head verification of the correction is therefore **pending**.
+- **Candidate-first status:** `DoorwayCandidateGenerator` exists and its geometry coverage test is present, but it is not yet connected to `DoorPassageAnalyzer`. This correction is a minimal fix to the known blocker, not completion of the proposed candidate-first pipeline.
+- **APK:** skipped by `[no-apk]`; no APK/Release created. Phone/game not tested.
+- **Next:** obtain a real Android unit-test run on exact HEAD `25c7b88`; verify door-reference-2 plus wall/key/open/hard-negative/side-door guards. If runner startup remains broken, diagnose CI infrastructure separately rather than interpreting it as detector evidence. Then measure detector runtime and continue candidate-first integration.
 
 ---
+
 
 ---
 
