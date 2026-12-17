@@ -302,8 +302,8 @@ val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplate
             // Same east-side door geometry under the strong warm light in the user's new reference.
             DoorTemplateSpec("closed-east-lit", 7, "CLOSED_DOOR", 752, 1302, 800, 1366),
         )
-        val descriptorWidth = 8
-        val descriptorHeight = 12
+        val descriptorWidth = 12
+        val descriptorHeight = 18
         fun sampleDoorTemplate(image: java.awt.image.BufferedImage, spec: DoorTemplateSpec): ByteArray {
             require(spec.left >= 0 && spec.top >= 0 && spec.right <= image.width && spec.bottom <= image.height)
             require(spec.right > spec.left && spec.bottom > spec.top)
