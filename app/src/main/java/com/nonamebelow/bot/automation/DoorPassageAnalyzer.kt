@@ -174,8 +174,11 @@ class DoorPassageAnalyzer(
         // A fixed 16 px scan stride can skip most of their possible alignments,
         // especially after the captured frame is scaled down. Limit the stride
         // relative to feature width while keeping the existing stride for broad templates.
-        val featureStep = (scaledWidth / 6).coerceAtLeast(2)
-        val step = minOf(baseStep, featureStep)
+        // Sample narrow features more densely on each axis independently. At half
+        // resolution a 48 px side-door template is only ~27 px wide; a 4 px stride
+        // can still skip the best alignment after nearest-neighbour capture scaling.
+        val stepX = minOf(baseStep, (scaledWidth / TEMPLATE_SCAN_DIVISIONS).coerceAtLeast(2))
+        val stepY = minOf(baseStep, (scaledHeight / TEMPLATE_SCAN_DIVISIONS).coerceAtLeast(2))
         val candidates = mutableListOf<RawMatch>()
 
         var y = region.top
@@ -185,7 +188,7 @@ class DoorPassageAnalyzer(
                 val centerX = x + scaledWidth / 2
                 val centerY = y + scaledHeight / 2
                 if (isInsideMinimap(frame, centerX, centerY)) {
-                    x += step
+                    x += stepX
                     continue
                 }
                 val score = correlation(frame, x, y, scaledWidth, scaledHeight, prepared.graySamples, sampleBuffer)
@@ -205,9 +208,9 @@ class DoorPassageAnalyzer(
                         if (weakest != null) candidates.removeAt(weakest)
                     }
                 }
-                x += step
+                x += stepX
             }
-            y += step
+            y += stepY
         }
         return candidates
     }
@@ -266,9 +269,10 @@ class DoorPassageAnalyzer(
         // while the four local structural patches still match. The stricter
         // all-patch guard below remains mandatory for low-global-score candidates.
 
-        // A torch/spotlight changes brightness unevenly across a door. Compare a 3×3
-        // grid of corresponding local regions, removing each patch's local mean
-        // and contrast before combining their structural similarity.
+        // A torch/spotlight changes brightness unevenly across a door. Compare a
+        // 2×3 grid of larger local regions. Larger patches retain enough slat/edge
+        // structure after downscaling while local mean removal discounts smooth
+        // illumination gradients.
         val patchWidth = DoorPassageTemplate.TEMPLATE_SAMPLE_WIDTH / LOCAL_PATCH_COLUMNS
         val patchHeight = DoorPassageTemplate.TEMPLATE_SAMPLE_HEIGHT / LOCAL_PATCH_ROWS
         val patchSize = patchWidth * patchHeight
@@ -440,16 +444,17 @@ class DoorPassageAnalyzer(
         const val CANDIDATE_SCORE_THRESHOLD = 0.78f
         const val CONFIRMED_SCORE_THRESHOLD = 0.81f
         const val MINIMUM_PATCH_VARIANCE = 2f
-        const val LOCAL_PATCH_COLUMNS = 3
+        const val LOCAL_PATCH_COLUMNS = 2
         const val LOCAL_PATCH_ROWS = 3
+        const val TEMPLATE_SCAN_DIVISIONS = 12
         const val GLOBAL_SCORE_WEIGHT = 0.25f
         const val LOCAL_SCORE_WEIGHT = 0.75f
         const val MINIMUM_ILLUMINATION_GLOBAL_SCORE = 0.60f
-        const val LOCAL_ILLUMINATION_MIN_GLOBAL_SCORE = 0.78f
-        const val MINIMUM_LOCAL_PATCH_SCORE = 0.55f
-        const val STRONG_ILLUMINATION_LOCAL_SCORE = 0.86f
-        const val STRONG_ILLUMINATION_MIN_PATCH_SCORE = 0.72f
-        const val MAX_MATCHES_PER_TEMPLATE = 4
+        const val LOCAL_ILLUMINATION_MIN_GLOBAL_SCORE = 0.60f
+        const val MINIMUM_LOCAL_PATCH_SCORE = 0.50f
+        const val STRONG_ILLUMINATION_LOCAL_SCORE = 0.82f
+        const val STRONG_ILLUMINATION_MIN_PATCH_SCORE = 0.62f
+        const val MAX_MATCHES_PER_TEMPLATE = 8
         const val OVERLAP_IOU = 0.22f
         const val ASSOCIATION_BUCKETS = 24f
         const val DETECTOR_ID = "door-passage-template-v1"
