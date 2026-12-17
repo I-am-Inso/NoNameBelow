@@ -2,10 +2,7 @@ package com.nonamebelow.bot.automation
 
 import com.nonamebelow.bot.platform.ScreenFrame
 import com.nonamebelow.bot.platform.NormalizedPoint
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.atan2
-import kotlin.math.floor
 import kotlin.math.sqrt
 import kotlin.math.roundToInt
 
@@ -83,7 +80,9 @@ class DoorPassageAnalyzer(
     private data class PreparedTemplate(
         val source: DoorPassageTemplate,
         val graySamples: FloatArray,
-        val hogDescriptor: FloatArray,
+        val gradientX: FloatArray,
+        val gradientY: FloatArray,
+        val highPassSamples: FloatArray,
     )
 
     private data class RawMatch(
@@ -114,15 +113,7 @@ class DoorPassageAnalyzer(
             bottom = FIELD_BOTTOM,
         )
         val matches = templates.flatMap { prepared ->
-            scanTemplate(
-                frame,
-                region,
-                prepared,
-                FloatArray(prepared.graySamples.size),
-                FloatArray(HOG_HISTOGRAM_LENGTH),
-                FloatArray(HOG_DESCRIPTOR_LENGTH),
-                scale,
-            )
+            scanTemplate(frame, region, prepared, IntArray(prepared.graySamples.size), scale)
         }
         return suppressOverlaps(matches, frame.width, frame.height)
             .sortedWith(compareByDescending<DoorPassageDetection> { statePriority(it.state) }
@@ -176,9 +167,7 @@ class DoorPassageAnalyzer(
         frame: ScreenFrame,
         region: PixelRegion,
         prepared: PreparedTemplate,
-        sampleBuffer: FloatArray,
-        hogHistogram: FloatArray,
-        hogBuffer: FloatArray,
+        sampleBuffer: IntArray,
         scale: Float,
     ): List<RawMatch> {
         val template = prepared.source
@@ -207,10 +196,7 @@ class DoorPassageAnalyzer(
                     x += stepX
                     continue
                 }
-                val score = correlation(
-                    frame, x, y, scaledWidth, scaledHeight, prepared,
-                    sampleBuffer, hogHistogram, hogBuffer,
-                )
+                val score = correlation(frame, x, y, scaledWidth, scaledHeight, prepared, sampleBuffer)
                 if (score >= candidateScoreThreshold) {
                     val candidate = RawMatch(template, x, y, scaledWidth, scaledHeight, score)
                     // Apply the same overlap rule used by final cross-template NMS
@@ -244,9 +230,7 @@ class DoorPassageAnalyzer(
         width: Int,
         height: Int,
         prepared: PreparedTemplate,
-        sampleBuffer: FloatArray,
-        hogHistogram: FloatArray,
-        hogBuffer: FloatArray,
+        sampleBuffer: IntArray,
     ): Float {
         val template = prepared.source
         val templateSamples = prepared.graySamples
@@ -263,7 +247,7 @@ class DoorPassageAnalyzer(
                 val x = left + ((column + 0.5f) * width /
                     sampleWidth).toInt().coerceIn(0, width - 1)
                 val value = gray(frame, x, y)
-                sampleBuffer[sampleIndex] = value
+                sampleBuffer[sampleIndex] = value.toInt()
                 candidateSum += value
                 templateSum += templateSamples[sampleIndex]
                 sampleIndex++
@@ -360,41 +344,50 @@ class DoorPassageAnalyzer(
         // fallback boundary while still invalidating one or more local grayscale
         // patches. Trigger structural matching on either failure signal.
         if (globalScore < LOCAL_ILLUMINATION_MIN_GLOBAL_SCORE || !grayscalePatchesMatch) {
-            // HOG describes the spatial distribution of edge orientations.
-            // Each 2×2-cell block is locally contrast-normalized, so a smooth
-            // illumination field changes gradient magnitude far less than raw pixels.
-            fillHogDescriptor(sampleBuffer, sampleWidth, sampleHeight, hogHistogram, hogBuffer)
-            var blockScoreSum = 0f
-            var minimumBlockScore = Float.POSITIVE_INFINITY
-            for (block in 0 until HOG_BLOCK_COUNT) {
-                val offset = block * HOG_BLOCK_LENGTH
-                var dot = 0f
-                var candidateNorm = 0f
-                var templateNorm = 0f
-                for (index in offset until offset + HOG_BLOCK_LENGTH) {
-                    val candidate = hogBuffer[index]
-                    val template = prepared.hogDescriptor[index]
-                    dot += candidate * template
-                    candidateNorm += candidate * candidate
-                    templateNorm += template * template
+            val gradientScore = gradientCorrelation(
+                candidate = sampleBuffer,
+                prepared = prepared,
+                left = 0,
+                top = 0,
+                width = sampleWidth,
+                height = sampleHeight,
+            )
+            // Grayscale uses a 3×3 grid of small patches, but gradient matching needs
+            // larger regions: a 4×6 patch contains only 2×4 usable central-difference
+            // samples after its border is excluded. Requiring every such tiny patch to
+            // correlate strongly rejects otherwise valid doors under local illumination.
+            // A 2×3 gradient grid doubles the evidence per patch without weakening the
+            // whole-template structural score or the all-patch requirement.
+            val gradientPatchWidth = sampleWidth / GRADIENT_PATCH_COLUMNS
+            val gradientPatchHeight = sampleHeight / GRADIENT_PATCH_ROWS
+            var matchingGradientPatches = 0
+            for (patchRow in 0 until GRADIENT_PATCH_ROWS) {
+                for (patchColumn in 0 until GRADIENT_PATCH_COLUMNS) {
+                    val patchScore = gradientCorrelation(
+                        candidate = sampleBuffer,
+                        prepared = prepared,
+                        left = patchColumn * gradientPatchWidth,
+                        top = patchRow * gradientPatchHeight,
+                        width = gradientPatchWidth,
+                        height = gradientPatchHeight,
+                    )
+                    if (patchScore >= STRONG_ILLUMINATION_MIN_GRADIENT_PATCH_SCORE) {
+                        matchingGradientPatches++
+                    }
                 }
-                val blockScore = if (
-                    candidateNorm > MINIMUM_HOG_NORM &&
-                    templateNorm > MINIMUM_HOG_NORM
-                ) {
-                    (dot / sqrt(candidateNorm * templateNorm)).coerceIn(0f, 1f)
-                } else {
-                    0f
-                }
-                blockScoreSum += blockScore
-                minimumBlockScore = minOf(minimumBlockScore, blockScore)
             }
-            val hogScore = blockScoreSum / HOG_BLOCK_COUNT
+            // A Gaussian spotlight is curved, not a constant/linear luminance offset.
+            // Mean-centered first derivatives can therefore reject an otherwise exact
+            // door when one or two local patches contain the strongest part of the beam.
+            // A 5×5 high-pass descriptor removes that smooth low-frequency field while
+            // retaining door slats, frame edges and the key emblem.
+            val highPassScore = highPassCorrelation(sampleBuffer, prepared)
+            val structureScore = maxOf(gradientScore, highPassScore)
             if (
-                hogScore < STRONG_ILLUMINATION_HOG_SCORE ||
-                minimumBlockScore < STRONG_ILLUMINATION_MIN_HOG_BLOCK_SCORE
+                structureScore < STRONG_ILLUMINATION_GRADIENT_SCORE ||
+                matchingGradientPatches < MIN_MATCHING_GRADIENT_PATCHES
             ) return baseScore
-            return hogScore
+            return structureScore.coerceIn(-1f, 1f)
         }
 
         // In normal lighting retain the conservative grayscale/local-correlation
@@ -406,73 +399,108 @@ class DoorPassageAnalyzer(
         return maxOf(baseScore, illuminationAdjusted).coerceIn(-1f, 1f)
     }
 
-    private fun fillHogDescriptor(
-        values: FloatArray,
+    private fun gradientCorrelation(
+        candidate: IntArray,
+        prepared: PreparedTemplate,
+        left: Int,
+        top: Int,
         width: Int,
         height: Int,
-        histogram: FloatArray,
-        descriptor: FloatArray,
-    ) {
-        histogram.fill(0f)
-        descriptor.fill(0f)
-        val cellWidth = width / HOG_CELL_COLUMNS
-        val cellHeight = height / HOG_CELL_ROWS
+    ): Float {
+        if (width < 3 || height < 3) return 0f
+        val sampleWidth = prepared.source.sampleWidth
+        var count = 0
+        var candidateMeanX = 0f
+        var candidateMeanY = 0f
+        var templateMeanX = 0f
+        var templateMeanY = 0f
 
-        for (y in 1 until height - 1) {
-            for (x in 1 until width - 1) {
-                val index = y * width + x
-                val gradientX = values[index + 1] - values[index - 1]
-                val gradientY = values[index + width] - values[index - width]
-                val magnitude = sqrt(gradientX * gradientX + gradientY * gradientY)
-                if (magnitude < MINIMUM_HOG_GRADIENT_MAGNITUDE) continue
-
-                var angle = atan2(gradientY, gradientX)
-                if (angle < 0f) angle += PI.toFloat()
-                val binPosition = angle * HOG_ORIENTATION_BINS / PI.toFloat()
-                val lowerBin = floor(binPosition).toInt().coerceIn(0, HOG_ORIENTATION_BINS - 1)
-                val upperBin = (lowerBin + 1) % HOG_ORIENTATION_BINS
-                val upperWeight = binPosition - lowerBin
-                val cellColumn = (x / cellWidth).coerceIn(0, HOG_CELL_COLUMNS - 1)
-                val cellRow = (y / cellHeight).coerceIn(0, HOG_CELL_ROWS - 1)
-                val cellOffset = (cellRow * HOG_CELL_COLUMNS + cellColumn) * HOG_ORIENTATION_BINS
-                histogram[cellOffset + lowerBin] += magnitude * (1f - upperWeight)
-                histogram[cellOffset + upperBin] += magnitude * upperWeight
+        for (y in top + 1 until top + height - 1) {
+            for (x in left + 1 until left + width - 1) {
+                val index = y * sampleWidth + x
+                val candidateX = (candidate[index + 1] - candidate[index - 1]).toFloat()
+                val candidateY = (candidate[index + sampleWidth] - candidate[index - sampleWidth]).toFloat()
+                candidateMeanX += candidateX
+                candidateMeanY += candidateY
+                templateMeanX += prepared.gradientX[index]
+                templateMeanY += prepared.gradientY[index]
+                count++
             }
         }
+        if (count < 4) return 0f
+        candidateMeanX /= count
+        candidateMeanY /= count
+        templateMeanX /= count
+        templateMeanY /= count
 
-        // Two vertically overlapping 2×2-cell blocks with L2-Hys normalization.
-        for (blockRow in 0 until HOG_BLOCK_ROWS) {
-            val outputOffset = blockRow * HOG_BLOCK_LENGTH
-            var outputIndex = outputOffset
-            for (cellRow in blockRow until blockRow + HOG_BLOCK_CELL_ROWS) {
-                for (cellColumn in 0 until HOG_BLOCK_CELL_COLUMNS) {
-                    val cellOffset = (cellRow * HOG_CELL_COLUMNS + cellColumn) * HOG_ORIENTATION_BINS
-                    for (bin in 0 until HOG_ORIENTATION_BINS) {
-                        descriptor[outputIndex++] = histogram[cellOffset + bin]
+        var dot = 0f
+        var candidateNorm = 0f
+        var templateNorm = 0f
+        for (y in top + 1 until top + height - 1) {
+            for (x in left + 1 until left + width - 1) {
+                val index = y * sampleWidth + x
+                val candidateX = (candidate[index + 1] - candidate[index - 1]).toFloat() - candidateMeanX
+                val candidateY = (candidate[index + sampleWidth] - candidate[index - sampleWidth]).toFloat() - candidateMeanY
+                val templateX = prepared.gradientX[index] - templateMeanX
+                val templateY = prepared.gradientY[index] - templateMeanY
+                dot += candidateX * templateX + candidateY * templateY
+                candidateNorm += candidateX * candidateX + candidateY * candidateY
+                templateNorm += templateX * templateX + templateY * templateY
+            }
+        }
+        if (candidateNorm <= MINIMUM_GRADIENT_NORM || templateNorm <= MINIMUM_GRADIENT_NORM) return 0f
+        return (dot / sqrt(candidateNorm * templateNorm)).coerceIn(-1f, 1f)
+    }
+
+    private fun highPassCorrelation(
+        candidate: IntArray,
+        prepared: PreparedTemplate,
+    ): Float {
+        val width = prepared.source.sampleWidth
+        val height = prepared.source.sampleHeight
+        val radius = HIGH_PASS_RADIUS
+        if (width <= radius * 2 || height <= radius * 2) return 0f
+
+        val count = (width - radius * 2) * (height - radius * 2)
+        var candidateSum = 0f
+        var templateSum = 0f
+        val candidateResiduals = FloatArray(count)
+        val templateResiduals = FloatArray(count)
+        var outputIndex = 0
+
+        for (y in radius until height - radius) {
+            for (x in radius until width - radius) {
+                var candidateNeighborhood = 0f
+                for (offsetY in -radius..radius) {
+                    for (offsetX in -radius..radius) {
+                        candidateNeighborhood += candidate[(y + offsetY) * width + x + offsetX]
                     }
                 }
-            }
-
-            var normSquared = HOG_NORMALIZATION_EPSILON
-            for (index in outputOffset until outputOffset + HOG_BLOCK_LENGTH) {
-                val value = descriptor[index]
-                normSquared += value * value
-            }
-            val norm = sqrt(normSquared)
-            for (index in outputOffset until outputOffset + HOG_BLOCK_LENGTH) {
-                descriptor[index] = minOf(descriptor[index] / norm, HOG_L2_HYS_CLIP)
-            }
-
-            normSquared = HOG_NORMALIZATION_EPSILON
-            for (index in outputOffset until outputOffset + HOG_BLOCK_LENGTH) {
-                val value = descriptor[index]
-                normSquared += value * value
-            }
-            val renorm = sqrt(normSquared)
-            for (index in outputOffset until outputOffset + HOG_BLOCK_LENGTH) {
-                descriptor[index] /= renorm
+                val index = y * width + x
+                val candidateResidual = candidate[index] - candidateNeighborhood / HIGH_PASS_KERNEL_AREA
+                val templateResidual = prepared.highPassSamples[index]
+                candidateResiduals[outputIndex] = candidateResidual
+                templateResiduals[outputIndex] = templateResidual
+                candidateSum += candidateResidual
+                templateSum += templateResidual
+                outputIndex++
             }
         }
+
+        val candidateMean = candidateSum / count
+        val templateMean = templateSum / count
+        var dot = 0f
+        var candidateNorm = 0f
+        var templateNorm = 0f
+        for (index in 0 until count) {
+            val candidateValue = candidateResiduals[index] - candidateMean
+            val templateValue = templateResiduals[index] - templateMean
+            dot += candidateValue * templateValue
+            candidateNorm += candidateValue * candidateValue
+            templateNorm += templateValue * templateValue
+        }
+        if (candidateNorm <= MINIMUM_GRADIENT_NORM || templateNorm <= MINIMUM_GRADIENT_NORM) return 0f
+        return (dot / sqrt(candidateNorm * templateNorm)).coerceIn(-1f, 1f)
     }
 
     private fun rawIntersectionOverUnion(a: RawMatch, b: RawMatch): Float {
@@ -503,15 +531,30 @@ class DoorPassageAnalyzer(
         val values = FloatArray(template.pixels.size) {
             (template.pixels[it].toInt() and 0xFF).toFloat()
         }
-        val hogDescriptor = FloatArray(HOG_DESCRIPTOR_LENGTH)
-        fillHogDescriptor(
-            values = values,
-            width = template.sampleWidth,
-            height = template.sampleHeight,
-            histogram = FloatArray(HOG_HISTOGRAM_LENGTH),
-            descriptor = hogDescriptor,
-        )
-        return PreparedTemplate(template, values, hogDescriptor)
+        val gradientX = FloatArray(values.size)
+        val gradientY = FloatArray(values.size)
+        val highPassSamples = FloatArray(values.size)
+        val radius = HIGH_PASS_RADIUS
+        for (y in 1 until template.sampleHeight - 1) {
+            for (x in 1 until template.sampleWidth - 1) {
+                val index = y * template.sampleWidth + x
+                gradientX[index] = values[index + 1] - values[index - 1]
+                gradientY[index] = values[index + template.sampleWidth] - values[index - template.sampleWidth]
+            }
+        }
+        for (y in radius until template.sampleHeight - radius) {
+            for (x in radius until template.sampleWidth - radius) {
+                var neighborhood = 0f
+                for (offsetY in -radius..radius) {
+                    for (offsetX in -radius..radius) {
+                        neighborhood += values[(y + offsetY) * template.sampleWidth + x + offsetX]
+                    }
+                }
+                val index = y * template.sampleWidth + x
+                highPassSamples[index] = values[index] - neighborhood / HIGH_PASS_KERNEL_AREA
+            }
+        }
+        return PreparedTemplate(template, values, gradientX, gradientY, highPassSamples)
     }
 
     private fun validatedScale(frame: ScreenFrame): Float? {
@@ -593,27 +636,16 @@ class DoorPassageAnalyzer(
         const val CANDIDATE_SCORE_THRESHOLD = 0.78f
         const val CONFIRMED_SCORE_THRESHOLD = 0.81f
         const val MINIMUM_PATCH_VARIANCE = 2f
-        const val STRONG_ILLUMINATION_HOG_SCORE = 0.82f
-        const val STRONG_ILLUMINATION_MIN_HOG_BLOCK_SCORE = 0.60f
-        const val MINIMUM_HOG_GRADIENT_MAGNITUDE = 2f
-        const val MINIMUM_HOG_NORM = 0.0001f
-        const val HOG_NORMALIZATION_EPSILON = 0.000001f
-        const val HOG_L2_HYS_CLIP = 0.2f
-        const val HOG_CELL_COLUMNS = 2
-        const val HOG_CELL_ROWS = 3
-        const val HOG_ORIENTATION_BINS = 9
-        const val HOG_BLOCK_COLUMNS = 1
-        const val HOG_BLOCK_ROWS = 2
-        const val HOG_BLOCK_CELL_COLUMNS = 2
-        const val HOG_BLOCK_CELL_ROWS = 2
-        const val HOG_BLOCK_COUNT = HOG_BLOCK_ROWS * HOG_BLOCK_COLUMNS
-        const val HOG_BLOCK_LENGTH = HOG_BLOCK_CELL_COLUMNS * HOG_BLOCK_CELL_ROWS * HOG_ORIENTATION_BINS
-        const val HOG_HISTOGRAM_LENGTH = HOG_CELL_COLUMNS * HOG_CELL_ROWS * HOG_ORIENTATION_BINS
-        const val HOG_DESCRIPTOR_LENGTH = HOG_BLOCK_COUNT * HOG_BLOCK_LENGTH
+        const val MINIMUM_GRADIENT_NORM = 4f
+        const val HIGH_PASS_RADIUS = 2
+        const val HIGH_PASS_KERNEL_AREA = 25f
+        const val MIN_MATCHING_GRADIENT_PATCHES = 4
+        const val STRONG_ILLUMINATION_GRADIENT_SCORE = 0.82f
+        const val STRONG_ILLUMINATION_MIN_GRADIENT_PATCH_SCORE = 0.52f
         const val LOCAL_PATCH_COLUMNS = 3
         const val LOCAL_PATCH_ROWS = 3
-        const val CENSUS_PATCH_COLUMNS = 2
-        const val CENSUS_PATCH_ROWS = 3
+        const val GRADIENT_PATCH_COLUMNS = 2
+        const val GRADIENT_PATCH_ROWS = 3
         const val GLOBAL_SCORE_WEIGHT = 0.25f
         const val LOCAL_SCORE_WEIGHT = 0.75f
         const val LOCAL_ILLUMINATION_MIN_GLOBAL_SCORE = 0.78f
