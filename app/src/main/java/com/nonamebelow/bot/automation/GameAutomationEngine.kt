@@ -609,6 +609,7 @@ class GameAutomationEngine(
                     (observation.navigationProposal?.mapConfidence ?: 0f) >= 0.85f &&
                     (observation.navigationProposal?.playerConfidence ?: 0f) >= 0.80f
             if (frontierRevealConfirmed) {
+                val sourceRevision = requireNotNull(pendingSourceMapRevision)
                 val revision = requireNotNull(currentMapRevision)
                 pendingPlayerCell = null
                 pendingProgressAnchorCell = null
@@ -628,7 +629,7 @@ class GameAutomationEngine(
                 events.record(
                     AutomationEvent(
                         "MOVEMENT_CONFIRMED",
-                        "Игрок достиг известной границы коридора $currentCell; мини-карта раскрыла новую область (revision $pendingSourceMapRevision→$revision)",
+                        "Игрок достиг известной границы коридора $currentCell; мини-карта раскрыла новую область (revision $sourceRevision→$revision)",
                         now,
                     ),
                 )
