@@ -80,9 +80,7 @@ class DoorPassageAnalyzer(
     private data class PreparedTemplate(
         val source: DoorPassageTemplate,
         val graySamples: FloatArray,
-        val gradientX: FloatArray,
-        val gradientY: FloatArray,
-        val highPassSamples: FloatArray,
+        val censusCodes: IntArray,
     )
 
     private data class RawMatch(
@@ -344,7 +342,11 @@ class DoorPassageAnalyzer(
         // fallback boundary while still invalidating one or more local grayscale
         // patches. Trigger structural matching on either failure signal.
         if (globalScore < LOCAL_ILLUMINATION_MIN_GLOBAL_SCORE || !grayscalePatchesMatch) {
-            val gradientScore = gradientCorrelation(
+            // Census compares local intensity ordering, not absolute luminance.
+            // A monotonic grayscale remapping preserves these comparisons, while a
+            // smooth spotlight is nearly constant across each 3×3 sampled neighborhood.
+            // Keep the global descriptor and spatial patch agreement as independent guards.
+            val censusScore = censusCorrelation(
                 candidate = sampleBuffer,
                 prepared = prepared,
                 left = 0,
@@ -352,42 +354,29 @@ class DoorPassageAnalyzer(
                 width = sampleWidth,
                 height = sampleHeight,
             )
-            // Grayscale uses a 3×3 grid of small patches, but gradient matching needs
-            // larger regions: a 4×6 patch contains only 2×4 usable central-difference
-            // samples after its border is excluded. Requiring every such tiny patch to
-            // correlate strongly rejects otherwise valid doors under local illumination.
-            // A 2×3 gradient grid doubles the evidence per patch without weakening the
-            // whole-template structural score or the all-patch requirement.
-            val gradientPatchWidth = sampleWidth / GRADIENT_PATCH_COLUMNS
-            val gradientPatchHeight = sampleHeight / GRADIENT_PATCH_ROWS
-            var matchingGradientPatches = 0
-            for (patchRow in 0 until GRADIENT_PATCH_ROWS) {
-                for (patchColumn in 0 until GRADIENT_PATCH_COLUMNS) {
-                    val patchScore = gradientCorrelation(
+            val censusPatchWidth = sampleWidth / CENSUS_PATCH_COLUMNS
+            val censusPatchHeight = sampleHeight / CENSUS_PATCH_ROWS
+            var matchingCensusPatches = 0
+            for (patchRow in 0 until CENSUS_PATCH_ROWS) {
+                for (patchColumn in 0 until CENSUS_PATCH_COLUMNS) {
+                    val patchScore = censusCorrelation(
                         candidate = sampleBuffer,
                         prepared = prepared,
-                        left = patchColumn * gradientPatchWidth,
-                        top = patchRow * gradientPatchHeight,
-                        width = gradientPatchWidth,
-                        height = gradientPatchHeight,
+                        left = patchColumn * censusPatchWidth,
+                        top = patchRow * censusPatchHeight,
+                        width = censusPatchWidth,
+                        height = censusPatchHeight,
                     )
-                    if (patchScore >= STRONG_ILLUMINATION_MIN_GRADIENT_PATCH_SCORE) {
-                        matchingGradientPatches++
+                    if (patchScore >= STRONG_ILLUMINATION_MIN_CENSUS_PATCH_SCORE) {
+                        matchingCensusPatches++
                     }
                 }
             }
-            // A Gaussian spotlight is curved, not a constant/linear luminance offset.
-            // Mean-centered first derivatives can therefore reject an otherwise exact
-            // door when one or two local patches contain the strongest part of the beam.
-            // A 5×5 high-pass descriptor removes that smooth low-frequency field while
-            // retaining door slats, frame edges and the key emblem.
-            val highPassScore = highPassCorrelation(sampleBuffer, prepared)
-            val structureScore = maxOf(gradientScore, highPassScore)
             if (
-                structureScore < STRONG_ILLUMINATION_GRADIENT_SCORE ||
-                matchingGradientPatches < MIN_MATCHING_GRADIENT_PATCHES
+                censusScore < STRONG_ILLUMINATION_CENSUS_SCORE ||
+                matchingCensusPatches < MIN_MATCHING_CENSUS_PATCHES
             ) return baseScore
-            return structureScore.coerceIn(-1f, 1f)
+            return censusScore.coerceIn(0f, 1f)
         }
 
         // In normal lighting retain the conservative grayscale/local-correlation
@@ -399,7 +388,7 @@ class DoorPassageAnalyzer(
         return maxOf(baseScore, illuminationAdjusted).coerceIn(-1f, 1f)
     }
 
-    private fun gradientCorrelation(
+    private fun censusCorrelation(
         candidate: IntArray,
         prepared: PreparedTemplate,
         left: Int,
@@ -409,98 +398,51 @@ class DoorPassageAnalyzer(
     ): Float {
         if (width < 3 || height < 3) return 0f
         val sampleWidth = prepared.source.sampleWidth
-        var count = 0
-        var candidateMeanX = 0f
-        var candidateMeanY = 0f
-        var templateMeanX = 0f
-        var templateMeanY = 0f
-
+        var matchingBits = 0
+        var totalBits = 0
         for (y in top + 1 until top + height - 1) {
             for (x in left + 1 until left + width - 1) {
                 val index = y * sampleWidth + x
-                val candidateX = (candidate[index + 1] - candidate[index - 1]).toFloat()
-                val candidateY = (candidate[index + sampleWidth] - candidate[index - sampleWidth]).toFloat()
-                candidateMeanX += candidateX
-                candidateMeanY += candidateY
-                templateMeanX += prepared.gradientX[index]
-                templateMeanY += prepared.gradientY[index]
-                count++
+                val candidateCode = censusCode(candidate, index, sampleWidth)
+                val templateCode = prepared.censusCodes[index]
+                matchingBits += 8 - Integer.bitCount(candidateCode xor templateCode)
+                totalBits += 8
             }
         }
-        if (count < 4) return 0f
-        candidateMeanX /= count
-        candidateMeanY /= count
-        templateMeanX /= count
-        templateMeanY /= count
-
-        var dot = 0f
-        var candidateNorm = 0f
-        var templateNorm = 0f
-        for (y in top + 1 until top + height - 1) {
-            for (x in left + 1 until left + width - 1) {
-                val index = y * sampleWidth + x
-                val candidateX = (candidate[index + 1] - candidate[index - 1]).toFloat() - candidateMeanX
-                val candidateY = (candidate[index + sampleWidth] - candidate[index - sampleWidth]).toFloat() - candidateMeanY
-                val templateX = prepared.gradientX[index] - templateMeanX
-                val templateY = prepared.gradientY[index] - templateMeanY
-                dot += candidateX * templateX + candidateY * templateY
-                candidateNorm += candidateX * candidateX + candidateY * candidateY
-                templateNorm += templateX * templateX + templateY * templateY
-            }
-        }
-        if (candidateNorm <= MINIMUM_GRADIENT_NORM || templateNorm <= MINIMUM_GRADIENT_NORM) return 0f
-        return (dot / sqrt(candidateNorm * templateNorm)).coerceIn(-1f, 1f)
+        if (totalBits == 0) return 0f
+        return matchingBits.toFloat() / totalBits
     }
 
-    private fun highPassCorrelation(
-        candidate: IntArray,
-        prepared: PreparedTemplate,
-    ): Float {
-        val width = prepared.source.sampleWidth
-        val height = prepared.source.sampleHeight
-        val radius = HIGH_PASS_RADIUS
-        if (width <= radius * 2 || height <= radius * 2) return 0f
-
-        val count = (width - radius * 2) * (height - radius * 2)
-        var candidateSum = 0f
-        var templateSum = 0f
-        val candidateResiduals = FloatArray(count)
-        val templateResiduals = FloatArray(count)
-        var outputIndex = 0
-
-        for (y in radius until height - radius) {
-            for (x in radius until width - radius) {
-                var candidateNeighborhood = 0f
-                for (offsetY in -radius..radius) {
-                    for (offsetX in -radius..radius) {
-                        candidateNeighborhood += candidate[(y + offsetY) * width + x + offsetX]
-                    }
+    private fun censusCode(values: IntArray, index: Int, width: Int): Int {
+        val center = values[index]
+        var code = 0
+        var bit = 0
+        for (offsetY in -1..1) {
+            for (offsetX in -1..1) {
+                if (offsetX == 0 && offsetY == 0) continue
+                if (values[index + offsetY * width + offsetX] >= center) {
+                    code = code or (1 shl bit)
                 }
-                val index = y * width + x
-                val candidateResidual = candidate[index] - candidateNeighborhood / HIGH_PASS_KERNEL_AREA
-                val templateResidual = prepared.highPassSamples[index]
-                candidateResiduals[outputIndex] = candidateResidual
-                templateResiduals[outputIndex] = templateResidual
-                candidateSum += candidateResidual
-                templateSum += templateResidual
-                outputIndex++
+                bit++
             }
         }
+        return code
+    }
 
-        val candidateMean = candidateSum / count
-        val templateMean = templateSum / count
-        var dot = 0f
-        var candidateNorm = 0f
-        var templateNorm = 0f
-        for (index in 0 until count) {
-            val candidateValue = candidateResiduals[index] - candidateMean
-            val templateValue = templateResiduals[index] - templateMean
-            dot += candidateValue * templateValue
-            candidateNorm += candidateValue * candidateValue
-            templateNorm += templateValue * templateValue
+    private fun censusCode(values: FloatArray, index: Int, width: Int): Int {
+        val center = values[index]
+        var code = 0
+        var bit = 0
+        for (offsetY in -1..1) {
+            for (offsetX in -1..1) {
+                if (offsetX == 0 && offsetY == 0) continue
+                if (values[index + offsetY * width + offsetX] >= center) {
+                    code = code or (1 shl bit)
+                }
+                bit++
+            }
         }
-        if (candidateNorm <= MINIMUM_GRADIENT_NORM || templateNorm <= MINIMUM_GRADIENT_NORM) return 0f
-        return (dot / sqrt(candidateNorm * templateNorm)).coerceIn(-1f, 1f)
+        return code
     }
 
     private fun rawIntersectionOverUnion(a: RawMatch, b: RawMatch): Float {
@@ -531,30 +473,14 @@ class DoorPassageAnalyzer(
         val values = FloatArray(template.pixels.size) {
             (template.pixels[it].toInt() and 0xFF).toFloat()
         }
-        val gradientX = FloatArray(values.size)
-        val gradientY = FloatArray(values.size)
-        val highPassSamples = FloatArray(values.size)
-        val radius = HIGH_PASS_RADIUS
+        val censusCodes = IntArray(values.size)
         for (y in 1 until template.sampleHeight - 1) {
             for (x in 1 until template.sampleWidth - 1) {
                 val index = y * template.sampleWidth + x
-                gradientX[index] = values[index + 1] - values[index - 1]
-                gradientY[index] = values[index + template.sampleWidth] - values[index - template.sampleWidth]
+                censusCodes[index] = censusCode(values, index, template.sampleWidth)
             }
         }
-        for (y in radius until template.sampleHeight - radius) {
-            for (x in radius until template.sampleWidth - radius) {
-                var neighborhood = 0f
-                for (offsetY in -radius..radius) {
-                    for (offsetX in -radius..radius) {
-                        neighborhood += values[(y + offsetY) * template.sampleWidth + x + offsetX]
-                    }
-                }
-                val index = y * template.sampleWidth + x
-                highPassSamples[index] = values[index] - neighborhood / HIGH_PASS_KERNEL_AREA
-            }
-        }
-        return PreparedTemplate(template, values, gradientX, gradientY, highPassSamples)
+        return PreparedTemplate(template, values, censusCodes)
     }
 
     private fun validatedScale(frame: ScreenFrame): Float? {
@@ -636,16 +562,13 @@ class DoorPassageAnalyzer(
         const val CANDIDATE_SCORE_THRESHOLD = 0.78f
         const val CONFIRMED_SCORE_THRESHOLD = 0.81f
         const val MINIMUM_PATCH_VARIANCE = 2f
-        const val MINIMUM_GRADIENT_NORM = 4f
-        const val HIGH_PASS_RADIUS = 2
-        const val HIGH_PASS_KERNEL_AREA = 25f
-        const val MIN_MATCHING_GRADIENT_PATCHES = 4
-        const val STRONG_ILLUMINATION_GRADIENT_SCORE = 0.82f
-        const val STRONG_ILLUMINATION_MIN_GRADIENT_PATCH_SCORE = 0.52f
+        const val STRONG_ILLUMINATION_CENSUS_SCORE = 0.82f
+        const val STRONG_ILLUMINATION_MIN_CENSUS_PATCH_SCORE = 0.60f
+        const val MIN_MATCHING_CENSUS_PATCHES = 4
         const val LOCAL_PATCH_COLUMNS = 3
         const val LOCAL_PATCH_ROWS = 3
-        const val GRADIENT_PATCH_COLUMNS = 2
-        const val GRADIENT_PATCH_ROWS = 3
+        const val CENSUS_PATCH_COLUMNS = 2
+        const val CENSUS_PATCH_ROWS = 3
         const val GLOBAL_SCORE_WEIGHT = 0.25f
         const val LOCAL_SCORE_WEIGHT = 0.75f
         const val LOCAL_ILLUMINATION_MIN_GLOBAL_SCORE = 0.78f
