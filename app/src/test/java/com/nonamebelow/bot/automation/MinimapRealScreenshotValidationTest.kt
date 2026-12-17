@@ -86,10 +86,16 @@ class MinimapRealScreenshotValidationTest {
                         failures += reference.name + ": terminal is not attached to the last known frontier"
                     }
                     val anchor = route.corridorAnchorCell
+                    val expectedAnchor = if (route.path.size == 2) null else route.path[route.path.lastIndex - 2]
                     if (route.path.size == 2 && (anchor == null ||
                             !analysis.grid.isTraversable(anchor, MinimapFrameAnalyzer.MINIMUM_GRID_CONFIDENCE))
                     ) {
                         failures += reference.name + ": current-frontier terminal has no confirmed opposite anchor"
+                    }
+                    if (expectedAnchor != null && (anchor != expectedAnchor ||
+                            !analysis.grid.isTraversable(expectedAnchor, MinimapFrameAnalyzer.MINIMUM_GRID_CONFIDENCE))
+                    ) {
+                        failures += reference.name + ": corridor terminal lacks its previous confirmed route cell"
                     }
                 }
             }

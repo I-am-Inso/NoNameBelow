@@ -171,17 +171,19 @@ class GameAutomationPolicyTest {
     @Test
     fun shortStraightFrontierUsesMinimapUnknownTerminalInsteadOfGameField() {
         val start = GridPoint(2, 3)
-        val frontier = GridPoint(4, 3)
-        val destination = GridPoint(5, 3)
+        val frontier = GridPoint(3, 3)
+        val destination = GridPoint(4, 3)
         val proposal = NavigationProposal(
-            start = start, nextStep = GridPoint(3, 3), goal = destination, reachable = true,
+            start = start, nextStep = frontier, goal = destination, reachable = true,
             mapConfidence = 0.95f, playerConfidence = 0.90f, targetConfidence = 0.92f, mapRevision = 7L,
-            targetPoint = NormalizedPoint(0.68f, 0.43f), routeLength = 3,
+            targetPoint = NormalizedPoint(0.68f, 0.43f), routeLength = 2,
             minimapTargetPoint = NormalizedPoint(0.20f, 0.79f),
-            routeCells = listOf(start, GridPoint(3, 3), frontier, destination),
-            routeCellClasses = listOf(MinimapCellClass.WALKABLE, MinimapCellClass.WALKABLE, MinimapCellClass.WALKABLE, MinimapCellClass.UNKNOWN),
-            routeCellConfidences = listOf(0.90f, 0.90f, 0.90f, 0f),
-            minimapDestinationCell = destination, frontierCell = frontier, sourceFrameTimestampMillis = 100L,
+            routeCells = listOf(start, frontier, destination),
+            routeCellClasses = listOf(MinimapCellClass.WALKABLE, MinimapCellClass.WALKABLE, MinimapCellClass.UNKNOWN),
+            routeCellConfidences = listOf(0.90f, 0.90f, 0f),
+            minimapDestinationCell = destination, frontierCell = frontier,
+            corridorAnchorCell = start, corridorAnchorClass = MinimapCellClass.WALKABLE,
+            corridorAnchorConfidence = 0.90f, sourceFrameTimestampMillis = 100L,
         )
         val withDoor = observation(
             GameState.FLOOR_MAP, 0.95f,

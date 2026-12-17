@@ -149,7 +149,7 @@ class GameAutomationPolicy(
         }
         if (cells.size < 3 || cells[cells.lastIndex - 1] != proposal.frontierCell) return false
         val previous = cells[cells.lastIndex - 2]
-        val corridorAnchor = cells[cells.lastIndex - 2 - 1]
+        val corridorAnchor = previous
         val frontier = cells[cells.lastIndex - 1]
         val terminal = cells.last()
         if (proposal.corridorAnchorCell != corridorAnchor ||
