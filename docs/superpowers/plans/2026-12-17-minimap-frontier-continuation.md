@@ -57,7 +57,7 @@ Files: GameModel.kt, DungeonScreenRecognizer.kt, GameAutomationPolicy.kt; tests 
 Files: GameModel.kt, GameAutomationEngine.kt; test GameAutomationEngineTest.kt.
 
 - [ ] Add an optional alternate expected player cell to a tap command.
-- [ ] Confirm arrival at either the UNKNOWN terminal after reveal or the immediately preceding known frontier.
+- [x] Confirm arrival at either the UNKNOWN terminal after reveal or the immediately preceding known frontier.
 - [ ] Calculate intermediate progress against the nearer of the two accepted endpoints.
 - [x] Clear minimap source-revision state on success, timeout, stop, combat interruption and floor reset.
 - [x] Test frontier arrival after a changed map fingerprint and ensure only one minimap tap is dispatched.
@@ -66,10 +66,10 @@ Files: GameModel.kt, GameAutomationEngine.kt; test GameAutomationEngineTest.kt.
 
 Files: ADR-011, this spec/plan, PROJECT_ROADMAP.md, AI_AGENT_WORKFLOW.md.
 
-- [ ] Record implementation commit, PR, exact-head CI, and device/game verification boundary.
-- [ ] Run the full Android unit-test suite and Kotlin core checks on the exact implementation HEAD.
-- [ ] Keep APK publication skipped.
-- [ ] Keep PR #9 and #10 OPEN/DRAFT; do not merge or close.
+- [x] Record implementation commit, PR, exact-head CI, and device/game verification boundary.
+- [x] Run the full Android unit-test suite and Kotlin core checks on the exact implementation HEAD.
+- [x] Keep APK publication skipped.
+- [x] Keep PR #9 and #10 OPEN/DRAFT; do not merge or close.
 
 ## Movement postcondition implementation checkpoint — 2026-12-17
 
@@ -77,3 +77,14 @@ Files: ADR-011, this spec/plan, PROJECT_ROADMAP.md, AI_AGENT_WORKFLOW.md.
 - The engine stores the minimap walkability fingerprint at dispatch. A player at the known frontier is confirmed only after a changed fingerprint and high-confidence FLOOR_MAP/player observations; unchanged-map frontier arrival remains progress only.
 - Regression test checks tracker state before and after reveal and verifies no duplicate tap.
 - Exact-head CI #1137/#1138 was running at this documentation checkpoint; Kotlin Core Checks PASS, Android Unit Tests pending. No APK or device/game verification.
+
+## Exact destination reveal guard checkpoint — 2026-12-17
+
+- RED test commit: `8fe566e0e19946afb898dae9beb1c57a060690a7`; push CI #1141 failed exactly the unrelated-cell-revision assertion (232/233 tests passed).
+- Fix commit: `3af32d02ecd8d53edb63925102b45cc5a8805d80`.
+- `NavigationProposal.gridSnapshot` carries the same-frame `NavigationGrid`; the model verifies its revision matches `mapRevision`. The recognizer attaches it for both route-present and route-absent observations and includes the source frame timestamp.
+- The frontier postcondition now additionally requires the exact pending terminal cell to be WALKABLE at the existing grid-confidence threshold. A global fingerprint change caused by another cell is insufficient.
+- Regression test covers unchanged-map progress, unrelated map change with the target still UNKNOWN, and exact target reveal. It verifies tracker state and exactly one minimap tap.
+- Exact-head CI: push #1143 (`50121020950`) and PR #1144 (`50121032559`) both SUCCESS; Kotlin Core Checks and full Android Unit Tests passed. Push test step 7m34s; PR test step 7m.
+- No APK built or published. No physical-device/game verification. PR #9 and #10 remain OPEN/DRAFT.
+- Next: supervised phone validation of a connected minimap frontier tap, reveal, timeout safety, and JSONL evidence.
