@@ -174,7 +174,7 @@ class DoorPassageAnalyzer(
         // A fixed 16 px scan stride can skip most of their possible alignments,
         // especially after the captured frame is scaled down. Limit the stride
         // relative to feature width while keeping the existing stride for broad templates.
-        val featureStep = (scaledWidth / 10).coerceAtLeast(2)
+        val featureStep = (scaledWidth / 6).coerceAtLeast(2)
         val step = minOf(baseStep, featureStep)
         val candidates = mutableListOf<RawMatch>()
 
@@ -260,6 +260,11 @@ class DoorPassageAnalyzer(
         } else {
             0f
         }
+
+        // Most scan windows are unrelated to doors. Skip the more expensive
+        // illumination-invariant patch comparison unless the established global
+        // matcher already sees a plausible door candidate.
+        if (globalScore < candidateScoreThreshold) return globalScore.coerceIn(-1f, 1f)
 
         // A torch/spotlight changes brightness unevenly across a door. Compare four
         // corresponding subregions independently, removing each patch's local mean
@@ -428,7 +433,7 @@ class DoorPassageAnalyzer(
         const val LOCAL_PATCH_ROWS = 2
         const val GLOBAL_SCORE_WEIGHT = 0.25f
         const val LOCAL_SCORE_WEIGHT = 0.75f
-        const val LOCAL_ILLUMINATION_MIN_GLOBAL_SCORE = 0.65f
+        const val LOCAL_ILLUMINATION_MIN_GLOBAL_SCORE = 0.78f
         const val MINIMUM_LOCAL_PATCH_SCORE = 0.55f
         const val MAX_MATCHES_PER_TEMPLATE = 4
         const val OVERLAP_IOU = 0.22f
