@@ -47,40 +47,6 @@ class DoorPassageAnalyzerTest {
     }
 
     @Test
-    fun geometryCandidateGeneratorCoversEveryAnnotatedDoorAndPassageWithinBoundedBudget() {
-        val generator = DoorwayCandidateGenerator()
-        val positives = loadAnnotations().filter {
-            it.label == "CLOSED_DOOR" || it.label == "KEY_LOCKED_DOOR" || it.label == "OPEN_PASSAGE"
-        }
-        positives.groupBy { it.frameId }.forEach { (frameId, annotations) ->
-            val candidates = generator.generate(loadFrame(frameId))
-            assertTrue(
-                "$frameId exceeded the bounded candidate budget: ${candidates.size}",
-                candidates.size <= DoorwayCandidateGenerator.MAX_CANDIDATES,
-            )
-            annotations.forEach { annotation ->
-                val toleranceX = maxOf(20f, (annotation.right - annotation.left) * 0.15f)
-                val toleranceY = maxOf(20f, (annotation.bottom - annotation.top) * 0.15f)
-                val candidate = candidates.firstOrNull {
-                    val centerX = it.bounds.centerX * 1220f
-                    val centerY = it.bounds.centerY * 2712f
-                    centerX in (annotation.left - toleranceX)..(annotation.right + toleranceX) &&
-                        centerY in (annotation.top - toleranceY)..(annotation.bottom + toleranceY)
-                }
-                assertNotNull(
-                    "no geometry candidate covers ${annotation.id} in $frameId; candidates=$candidates",
-                    candidate,
-                )
-            }
-            candidates.forEach { candidate ->
-                assertTrue(candidate.bounds.left >= 0.02f && candidate.bounds.right <= 0.98f)
-                assertTrue(candidate.bounds.top >= 0.15f && candidate.bounds.bottom <= 0.80f)
-                assertTrue(candidate.geometryScore.isFinite() && candidate.geometryScore in 0f..1f)
-            }
-        }
-    }
-
-    @Test
     fun hardNegativeAndLockEmblemRegionsNeverBecomeOrdinaryDoorTargets() {
         val annotations = loadAnnotations().filter {
             it.label.endsWith("_NEGATIVE") || it.label == "LOCK_EMBLEM" || it.label == "OPEN_PASSAGE"

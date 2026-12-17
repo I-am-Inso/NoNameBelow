@@ -1,6 +1,6 @@
 # Door candidate-first detector design
 
-Status: proposed next implementation after rejecting descriptor-only fallbacks. No production code is changed by this design note.
+Status: deferred research; experimental geometry generator removed from active source/CI on 2026-12-17. No production code is changed by this design note.
 
 ## Evidence and current failure
 
@@ -106,3 +106,10 @@ See `docs/research/dungeon-screenshots/door-annotation-report.md`. The 9 coarse 
 
 ---
 
+
+
+## Decision — 2026-12-17: defer candidate-first pipeline
+
+The prototype `DoorwayCandidateGenerator` failed its annotated coverage test for `closed-north-a` in `door-reference-0` after the curved-arch scoring experiment. Exact CI #1129/#1130 reported 233/234 Android tests passing; the only failure was this geometry-only proposal test. Repository inspection confirms the generator was not connected to the active `DoorPassageAnalyzer`, `DungeonScreenRecognizer`, or minimap-first navigation path. The game's ordinary-door pathfinding is invoked by tapping a safe connected dark minimap frontier.
+
+Decision: remove the unused prototype and its single failing test from the required application suite rather than continue tuning an unintegrated proposal heuristic. Retain this document as research context. Do not reintroduce the algorithm into runtime or required CI until a real requirement (for example, key-locked door recognition) exists, a reviewed positive/hard-negative dataset is available, and candidate recall/false-positive/runtime criteria are measured. This is a scope reduction, not a claim that the candidate generator was fixed.

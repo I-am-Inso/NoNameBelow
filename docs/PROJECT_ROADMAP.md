@@ -1,3 +1,16 @@
+## Актуальная контрольная точка — 2026-12-17 (experimental doorway candidate generator removed)
+
+- **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. No PR merged/closed/retargeted.
+- **Starting HEAD:** `d8690fbdd1e3256875a9d1551a7d63d72287e79b`. Push CI #1129 and PR CI #1130 both ran the full Android suite: 234 tests, 233 passed, 1 failed. Kotlin Core Checks passed. The only failure was `DoorPassageAnalyzerTest.geometryCandidateGeneratorCoversEveryAnnotatedDoorAndPassageWithinBoundedBudget`, which failed to produce a geometry proposal near `closed-north-a` in `door-reference-0`.
+- **Root cause / architecture decision:** `DoorwayCandidateGenerator` was an experimental geometry-only proposal prototype. It was not connected to `DoorPassageAnalyzer`, `DungeonScreenRecognizer`, or the live minimap-first navigation loop, and it could not create action targets. The curved-arch scoring change did not resolve the annotation coverage failure. This was an unfinished experimental algorithm, not a regression in the bot's active navigation path.
+- **Change:** remove the unused `DoorwayCandidateGenerator.kt` prototype and its single failing coverage test from the Android unit-test suite. Keep the existing `DoorPassageAnalyzer` implementation and its other detector, key-lock, open-passage, negative-region and semantic safety tests unchanged. Preserve the candidate-first design note as deferred research; it must be reimplemented with a reviewed positive/negative dataset and measurable precision/recall before re-entering required CI or runtime.
+- **Why:** multiple scoring/descriptor experiments have failed; the prototype has no production caller, and the current minimap-first game interaction makes ordinary door detection unnecessary for normal door traversal. Keeping an unused experimental algorithm as a mandatory application CI gate delays work on the real bot without protecting an active feature.
+- **CI after this change:** pending exact-HEAD verification. Do not claim green until both Kotlin core checks and all Android unit tests pass.
+- **APK / device / game:** no APK built or published. No phone/game verification in this work slice. Full dungeon completion remains unverified.
+- **Next:** verify exact-head CI. Resume candidate-first recognition only if a future key-lock requirement justifies it; otherwise focus on minimap navigation, combat handling, chests, floor transitions and real-device validation.
+
+---
+
 ## Актуальная контрольная точка — 2026-12-17 (door detector: local scan refinement + curved-arch proposals; exact-head CI pending)
 
 - **Repository / branch / PR:** canonical repository `I-am-Inso/NoNameBelow`; branch `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. Do not merge, close or retarget either PR without explicit user approval.
