@@ -1,3 +1,15 @@
+## Актуальная контрольная точка — 2026-12-17 (gradient patch geometry; CI pending)
+
+- Рабочая ветка: `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9. Не сливать, не закрывать и не переназначать.
+- Текущий app-code HEAD перед этой документационной записью: `ddd325feccf45d07e413a10ca0f58e9c26220d76`.
+- Предыдущий exact HEAD `b4ab618`: Push CI #1047 и PR CI #1048 завершились FAILURE. Android unit tests сообщили четыре door detector regression failures: ordinary door under localized warm spotlights, key-required door under strong warm spotlight, key symbol classification, and the combined localized spotlight regression. Kotlin core checks passed.
+- Hypothesis under test: 3×3 gradient patches on 12×18 ordinary templates were only 4×6 samples (2×4 usable central-difference positions), making the per-patch minimum gate too brittle. Commit `ddd325f` changes gradient-only validation to 2×3 larger patches; whole-template and all-patch thresholds remain unchanged. Grayscale patch validation remains 3×3.
+- CI for `ddd325f`: Push run #1050 (`50041158744`) and PR run #1051 (`50041166858`); Kotlin core checks passed, Android unit tests were running at the time of this note. Recheck exact latest HEAD because this documentation commit may supersede those runs.
+- APK is intentionally skipped (`[no-apk]`). No APK/Release created. Not tested on phone or in game.
+- Next: inspect full Android test results. If only the unlit key-symbol test remains, correct the high-resolution 24×36 template's scan stride, which is currently derived from fixed 12 divisions. Do not proceed to camera-drift/attempt-ledger work until detector regressions pass.
+
+---
+
 ## Актуальная контрольная точка — 2026-12-17 (structural door matching)
 
 - Рабочая ветка: `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, не сливать/не закрывать/не переназначать.

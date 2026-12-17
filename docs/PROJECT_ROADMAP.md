@@ -1,3 +1,17 @@
+## 2026-12-17 — door detector: gradient-patch geometry correction (CI pending)
+
+- **Branch / PR:** `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 remains OPEN/DRAFT, stacked on PR #9. Do not merge, close or retarget.
+- **App-code commit:** `ddd325feccf45d07e413a10ca0f58e9c26220d76` — `fix: use larger gradient patches for spotlighted doors [no-apk]`.
+- **Failure evidence on previous HEAD `b4ab618`:** both Push CI #1047 and PR CI #1048 failed Android unit tests. Four detector regressions were reported: `ordinaryDoorTemplatesRemainRecognizableUnderLocalizedWarmSpotlights`, `keyRequiredDoorRemainsLockedUnderStrongWarmSpotlight`, `keySymbolProducesLockedDoorInsteadOfOrdinaryDoor`, and `localizedWarmSpotlightPreservesOrdinaryDoorAndKeyLockClassification`. Kotlin core checks passed; failure detections were empty.
+- **Root-cause hypothesis tested in this change:** gradient validation divided 12×18 ordinary templates into 3×3 patches of only 4×6 samples. Central-difference gradients discard the patch border, leaving only 2×4 usable locations; requiring every tiny patch to exceed the local gradient floor is too brittle under spatially varying light.
+- **Change:** retain the conservative whole-template gradient floor and all-patch requirement, but use a 2×3 grid for gradient-only validation (6×6 patches for ordinary templates). Grayscale local-correlation grid remains 3×3. No confidence thresholds were lowered.
+- **CI for app-code commit:** Push #1050 (run `50041158744`) and PR #1051 (run `50041166858`) were started; Kotlin core checks passed in both, Android unit tests were still running at the time of this checkpoint. These runs may be superseded by this documentation checkpoint; verify the newest exact-HEAD runs.
+- **APK:** intentionally skipped via `[no-apk]`; do not create or publish an APK.
+- **Device/game:** not tested on a physical phone or in the game.
+- **Next:** inspect the exact full-suite results. If spotlight cases pass but the unlit key-symbol case remains, address the separate high-resolution-template scan-stride mismatch: the current 24×36 descriptor is scanned with a stride derived from 12 divisions. Do not start attempt-ledger work until the door detector suite is green; then measure analyzer runtime before device validation.
+
+---
+
 ## 2026-12-17 — structural door matching under localized illumination (CI pending)
 
 - **Current HEAD before this documentation checkpoint:** `e9c8074715028a725657e85615748f1233c68351` on `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT.
