@@ -80,6 +80,22 @@ class SemanticDetectorResolutionTest {
     }
 
     @Test
+    fun halfSampleScanStepCanRecoverSpotlightedNorthDoor() {
+        val source = loadFrame("door-reference-2")
+        val illuminated = applyWarmSpotlights(source, listOf(742 to 967))
+        val detections = DoorPassageAnalyzer(scanStep = 8).analyze(illuminated)
+            .filter { it.state == DoorPassageState.CLOSED_DOOR }
+
+        assertTrue(
+            "half-sample scan must localize door-reference-2 under a warm spotlight: $detections",
+            detections.any {
+                abs(it.bounds.centerX - 742f / source.width) <= 0.025f &&
+                    abs(it.bounds.centerY - 967f / source.height) <= 0.025f
+            },
+        )
+    }
+
+    @Test
     fun ordinaryDoorTemplatesRemainRecognizableUnderLocalizedWarmSpotlights() {
         data class DoorRegion(val index: Int, val left: Int, val top: Int, val right: Int, val bottom: Int)
         // The detector may find the distinctive wooden panel inside a larger arch ROI;

@@ -1,3 +1,14 @@
+## Актуальная контрольная точка — 2026-12-17 (legacy detector failure investigation)
+
+- Exact HEAD before diagnostic: `fc786220f1f960f4eeff72ed6f046abdafac3320`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT.
+- Exact-head CI #1121 completed FAILURE: 232 Android unit tests, 3 failures; Kotlin core checks PASS. Failing tests: `DoorPassageAnalyzerTest.geometryCandidateGeneratorCoversEveryAnnotatedDoorAndPassageWithinBoundedBudget`, `SemanticDetectorResolutionTest.highPassStructureKeepsThirdNorthDoorUnderLocalizedWarmSpotlight`, and `SemanticDetectorResolutionTest.ordinaryDoorTemplatesRemainRecognizableUnderLocalizedWarmSpotlights`.
+- All three are in the offline/legacy door pipeline. `DungeonScreenRecognizer.analyzeSemanticObjects` only calls the chest analyzer; ordinary door scanning is not in live navigation. Do not silently exclude or weaken these tests.
+- Spotlight tests both lose the same door-reference-2 target under the same synthetic Gaussian warm spotlight. A diagnostic regression is being added to compare the default scan grid with half-sample scan spacing (scanStep=8); this tests whether coarse spatial alignment, rather than another illumination descriptor, is the cause.
+- Candidate-generator failure is independent: the generator retains at most 12 candidates per size prior, and the failing output contains 35 candidates (near the 3×12 cap) but omits the annotated north door. Verify whether per-size truncation is dropping a lower-ranked true candidate before changing scoring.
+- No APK, device test, or gameplay test. Next: run exact-head CI with the scan-spacing diagnostic; only then choose a minimal fix based on the result.
+
+---
+
 ## Актуальная контрольная точка — 2026-12-17 (minimap-first frontier continuation; implementation in progress)
 
 - User-confirmed behavior: tapping a dark minimap area directly connected to an explored corridor makes the character pathfind there and automatically open an ordinary non-key door.
