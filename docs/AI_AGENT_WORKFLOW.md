@@ -1,3 +1,17 @@
+## Актуальная контрольная точка — 2026-12-17 (structural door matching)
+
+- Рабочая ветка: `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, не сливать/не закрывать/не переназначать.
+- Текущий HEAD: `e9c8074715028a725657e85615748f1233c68351`. App-code changes: `8dfed808053847e68f63e4d5b50a31c589603b8f` (gradient structure + high-resolution lock template), `61a0615e71c46659c749508d502ad20da7ab51b5` (defer gradient work to illumination fallback), `e0225d68f05b48964e0d16b508a0a82450f5ed7c` (run gradient fallback independently of grayscale patch variance). The branch tree was restored and verified at `e9c8074` (224 entries).
+- Root evidence: CI #1037 on `cf80f4c` failed 3/218 Android tests: `ordinaryDoorTemplatesRemainRecognizableUnderLocalizedWarmSpotlights`, `keyRequiredDoorRemainsLockedUnderStrongWarmSpotlight`, and `keySymbolProducesLockedDoorInsteadOfOrdinaryDoor`. Exact failure logs show empty detections for the spotlighted ordinary and locked-door cases; Kotlin core checks passed.
+- Test-first coverage: added `localizedWarmSpotlightPreservesOrdinaryDoorAndKeyLockClassification` in commit `645242dacb65cef451a3a32397d46d50e89fc3b9`. Its CI runs were superseded/cancelled before Android tests completed; the pre-existing #1037 failures remain the confirmed RED evidence.
+- Detector implementation: `DoorPassageTemplate` supports per-template sample dimensions. The key-locked template is generated at 24×36 samples instead of 12×18 to retain the small emblem. When global grayscale correlation falls below the existing illumination floor, the matcher compares centered X/Y spatial gradients and requires a strong whole-template score (0.82) plus a minimum local gradient score (0.52). Normal-light grayscale/local gates and action thresholds 0.78/0.81 are unchanged. Gradient work is deferred to the illumination fallback.
+- Latest CI for current code tree: push #1045 and PR #1046 were in progress at checkpoint; Kotlin core checks passed, Android unit tests were running. Re-check the exact latest HEAD after this documentation commit. Do not claim PASS until both finish.
+- APK: intentionally skipped via `[no-apk]`; no APK or Release created.
+- Device/game: not tested on a physical phone or in the game. No claim that the new detector works in-game.
+- Next: inspect the full Android test output; correct any failures without threshold guessing; check warm-wall/open-arch/locked-door hard negatives and side-door geometry; then measure analyzer runtime. Continue camera-drift/attempt-ledger work only after detector regressions are green.
+
+---
+
 # Актуальная контрольная точка — 2026-12-17 (door detector regression correction)
 
 - Рабочая ветка: `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, не сливать/не закрывать/не переназначать.

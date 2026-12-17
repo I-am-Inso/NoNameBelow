@@ -81,3 +81,19 @@ The first CI run on the persistent-door branch exposed two detector regressions 
 
 Commits: test `3a05a575beed0a5f830e6cb442539f8c9431fb58`; implementation `1ef53b413a81a4644155e941bfac7c9c6b8b253b`. CI #1023 was still executing Android unit tests at the time of the implementation checkpoint; check the latest HEAD run after documentation commits. No APK is to be created.
 
+
+## Structural illumination matcher checkpoint — 2026-12-17
+
+CI #1037 on `cf80f4c` confirmed three failures (218 tests): localized warm spotlight ordinary-door recognition, strong-warm-light key-lock recognition, and normal key-symbol recognition. Failure logs showed empty detection lists. The previous threshold/grid adjustments did not resolve the root issue.
+
+The current implementation changes the feature representation rather than lowering the action thresholds:
+
+- Each generated door template carries its own sample width/height. Ordinary doors/passages remain 12×18; the key-locked door uses 24×36 so the small gold emblem is not averaged away.
+- For windows whose global grayscale correlation is below the existing illumination floor, compare centered X/Y gradients. Subtracting each region's mean gradient discounts smooth illumination slopes while retaining local edge layout.
+- Require a strong whole-template gradient score (0.82) and a minimum local gradient score (0.52). The normal-light grayscale/local-correlation gate and action thresholds (0.78 candidate / 0.81 confirmed) remain unchanged.
+- Gradient scoring runs only in the illumination fallback, not on the normal-light path.
+- Added `localizedWarmSpotlightPreservesOrdinaryDoorAndKeyLockClassification` as additional regression coverage. Existing tests still cover plain warm wall, two side doors, open arch, lock classification and half-resolution geometry.
+
+Implementation commits: `8dfed80`, `61a0615`, `e0225d6`; complete current branch tree verified at `e9c8074`. Push CI #1045 / PR CI #1046 were still executing at the time of this checkpoint. No APK was created or published, and no phone/game test was performed.
+
+**Acceptance still pending:** all detector and full Android tests pass on the exact latest HEAD; no warm-wall/open-arch false positives; locked doors never expose ordinary tap points; both side doors remain distinct at 691×1536; runtime cost measured before physical test.
