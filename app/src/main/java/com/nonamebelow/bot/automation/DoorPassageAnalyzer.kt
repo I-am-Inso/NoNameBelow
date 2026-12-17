@@ -171,9 +171,6 @@ class DoorPassageAnalyzer(
         val lastY = region.top + region.height - scaledHeight
         val baseStep = (scanStep * scale).roundToInt().coerceAtLeast(2)
         // Narrow side-door templates are only 48 px wide in the reference set.
-        // A fixed 16 px scan stride can skip most of their possible alignments,
-        // especially after the captured frame is scaled down. Limit the stride
-        // relative to feature width while keeping the existing stride for broad templates.
         // Sample narrow features more densely on each axis independently. At half
         // resolution a 48 px side-door template is only ~27 px wide; a 4 px stride
         // can still skip the best alignment after nearest-neighbour capture scaling.
@@ -266,8 +263,8 @@ class DoorPassageAnalyzer(
 
         // Do not reject a window on whole-template luminance correlation alone:
         // a localized spotlight can alter enough samples to push that score low
-        // while the four local structural patches still match. The stricter
-        // all-patch guard below remains mandatory for low-global-score candidates.
+        // while local structural patches still match. The all-patch guard below
+        // remains mandatory for low-global-score candidates.
 
         // A torch/spotlight changes brightness unevenly across a door. Compare a
         // 2×3 grid of larger local regions. Larger patches retain enough slat/edge
@@ -321,7 +318,7 @@ class DoorPassageAnalyzer(
 
         val baseScore = globalScore.coerceIn(-1f, 1f)
         // Keep the established whole-template score as the baseline. A local
-        // illumination boost is accepted only when all four subregions contain
+        // illumination boost is accepted only when all six subregions contain
         // consistent structure and the complete candidate already has reasonable
         // global similarity. This avoids turning isolated wall/decorative patches
         // into a door while preserving normal-light matches exactly.
@@ -332,8 +329,8 @@ class DoorPassageAnalyzer(
         val localScore = localScoreSum / validPatches
 
         // For well-lit reference matches, local normalization can only improve
-        // the original score. For a low global score, require a much stronger
-        // four-patch structural match before promoting the window to a candidate.
+        // the original score. For a low global score, require a strong six-patch
+        // structural match before promoting the window to a candidate.
         if (globalScore < LOCAL_ILLUMINATION_MIN_GLOBAL_SCORE) {
             if (
                 localScore < STRONG_ILLUMINATION_LOCAL_SCORE ||
@@ -449,7 +446,6 @@ class DoorPassageAnalyzer(
         const val TEMPLATE_SCAN_DIVISIONS = 12
         const val GLOBAL_SCORE_WEIGHT = 0.25f
         const val LOCAL_SCORE_WEIGHT = 0.75f
-        const val MINIMUM_ILLUMINATION_GLOBAL_SCORE = 0.60f
         const val LOCAL_ILLUMINATION_MIN_GLOBAL_SCORE = 0.60f
         const val MINIMUM_LOCAL_PATCH_SCORE = 0.50f
         const val STRONG_ILLUMINATION_LOCAL_SCORE = 0.82f
