@@ -19,27 +19,29 @@ class DoorAnnotationManifestTest {
 
         val rows = lines.drop(1).mapIndexed { index, line ->
             val columns = line.split('\t')
-            assertEquals("row ${index + 2} must have 13 columns", 13, columns.size)
+            assertEquals("row ${index + 2} must have 14 columns", 14, columns.size)
             Annotation(
                 frameId = columns[0],
                 sourceFile = columns[1],
-                width = columns[2].toInt(),
-                height = columns[3].toInt(),
-                role = columns[4],
-                id = columns[5],
-                label = columns[6],
-                left = columns[7].toInt(),
-                top = columns[8].toInt(),
-                right = columns[9].toInt(),
-                bottom = columns[10].toInt(),
-                confidence = columns[11],
-                notes = columns[12],
+                imageIndex = columns[2].toInt(),
+                width = columns[3].toInt(),
+                height = columns[4].toInt(),
+                role = columns[5],
+                id = columns[6],
+                label = columns[7],
+                left = columns[8].toInt(),
+                top = columns[9].toInt(),
+                right = columns[10].toInt(),
+                bottom = columns[11].toInt(),
+                confidence = columns[12],
+                notes = columns[13],
             )
         }
 
         assertEquals("all 14 original game screenshots must be represented", 14, rows.map { it.frameId }.distinct().size)
         assertEquals("source files must map one-to-one to frame IDs", 14, rows.map { it.sourceFile }.distinct().size)
         rows.forEach { row ->
+            assertTrue("${row.id}: image index must be in the source list", row.imageIndex in 0..12)
             assertEquals(1220, row.width)
             assertEquals(2712, row.height)
             assertTrue("${row.id}: left/top must be non-negative", row.left >= 0 && row.top >= 0)
@@ -56,9 +58,8 @@ class DoorAnnotationManifestTest {
         assertEquals(1, positives.count { it.label == "OPEN_PASSAGE" })
         assertTrue("hard negatives must include chest and reward UI examples", negatives.count { it.label.endsWith("_NEGATIVE") } >= 6)
 
-        val manifestTemplateIds = positives.filter { it.label != "OPEN_PASSAGE" }.map { it.id }.toSet()
+        val manifestTemplateIds = positives.map { it.id }.toSet()
         val generatedTemplateIds = DoorPassageTemplateBank.templates
-            .filter { it.state != DoorPassageState.OPEN_PASSAGE }
             .map { it.id }.toSet()
         assertEquals("build-time templates must be generated from the reviewed annotations", manifestTemplateIds, generatedTemplateIds)
     }
@@ -66,6 +67,7 @@ class DoorAnnotationManifestTest {
     private data class Annotation(
         val frameId: String,
         val sourceFile: String,
+        val imageIndex: Int,
         val width: Int,
         val height: Int,
         val role: String,
