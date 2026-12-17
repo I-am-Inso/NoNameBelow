@@ -58,3 +58,15 @@ New event: DOOR_PRESENCE_SCAN records the exact scanned frame, presence result, 
 - CI PR run #1015 for commit 1a5cd3eed75c39b146b64ce72f840c0cfc56aa4a was queued at the time of this addendum; final PASS/FAIL is pending.
 - No APK is being prepared or published in this development phase.
 - No phone or in-game verification has been performed for this change.
+
+## Addendum — 2026-12-17: uneven illumination and reduced-resolution detector correction
+
+The detector regression CI run on commit `5d62f3d` exposed two false negatives: an ordinary door under a localized warm spotlight and the east side door in a 691×1536 scaled capture. The correction keeps the existing CPU-only template detector and preserves the action confidence thresholds.
+
+1. `scanTemplate` now derives independent X/Y strides from the scaled template dimensions (12 divisions, minimum 2 px) so narrow features receive enough alignment samples without forcing the same stride on both axes.
+2. Local illumination correlation uses a 2×3 grid of larger patches instead of 3×3 small patches. This retains more slat/edge structure after downscaling and discounts smooth local luminance gradients.
+3. The illumination fallback requires all six patches, with global/local-mean/minimum-patch floors of 0.60/0.82/0.62. Ordinary candidate/confirmed thresholds remain 0.78/0.81. The detector does not use brightness or yellow color as a door signal.
+4. Candidate peak retention is increased from four to eight per template to preserve spatially separate objects. Locked-door priority and tap-point rules are unchanged.
+5. Regression coverage includes both side doors under warm spotlights at 691×1536, plus existing illuminated-wall, key-lock, open-arch and bright-door fixtures.
+
+Implementation: `1ef53b413a81a4644155e941bfac7c9c6b8b253b`; combined regression test: `3a05a575beed0a5f830e6cb442539f8c9431fb58`. CI #1023 was running when this addendum was written; verify the latest HEAD CI before treating the correction as validated. No APK or device/game verification is included.
