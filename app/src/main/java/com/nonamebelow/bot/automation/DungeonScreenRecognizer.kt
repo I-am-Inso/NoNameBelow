@@ -247,6 +247,8 @@ class DungeonScreenRecognizer(
                     targetConfidence = 0f,
                     mapRevision = minimap.grid.mapRevision,
                     targetPoint = null,
+                    sourceFrameTimestampMillis = frame.capturedAtMillis,
+                    gridSnapshot = minimap.grid,
                 )
             } else {
                 NavigationProposal(
@@ -273,6 +275,7 @@ class DungeonScreenRecognizer(
                     corridorAnchorClass = route.corridorAnchorCell?.let { minimap.grid.classAt(it) },
                     corridorAnchorConfidence = route.corridorAnchorCell?.let { minimap.grid.confidenceAt(it) } ?: 0f,
                     sourceFrameTimestampMillis = frame.capturedAtMillis,
+                    gridSnapshot = minimap.grid,
                 )
             }
         } else null

@@ -597,7 +597,13 @@ class GameAutomationEngine(
         if (expectedCell != null) {
             val currentCell = observation.navigationProposal?.start
             val progressAnchorCell = pendingProgressAnchorCell
-            val currentMapRevision = observation.navigationProposal?.mapRevision
+            val currentProposal = observation.navigationProposal
+            val currentMapRevision = currentProposal?.mapRevision
+            val currentGrid = currentProposal?.gridSnapshot
+            val destinationRevealed = currentGrid?.isTraversable(
+                expectedCell,
+                MinimapFrameAnalyzer.MINIMUM_GRID_CONFIDENCE,
+            ) == true
             val frontierRevealConfirmed =
                 lastTarget == GameTarget.MINIMAP_DESTINATION &&
                     observation.state == GameState.FLOOR_MAP &&
@@ -606,8 +612,10 @@ class GameAutomationEngine(
                     pendingSourceMapRevision != null &&
                     currentMapRevision != null &&
                     currentMapRevision != pendingSourceMapRevision &&
-                    (observation.navigationProposal?.mapConfidence ?: 0f) >= 0.85f &&
-                    (observation.navigationProposal?.playerConfidence ?: 0f) >= 0.80f
+                    currentProposal?.sourceFrameTimestampMillis == observation.capturedAtMillis &&
+                    destinationRevealed &&
+                    currentProposal.mapConfidence >= 0.85f &&
+                    currentProposal.playerConfidence >= 0.80f
             if (frontierRevealConfirmed) {
                 val sourceRevision = requireNotNull(pendingSourceMapRevision)
                 val revision = requireNotNull(currentMapRevision)

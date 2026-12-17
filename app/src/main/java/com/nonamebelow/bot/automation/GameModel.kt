@@ -49,6 +49,8 @@ data class NavigationProposal(
     val corridorAnchorClass: MinimapCellClass? = null,
     val corridorAnchorConfidence: Float = 0f,
     val sourceFrameTimestampMillis: Long = -1L,
+    /** Full cell classification from the same accepted frame; verifies a pending minimap destination. */
+    val gridSnapshot: NavigationGrid? = null,
 ) {
     init {
         require(mapConfidence.isFinite() && mapConfidence in 0f..1f)
@@ -57,6 +59,7 @@ data class NavigationProposal(
         require(mapRevision >= 0L)
         require(routeLength >= 0)
         require(sourceFrameTimestampMillis >= -1L)
+        require(gridSnapshot == null || gridSnapshot.mapRevision == mapRevision)
         require(routeCellConfidences.all { it.isFinite() && it in 0f..1f })
         require(corridorAnchorConfidence.isFinite() && corridorAnchorConfidence in 0f..1f)
         val hasRouteEvidence = routeCells.isNotEmpty() || routeCellClasses.isNotEmpty() || routeCellConfidences.isNotEmpty()

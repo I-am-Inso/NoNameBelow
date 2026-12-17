@@ -1134,25 +1134,41 @@ class GameAutomationEngineTest {
     fun minimapFrontierArrivalRequiresMapRevealBeforeMovementIsConfirmed() = runBlocking {
         var now = 1_000L
         val start = GridPoint(1, 1)
+        val middle = GridPoint(2, 1)
         val frontier = GridPoint(3, 1)
         val destination = GridPoint(4, 1)
+
+        fun minimapGrid(revision: Long, vararg walkableCells: GridPoint): NavigationGrid {
+            val width = 6
+            val height = 3
+            val classes = Array(width * height) { MinimapCellClass.UNKNOWN }
+            val confidences = FloatArray(width * height)
+            walkableCells.forEach { cell ->
+                val index = cell.y * width + cell.x
+                classes[index] = MinimapCellClass.WALKABLE
+                confidences[index] = 0.90f
+            }
+            return NavigationGrid(width, height, classes, confidences, revision)
+        }
+
         var current = GameObservation(
             state = GameState.FLOOR_MAP, stateConfidence = 0.95f, targets = emptyList(),
             capturedAtMillis = now, frameWidth = 1220, frameHeight = 2712,
             navigationProposal = NavigationProposal(
-                start = start, nextStep = GridPoint(2, 1), goal = destination, reachable = true,
+                start = start, nextStep = middle, goal = destination, reachable = true,
                 mapConfidence = 0.95f, playerConfidence = 0.95f, targetConfidence = 0.95f, mapRevision = 1L,
                 targetPoint = NormalizedPoint(0.68f, 0.43f), routeLength = 3,
                 minimapTargetPoint = NormalizedPoint(0.20f, 0.79f),
-                routeCells = listOf(start, GridPoint(2, 1), frontier, destination),
+                routeCells = listOf(start, middle, frontier, destination),
                 routeCellClasses = listOf(MinimapCellClass.WALKABLE, MinimapCellClass.WALKABLE, MinimapCellClass.WALKABLE, MinimapCellClass.UNKNOWN),
                 routeCellConfidences = listOf(0.90f, 0.90f, 0.90f, 0f),
                 minimapDestinationCell = destination,
                 frontierCell = frontier,
-                corridorAnchorCell = GridPoint(2, 1),
+                corridorAnchorCell = middle,
                 corridorAnchorClass = MinimapCellClass.WALKABLE,
                 corridorAnchorConfidence = 0.90f,
                 sourceFrameTimestampMillis = now,
+                gridSnapshot = minimapGrid(1L, start, middle, frontier),
             ),
         )
         val input = RecordingInput()
@@ -1175,6 +1191,8 @@ class GameAutomationEngineTest {
             navigationProposal = NavigationProposal(
                 start = frontier, nextStep = null, goal = frontier, reachable = false,
                 mapConfidence = 0.95f, playerConfidence = 0.95f, targetConfidence = 0f, mapRevision = 1L,
+                sourceFrameTimestampMillis = now,
+                gridSnapshot = minimapGrid(1L, start, middle, frontier),
             ),
         )
         engine.process(frame(now))
@@ -1189,9 +1207,8 @@ class GameAutomationEngineTest {
             capturedAtMillis = now,
             navigationProposal = current.navigationProposal!!.copy(
                 mapRevision = 2L,
-                routeCells = listOf(frontier, destination),
-                routeCellClasses = listOf(MinimapCellClass.WALKABLE, MinimapCellClass.UNKNOWN),
-                routeCellConfidences = listOf(0.90f, 0f),
+                sourceFrameTimestampMillis = now,
+                gridSnapshot = minimapGrid(2L, start, middle, frontier, GridPoint(5, 1)),
             ),
         )
         engine.process(frame(now))
@@ -1205,8 +1222,8 @@ class GameAutomationEngineTest {
             capturedAtMillis = now,
             navigationProposal = current.navigationProposal!!.copy(
                 mapRevision = 3L,
-                routeCellClasses = listOf(MinimapCellClass.WALKABLE, MinimapCellClass.WALKABLE),
-                routeCellConfidences = listOf(0.90f, 0.90f),
+                sourceFrameTimestampMillis = now,
+                gridSnapshot = minimapGrid(3L, start, middle, frontier, destination),
             ),
         )
         engine.process(frame(now))
