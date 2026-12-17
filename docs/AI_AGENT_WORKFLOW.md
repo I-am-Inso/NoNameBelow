@@ -1,3 +1,18 @@
+## Актуальная контрольная точка — 2026-12-17 (door detector: curved-light normalization + candidate NMS; CI pending)
+
+- Рабочая ветка: `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9. Не сливать, не закрывать и не переназначать.
+- Базовый HEAD перед изменением: `ef296e88454a7f53d5fc9f4945f349c90e5e8c8d`; предыдущий PR CI #1056 завершился FAILURE: 217/219 Android unit tests passed.
+- Точные регрессии: `ordinaryDoorTemplatesRemainRecognizableUnderLocalizedWarmSpotlights` (первый door-reference under Gaussian spotlight returned no detections) и `bothSideDoorsKeepIndependentNormalizedGeometryOn691x1536Capture` (candidate list retained a wrong-position `closed-west` match instead of the east side door).
+- Root-cause analysis: the illumination fallback used only mean-centered first derivatives, which remove constant/linear light offsets but do not fully remove a curved Gaussian spotlight; a single low-scoring patch could reject an otherwise strong whole-door match. Separately, per-template candidate deduplication used independent X/Y distance thresholds before the top-8 cap, allowing vertically shifted peaks from one narrow side door to consume slots before the second spatially separate door was retained.
+- Code correction in `DoorPassageAnalyzer.kt`: add a 5×5 high-pass residual correlation descriptor to suppress smooth low-frequency illumination; retain the 0.82 whole-structure floor and require at least 4 of 6 gradient patches to agree at 0.52. Candidate peaks are now deduplicated by the same bounding-box IoU threshold used by final NMS before the top-8 cap. Confidence thresholds (0.78 candidate / 0.81 confirmed) are unchanged.
+- Test update: the 691×1536 geometry failure now prints the complete scaled detection list to make any remaining candidate-crowding or wrong-template issue diagnosable.
+- Verification: pending exact-HEAD CI. Do not claim the correction works until the complete Android unit suite passes, including warm-wall/open-arch/key-lock hard negatives.
+- APK: intentionally skipped; no APK or Release created.
+- Device/game: not tested.
+- Next: inspect exact-HEAD CI and full failure output; if green, measure detector runtime before physical-device validation. Do not begin attempt-ledger/camera-drift work until the detector suite is green.
+
+---
+
 ## Актуальная контрольная точка — 2026-12-17 (illumination fallback trigger + descriptor-aware scan; CI pending)
 
 - Рабочая ветка: `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9. Не сливать, не закрывать и не переназначать.

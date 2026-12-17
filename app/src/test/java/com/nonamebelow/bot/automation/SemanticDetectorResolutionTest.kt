@@ -56,7 +56,7 @@ class SemanticDetectorResolutionTest {
                     abs(candidate.bounds.centerY - referenceDoor.bounds.centerY)
             }
             assertTrue(
-                "side door $index X geometry drifted after scaling: reference=$referenceDoor actual=$corresponding",
+                "side door $index X geometry drifted after scaling: reference=$referenceDoor corresponding=$corresponding allScaledDetections=$actual",
                 abs(referenceDoor.bounds.centerX - corresponding.bounds.centerX) <= 0.025f,
             )
             assertTrue(
