@@ -101,8 +101,8 @@ class ChestAnalyzer(
                 bounds = ChestBounds(
                     left = match.x.toFloat() / frame.width,
                     top = match.y.toFloat() / frame.height,
-                    right = (match.x + match.template.sourceWidth).toFloat() / frame.width,
-                    bottom = (match.y + match.template.sourceHeight).toFloat() / frame.height,
+                    right = (match.x + match.width).toFloat() / frame.width,
+                    bottom = (match.y + match.height).toFloat() / frame.height,
                 ),
                 confidence = match.score.coerceIn(0f, 1f),
                 templateId = match.template.id,
