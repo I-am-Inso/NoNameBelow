@@ -301,7 +301,7 @@ class GameAutomationEngine(
                 }
             }
         }
-        } else if (observation.state == GameState.FLOOR_EXIT) {
+        if (observation.state == GameState.FLOOR_EXIT) {
             observation.floorCoverageEvidence?.let { evidence ->
                 // A recognized exit may corroborate only current stair reachability.
                 // The objective ledger and frontier exhaustion are accepted from map
