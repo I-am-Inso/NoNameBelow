@@ -78,6 +78,41 @@ class DoorPassageAnalyzerTest {
     }
 
     @Test
+    fun localizedWarmSpotlightPreservesOrdinaryDoorAndKeyLockClassification() {
+        val ordinary = warmSpotlight(
+            loadFrame("door-reference-7"),
+            centerX = 776,
+            centerY = 1334,
+            radiusX = 48,
+            radiusY = 72,
+        )
+        val ordinaryDetections = analyzer.analyze(ordinary)
+        assertTrue(
+            "localized warm illumination must not hide the ordinary side door: $ordinaryDetections",
+            ordinaryDetections.any {
+                it.state == DoorPassageState.CLOSED_DOOR && it.templateId == "closed-east-lit"
+            },
+        )
+
+        val locked = warmSpotlight(
+            loadFrame("door-reference-6"),
+            centerX = 624,
+            centerY = 1602,
+            radiusX = 82,
+            radiusY = 112,
+        )
+        val lockedDetections = analyzer.analyze(locked)
+        assertTrue(
+            "the key emblem must remain recognizable under a localized warm spotlight: $lockedDetections",
+            lockedDetections.any { it.state == DoorPassageState.KEY_LOCKED_DOOR },
+        )
+        assertFalse(
+            "a spotlighted key-locked door must never become an ordinary interactable door: $lockedDetections",
+            lockedDetections.any { it.state == DoorPassageState.CLOSED_DOOR },
+        )
+    }
+
+    @Test
     fun thirdTopReferenceSeparatesClosedDoorFromOpenArchway() {
         val detections = analyzer.analyze(loadFrame("door-reference-2"))
         val closed = detections.filter { it.state == DoorPassageState.CLOSED_DOOR }
@@ -154,6 +189,37 @@ class DoorPassageAnalyzerTest {
         assertTrue(afterInterval.semanticObservations.any {
             it.kind == SemanticNodeKind.DOOR && it.evidence.state == SemanticEvidenceState.CONFIRMED
         })
+    }
+
+    private fun warmSpotlight(
+        frame: ScreenFrame,
+        centerX: Int,
+        centerY: Int,
+        radiusX: Int,
+        radiusY: Int,
+    ): ScreenFrame {
+        val pixels = frame.pixels.copyOf()
+        val left = (centerX - radiusX).coerceAtLeast(0)
+        val right = (centerX + radiusX).coerceAtMost(frame.width)
+        val top = (centerY - radiusY).coerceAtLeast(0)
+        val bottom = (centerY + radiusY).coerceAtMost(frame.height)
+        for (y in top until bottom) {
+            for (x in left until right) {
+                val dx = (x - centerX).toFloat() / radiusX
+                val dy = (y - centerY).toFloat() / radiusY
+                val distance = kotlin.math.sqrt(dx * dx + dy * dy)
+                val strength = (1f - distance).coerceAtLeast(0f)
+                if (strength == 0f) continue
+                val offset = (y * frame.width + x) * ScreenFrame.BYTES_PER_PIXEL
+                pixels[offset] = (pixels[offset].toInt().and(0xFF) + (105f * strength).toInt())
+                    .coerceAtMost(255).toByte()
+                pixels[offset + 1] = (pixels[offset + 1].toInt().and(0xFF) + (62f * strength).toInt())
+                    .coerceAtMost(255).toByte()
+                pixels[offset + 2] = (pixels[offset + 2].toInt().and(0xFF) + (18f * strength).toInt())
+                    .coerceAtMost(255).toByte()
+            }
+        }
+        return frame.copy(pixels = pixels)
     }
 
     private fun loadFrame(stem: String): ScreenFrame {
