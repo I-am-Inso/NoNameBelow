@@ -131,6 +131,9 @@ val dungeonMinimapReferenceFiles = listOf(
     rootProject.file("docs/research/dungeon-screenshots/окно сундука (сокровище) с 2 вещами.jpg"),
     rootProject.file("docs/research/dungeon-screenshots/Окно сундука (сокровище) с 3 вещами.jpg"),
 )
+val doorAppearanceReferenceFiles = listOf(
+    rootProject.file("docs/research/dungeon-screenshots/в подземелье, закрытая дверь (ключ не нужен) справа ярко.jpg"),
+)
 val generatedDungeonEntrySourceDir = layout.buildDirectory.dir("generated/source/dungeonEntryTemplates/main")
 val generatedDungeonEntrySourceFile = generatedDungeonEntrySourceDir.map {
     it.file("com/nonamebelow/bot/automation/DungeonEntryTemplateBank.kt")
@@ -147,7 +150,7 @@ val generatedTreasureRewardSourceFile = generatedDungeonEntrySourceDir.map {
 val generatedDungeonEntryTestResourcesDir = layout.buildDirectory.dir("generated/testResources/dungeonEntryReferences")
 
 val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplates") {
-    inputs.files(dungeonEntryReferenceFiles + dungeonMinimapReferenceFiles)
+    inputs.files(dungeonEntryReferenceFiles + dungeonMinimapReferenceFiles + doorAppearanceReferenceFiles)
     outputs.file(generatedDungeonEntrySourceFile)
     outputs.file(generatedDoorPassageSourceFile)
     outputs.file(generatedChestSourceFile)
@@ -263,7 +266,19 @@ val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplate
             image
         }
 
-        // Door/passage templates are sampled from the seven real door screenshots.
+        // Door/passage templates use the seven original door views plus separate
+        // appearance variants. The door-only additions do not shift minimap/chest/reward indices.
+        val doorAppearanceImages = doorAppearanceReferenceFiles.map { file ->
+            check(file.isFile) { "Missing door appearance reference screenshot: ${file.path}" }
+            val image = ImageIO.read(file)
+                ?: error("Unsupported or unreadable door appearance reference: ${file.path}")
+            require(image.width == 1220 && image.height == 2712) {
+                "Unexpected door appearance reference dimensions for ${file.name}: ${image.width}x${image.height}"
+            }
+            image
+        }
+        val doorImages = minimapImages.take(7) + doorAppearanceImages
+
         // Coordinates are source-image pixels (1220x2712); originals remain in docs/.
         data class DoorTemplateSpec(
             val id: String,
@@ -284,6 +299,8 @@ val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplate
             DoorTemplateSpec("closed-east", 5, "CLOSED_DOOR", 936, 1190, 984, 1278),
             DoorTemplateSpec("locked-south", 6, "KEY_LOCKED_DOOR", 568, 1510, 680, 1694),
             DoorTemplateSpec("open-arch-south-east", 2, "OPEN_PASSAGE", 895, 1580, 1115, 2090),
+            // Same east-side door geometry under the strong warm light in the user's new reference.
+            DoorTemplateSpec("closed-east-lit", 7, "CLOSED_DOOR", 758, 1307, 810, 1395),
         )
         val descriptorWidth = 8
         val descriptorHeight = 12
@@ -313,7 +330,7 @@ val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplate
         doorSource.appendLine("internal object DoorPassageTemplateBank {")
         doorSource.appendLine("    val templates: List<DoorPassageTemplate> = listOf(")
         doorTemplateSpecs.forEach { spec ->
-            val image = minimapImages[spec.imageIndex]
+            val image = doorImages[spec.imageIndex]
             val pixels = sampleDoorTemplate(image, spec)
             val encoded = Base64.getEncoder().encodeToString(pixels)
             doorSource.appendLine(
@@ -507,7 +524,7 @@ val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplate
 
         // Door analyzer fixtures retain only the game-field ROI. The frame dimensions
         // and original offsets are preserved; the rest of the screen stays opaque black.
-        minimapImages.take(7).forEachIndexed { index, image ->
+        doorImages.forEachIndexed { index, image ->
             val left = (image.width * 0.02f).toInt()
             val top = (image.height * 0.15f).toInt()
             val right = (image.width * 0.98f).toInt()

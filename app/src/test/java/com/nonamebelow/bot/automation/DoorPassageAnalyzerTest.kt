@@ -16,8 +16,8 @@ class DoorPassageAnalyzerTest {
     private val analyzer = DoorPassageAnalyzer()
 
     @Test
-    fun allSixOrdinaryDoorReferencesProduceClosedDoorCandidates() {
-        for (index in 0..5) {
+    fun allSevenOrdinaryDoorReferencesProduceClosedDoorCandidates() {
+        for (index in listOf(0, 1, 2, 3, 4, 5, 7)) {
             val detections = analyzer.analyze(loadFrame("door-reference-$index"))
             assertTrue(
                 "door reference $index produced no closed-door candidate: $detections",
@@ -32,6 +32,26 @@ class DoorPassageAnalyzerTest {
         assertTrue(
             "both side doors must be localized independently: $detections",
             detections.count { it.state == DoorPassageState.CLOSED_DOOR } >= 2,
+        )
+    }
+
+    @Test
+    fun brightSideDoorIsStillAnOrdinaryClosedDoorWithCurrentFrameTapPoint() {
+        val frame = loadFrame("door-reference-7")
+        val detection = analyzer.analyze(frame)
+            .firstOrNull { it.state == DoorPassageState.CLOSED_DOOR && it.templateId == "closed-east-lit" }
+
+        assertNotNull("the bright east-side door must be recognized as a normal closed door", detection)
+        val observation = analyzer.semanticObservations(frame, floorSessionId = 41L)
+            .firstOrNull {
+                it.kind == SemanticNodeKind.DOOR &&
+                    it.evidence.state == SemanticEvidenceState.CONFIRMED &&
+                    it.targetPoint != null
+            }
+        assertNotNull("a confirmed bright ordinary door must preserve its current-frame tap point", observation)
+        assertEquals(
+            com.nonamebelow.bot.platform.NormalizedPoint(detection!!.bounds.centerX, detection.bounds.centerY),
+            observation!!.targetPoint,
         )
     }
 

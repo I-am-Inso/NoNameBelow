@@ -67,6 +67,111 @@ class SemanticDetectorResolutionTest {
     }
 
     @Test
+    fun ordinaryDoorTemplatesRemainRecognizableUnderLocalizedWarmSpotlights() {
+        val samples = listOf(
+            Triple(0, 648, 857),
+            Triple(1, 620, 1097),
+            Triple(2, 742, 967),
+            Triple(3, 832, 1345),
+            Triple(4, 620, 1347),
+        )
+        samples.forEach { (index, centerX, centerY) ->
+            val source = loadFrame("door-reference-$index")
+            val illuminated = applyWarmSpotlights(source, listOf(centerX to centerY))
+            val expectedX = centerX.toFloat() / source.width
+            val expectedY = centerY.toFloat() / source.height
+            val detected = DoorPassageAnalyzer().analyze(illuminated)
+                .filter { it.state == DoorPassageState.CLOSED_DOOR }
+                .minByOrNull {
+                    abs(it.bounds.centerX - expectedX) + abs(it.bounds.centerY - expectedY)
+                }
+
+            assertTrue(
+                "ordinary door $index was lost under a localized warm spotlight: $detected",
+                detected != null &&
+                    abs(detected.bounds.centerX - expectedX) <= 0.035f &&
+                    abs(detected.bounds.centerY - expectedY) <= 0.035f,
+            )
+        }
+    }
+
+    @Test
+    fun bothSideDoorsRemainDistinctWhenBothAreWarmlyIlluminated() {
+        val source = loadFrame("door-reference-5")
+        val illuminated = applyWarmSpotlights(source, listOf(144 to 1282, 960 to 1234))
+        val detections = DoorPassageAnalyzer().analyze(illuminated)
+            .filter { it.state == DoorPassageState.CLOSED_DOOR }
+
+        assertTrue("west side door was lost under a spotlight: $detections", detections.any {
+            abs(it.bounds.centerX - 144f / source.width) <= 0.025f &&
+                abs(it.bounds.centerY - 1282f / source.height) <= 0.025f
+        })
+        assertTrue("east side door was lost under a spotlight: $detections", detections.any {
+            abs(it.bounds.centerX - 960f / source.width) <= 0.025f &&
+                abs(it.bounds.centerY - 1234f / source.height) <= 0.025f
+        })
+    }
+
+    @Test
+    fun keyRequiredDoorRemainsLockedUnderStrongWarmSpotlight() {
+        val source = loadFrame("door-reference-6")
+        val illuminated = applyWarmSpotlights(source, listOf(624 to 1602), strength = 105, radius = 115)
+        val detections = DoorPassageAnalyzer().analyze(illuminated)
+
+        assertTrue("key lock symbol must still be recognized under warm light: $detections",
+            detections.any { it.state == DoorPassageState.KEY_LOCKED_DOOR })
+        assertTrue("lit key-locked door must not be exposed as an ordinary door: $detections",
+            detections.none { it.state == DoorPassageState.CLOSED_DOOR })
+    }
+
+    @Test
+    fun brightDoorReferenceKeepsNormalizedGeometryAtHalfResolution() {
+        val reference = loadFrame("door-reference-7")
+        val expected = DoorPassageAnalyzer().analyze(reference)
+            .first { it.state == DoorPassageState.CLOSED_DOOR && it.templateId == "closed-east-lit" }
+        val resized = resize(reference, width = 610, height = 1356)
+        val actual = DoorPassageAnalyzer().analyze(resized)
+            .firstOrNull { it.state == DoorPassageState.CLOSED_DOOR && it.templateId == "closed-east-lit" }
+
+        assertTrue("bright side door disappeared at half resolution", actual != null)
+        assertTrue("bright side door X drifted after scaling",
+            abs(expected.bounds.centerX - actual!!.bounds.centerX) <= 0.025f)
+        assertTrue("bright side door Y drifted after scaling",
+            abs(expected.bounds.centerY - actual.bounds.centerY) <= 0.025f)
+    }
+
+    private fun applyWarmSpotlights(
+        source: ScreenFrame,
+        centers: List<Pair<Int, Int>>,
+        strength: Int = 85,
+        radius: Float = 100f,
+    ): ScreenFrame {
+        val pixels = source.pixels.copyOf()
+        for (y in 0 until source.height) {
+            for (x in 0 until source.width) {
+                var intensity = 0f
+                centers.forEach { (centerX, centerY) ->
+                    val dx = (x - centerX).toFloat()
+                    val dy = (y - centerY).toFloat()
+                    val distanceSquared = dx * dx + dy * dy
+                    val exponent = -distanceSquared.toDouble() / (2.0 * radius * radius)
+                    val spot = (strength * kotlin.math.exp(exponent)).toFloat()
+                    intensity = maxOf(intensity, spot)
+                }
+                if (intensity <= 0.5f) continue
+                val offset = (y * source.width + x) * ScreenFrame.BYTES_PER_PIXEL
+                val red = (pixels[offset].toInt() and 0xFF) + intensity.toInt()
+                val green = (pixels[offset + 1].toInt() and 0xFF) + (intensity * 0.78f).toInt()
+                val blue = (pixels[offset + 2].toInt() and 0xFF) + (intensity * 0.38f).toInt()
+                pixels[offset] = red.coerceAtMost(255).toByte()
+                pixels[offset + 1] = green.coerceAtMost(255).toByte()
+                pixels[offset + 2] = blue.coerceAtMost(255).toByte()
+            }
+        }
+        return source.copy(capturedAtMillis = source.capturedAtMillis + 20L, pixels = pixels)
+    }
+
+    @Test
     fun semanticDetectorsRejectUncalibratedFrameAspectRatio() {
         val source = loadFrame("chest-reference-0")
         val incompatible = resize(source, width = 610, height = 1450)

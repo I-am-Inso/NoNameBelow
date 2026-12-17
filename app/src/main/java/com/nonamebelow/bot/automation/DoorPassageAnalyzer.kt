@@ -76,7 +76,7 @@ class DoorPassageAnalyzer(
 ) {
     private data class PreparedTemplate(
         val source: DoorPassageTemplate,
-        val normalized: FloatArray,
+        val graySamples: FloatArray,
     )
 
     private data class RawMatch(
@@ -188,7 +188,7 @@ class DoorPassageAnalyzer(
                     x += step
                     continue
                 }
-                val score = correlation(frame, x, y, scaledWidth, scaledHeight, prepared.normalized, sampleBuffer)
+                val score = correlation(frame, x, y, scaledWidth, scaledHeight, prepared.graySamples, sampleBuffer)
                 if (score >= candidateScoreThreshold) {
                     val candidate = RawMatch(template, x, y, scaledWidth, scaledHeight, score)
                     val nearbyIndex = candidates.indexOfFirst {
@@ -218,11 +218,12 @@ class DoorPassageAnalyzer(
         top: Int,
         width: Int,
         height: Int,
-        normalizedTemplate: FloatArray,
+        templateSamples: FloatArray,
         sampleBuffer: IntArray,
     ): Float {
-        val count = normalizedTemplate.size
-        var sum = 0f
+        val count = templateSamples.size
+        var candidateSum = 0f
+        var templateSum = 0f
         var sampleIndex = 0
         for (row in 0 until DoorPassageTemplate.TEMPLATE_SAMPLE_HEIGHT) {
             val y = top + ((row + 0.5f) * height /
@@ -230,22 +231,86 @@ class DoorPassageAnalyzer(
             for (column in 0 until DoorPassageTemplate.TEMPLATE_SAMPLE_WIDTH) {
                 val x = left + ((column + 0.5f) * width /
                     DoorPassageTemplate.TEMPLATE_SAMPLE_WIDTH).toInt().coerceIn(0, width - 1)
-                val value = gray(frame, x, y).toInt()
-                sampleBuffer[sampleIndex++] = value
-                sum += value
+                val value = gray(frame, x, y)
+                sampleBuffer[sampleIndex] = value.toInt()
+                candidateSum += value
+                templateSum += templateSamples[sampleIndex]
+                sampleIndex++
             }
         }
 
-        val mean = sum / count
-        var candidateNormSquared = 0f
-        var dot = 0f
+        // Global normalized correlation handles whole-object brightness/contrast changes.
+        val candidateMean = candidateSum / count
+        val templateMean = templateSum / count
+        var globalDot = 0f
+        var globalCandidateNorm = 0f
+        var globalTemplateNorm = 0f
         for (index in 0 until count) {
-            val centered = sampleBuffer[index] - mean
-            candidateNormSquared += centered * centered
-            dot += centered * normalizedTemplate[index]
+            val candidate = sampleBuffer[index] - candidateMean
+            val template = templateSamples[index] - templateMean
+            globalDot += candidate * template
+            globalCandidateNorm += candidate * candidate
+            globalTemplateNorm += template * template
         }
-        if (candidateNormSquared <= MINIMUM_PATCH_VARIANCE) return 0f
-        return (dot / sqrt(candidateNormSquared)).coerceIn(-1f, 1f)
+        val globalScore = if (
+            globalCandidateNorm > MINIMUM_PATCH_VARIANCE &&
+            globalTemplateNorm > MINIMUM_PATCH_VARIANCE
+        ) {
+            globalDot / sqrt(globalCandidateNorm * globalTemplateNorm)
+        } else {
+            0f
+        }
+
+        // A torch/spotlight changes brightness unevenly across a door. Compare four
+        // corresponding subregions independently, removing each patch's local mean
+        // and contrast before combining their structural similarity.
+        val patchWidth = DoorPassageTemplate.TEMPLATE_SAMPLE_WIDTH / LOCAL_PATCH_COLUMNS
+        val patchHeight = DoorPassageTemplate.TEMPLATE_SAMPLE_HEIGHT / LOCAL_PATCH_ROWS
+        val patchSize = patchWidth * patchHeight
+        var localScoreSum = 0f
+        var validPatches = 0
+        for (patchRow in 0 until LOCAL_PATCH_ROWS) {
+            for (patchColumn in 0 until LOCAL_PATCH_COLUMNS) {
+                var candidatePatchSum = 0f
+                var templatePatchSum = 0f
+                for (row in 0 until patchHeight) {
+                    for (column in 0 until patchWidth) {
+                        val index = (patchRow * patchHeight + row) *
+                            DoorPassageTemplate.TEMPLATE_SAMPLE_WIDTH + patchColumn * patchWidth + column
+                        candidatePatchSum += sampleBuffer[index]
+                        templatePatchSum += templateSamples[index]
+                    }
+                }
+                val candidatePatchMean = candidatePatchSum / patchSize
+                val templatePatchMean = templatePatchSum / patchSize
+                var patchDot = 0f
+                var candidatePatchNorm = 0f
+                var templatePatchNorm = 0f
+                for (row in 0 until patchHeight) {
+                    for (column in 0 until patchWidth) {
+                        val index = (patchRow * patchHeight + row) *
+                            DoorPassageTemplate.TEMPLATE_SAMPLE_WIDTH + patchColumn * patchWidth + column
+                        val candidate = sampleBuffer[index] - candidatePatchMean
+                        val template = templateSamples[index] - templatePatchMean
+                        patchDot += candidate * template
+                        candidatePatchNorm += candidate * candidate
+                        templatePatchNorm += template * template
+                    }
+                }
+                if (
+                    candidatePatchNorm > MINIMUM_PATCH_VARIANCE &&
+                    templatePatchNorm > MINIMUM_PATCH_VARIANCE
+                ) {
+                    localScoreSum += patchDot / sqrt(candidatePatchNorm * templatePatchNorm)
+                    validPatches++
+                }
+            }
+        }
+
+        if (validPatches < MINIMUM_LOCAL_PATCHES) return globalScore.coerceIn(-1f, 1f)
+        val localScore = localScoreSum / validPatches
+        return (globalScore * GLOBAL_SCORE_WEIGHT + localScore * LOCAL_SCORE_WEIGHT)
+            .coerceIn(-1f, 1f)
     }
 
     private fun isInsideMinimap(frame: ScreenFrame, x: Int, y: Int): Boolean =
@@ -261,15 +326,9 @@ class DoorPassageAnalyzer(
     }
 
     private fun prepareTemplate(template: DoorPassageTemplate): PreparedTemplate {
-        val values = FloatArray(template.pixels.size) { (template.pixels[it].toInt() and 0xFF).toFloat() }
-        val mean = values.average().toFloat()
-        var normSquared = 0f
-        for (index in values.indices) {
-            values[index] -= mean
-            normSquared += values[index] * values[index]
+        val values = FloatArray(template.pixels.size) {
+            (template.pixels[it].toInt() and 0xFF).toFloat()
         }
-        val norm = sqrt(normSquared).coerceAtLeast(1f)
-        for (index in values.indices) values[index] /= norm
         return PreparedTemplate(template, values)
     }
 
@@ -352,6 +411,11 @@ class DoorPassageAnalyzer(
         const val CANDIDATE_SCORE_THRESHOLD = 0.78f
         const val CONFIRMED_SCORE_THRESHOLD = 0.81f
         const val MINIMUM_PATCH_VARIANCE = 2f
+        const val LOCAL_PATCH_COLUMNS = 2
+        const val LOCAL_PATCH_ROWS = 2
+        const val MINIMUM_LOCAL_PATCHES = 3
+        const val GLOBAL_SCORE_WEIGHT = 0.25f
+        const val LOCAL_SCORE_WEIGHT = 0.75f
         const val MAX_MATCHES_PER_TEMPLATE = 4
         const val OVERLAP_IOU = 0.22f
         const val ASSOCIATION_BUCKETS = 24f
