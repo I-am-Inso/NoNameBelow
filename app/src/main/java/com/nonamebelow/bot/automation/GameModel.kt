@@ -80,6 +80,8 @@ data class GameObservation(
     val floorCoverageEvidence: FloorCoverageEvidence? = null,
     val recognitionDiagnostics: String? = null,
     val semanticObservations: List<SemanticCandidateObservation> = emptyList(),
+    /** True only when semantic object detection actually ran on this captured frame. */
+    val semanticAnalysisPerformed: Boolean = semanticObservations.isNotEmpty(),
 ) {
     init {
         require(stateConfidence.isFinite() && stateConfidence in 0f..1f)
