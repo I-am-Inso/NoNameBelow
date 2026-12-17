@@ -16,13 +16,59 @@ class DoorPassageAnalyzerTest {
     private val analyzer = DoorPassageAnalyzer()
 
     @Test
-    fun allSevenOrdinaryDoorReferencesProduceClosedDoorCandidates() {
-        for (index in listOf(0, 1, 2, 3, 4, 5, 7)) {
-            val detections = analyzer.analyze(loadFrame("door-reference-$index"))
-            assertTrue(
-                "door reference $index produced no closed-door candidate: $detections",
-                detections.any { it.state == DoorPassageState.CLOSED_DOOR },
-            )
+    fun annotatedDoorAndPassageObjectsAreLocalizedInTheirOwnReferenceRegions() {
+        val positives = loadAnnotations().filter {
+            it.label == "CLOSED_DOOR" || it.label == "KEY_LOCKED_DOOR" || it.label == "OPEN_PASSAGE"
+        }
+        positives.groupBy { it.frameId }.forEach { (frameId, annotations) ->
+            val detections = analyzer.analyze(loadFrame(frameId))
+            annotations.forEach { annotation ->
+                val expectedState = when (annotation.label) {
+                    "CLOSED_DOOR" -> DoorPassageState.CLOSED_DOOR
+                    "KEY_LOCKED_DOOR" -> DoorPassageState.KEY_LOCKED_DOOR
+                    else -> DoorPassageState.OPEN_PASSAGE
+                }
+                val detection = detections.firstOrNull {
+                    it.templateId == annotation.id && it.state == expectedState
+                }
+                assertNotNull(
+                    "${annotation.id} was not detected in its annotated source region; detections=$detections",
+                    detection,
+                )
+                val centerX = detection!!.bounds.centerX * 1220f
+                val centerY = detection.bounds.centerY * 2712f
+                val toleranceX = maxOf(20f, (annotation.right - annotation.left) * 0.15f)
+                val toleranceY = maxOf(20f, (annotation.bottom - annotation.top) * 0.15f)
+                assertTrue(
+                    "${annotation.id} centerX=$centerX is outside annotated box ${annotation.left}..${annotation.right}",
+                    centerX in (annotation.left - toleranceX)..(annotation.right + toleranceX),
+                )
+                assertTrue(
+                    "${annotation.id} centerY=$centerY is outside annotated box ${annotation.top}..${annotation.bottom}",
+                    centerY in (annotation.top - toleranceY)..(annotation.bottom + toleranceY),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun hardNegativeAndLockEmblemRegionsNeverBecomeOrdinaryDoorTargets() {
+        val annotations = loadAnnotations().filter {
+            it.label.endsWith("_NEGATIVE") || it.label == "LOCK_EMBLEM" || it.label == "OPEN_PASSAGE"
+        }
+        annotations.groupBy { it.frameId }.forEach { (frameId, frameAnnotations) ->
+            val detections = analyzer.analyze(loadFrame(frameId))
+            frameAnnotations.forEach { annotation ->
+                val falseDoors = detections.filter {
+                    it.state == DoorPassageState.CLOSED_DOOR &&
+                        it.bounds.centerX * 1220f in annotation.left.toFloat()..annotation.right.toFloat() &&
+                        it.bounds.centerY * 2712f in annotation.top.toFloat()..annotation.bottom.toFloat()
+                }
+                assertTrue(
+                    "${annotation.id} (${annotation.label}) contains false ordinary-door targets: $falseDoors",
+                    falseDoors.isEmpty(),
+                )
+            }
         }
     }
 
@@ -253,6 +299,33 @@ class DoorPassageAnalyzerTest {
             }
         }
         return frame.copy(pixels = pixels)
+    }
+
+    private data class DoorAnnotation(
+        val frameId: String,
+        val id: String,
+        val label: String,
+        val left: Int,
+        val top: Int,
+        val right: Int,
+        val bottom: Int,
+    )
+
+    private fun loadAnnotations(): List<DoorAnnotation> {
+        val lines = requireNotNull(javaClass.getResourceAsStream("/door-annotations-v1.tsv"))
+            .bufferedReader().use { it.readLines() }
+        return lines.drop(1).filter { it.isNotBlank() }.map { line ->
+            val columns = line.split('\t')
+            DoorAnnotation(
+                frameId = columns[0],
+                id = columns[6],
+                label = columns[7],
+                left = columns[8].toInt(),
+                top = columns[9].toInt(),
+                right = columns[10].toInt(),
+                bottom = columns[11].toInt(),
+            )
+        }
     }
 
     private fun loadFrame(stem: String): ScreenFrame {

@@ -37,8 +37,8 @@ class DoorAnnotationManifestTest {
             )
         }
 
-        assertEquals("all 13 original game screenshots must be represented", 13, rows.map { it.frameId }.distinct().size)
-        assertEquals("source files must map one-to-one to frame IDs", 13, rows.map { it.sourceFile }.distinct().size)
+        assertEquals("all 14 original game screenshots must be represented", 14, rows.map { it.frameId }.distinct().size)
+        assertEquals("source files must map one-to-one to frame IDs", 14, rows.map { it.sourceFile }.distinct().size)
         rows.forEach { row ->
             assertEquals(1220, row.width)
             assertEquals(2712, row.height)
