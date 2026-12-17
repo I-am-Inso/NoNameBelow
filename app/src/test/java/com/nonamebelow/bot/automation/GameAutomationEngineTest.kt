@@ -1131,7 +1131,7 @@ class GameAutomationEngineTest {
     }
 
     @Test
-    fun minimapFrontierCellIsProgressOnlyUntilUnknownTerminalIsReached() = runBlocking {
+    fun minimapFrontierArrivalRequiresMapRevealBeforeMovementIsConfirmed() = runBlocking {
         var now = 1_000L
         val start = GridPoint(1, 1)
         val frontier = GridPoint(3, 1)
@@ -1165,12 +1165,13 @@ class GameAutomationEngineTest {
         assertEquals(GameTarget.MINIMAP_DESTINATION, assertIs<BotCommand.Tap>(engine.process(frame(now)).command).target)
         assertEquals(1, input.tapCount)
 
+        // Reaching the last known frontier without a changed map is progress, not success.
         now += 2_000L
         current = current.copy(
             capturedAtMillis = now,
             navigationProposal = NavigationProposal(
                 start = frontier, nextStep = null, goal = frontier, reachable = false,
-                mapConfidence = 0.95f, playerConfidence = 0.95f, targetConfidence = 0f, mapRevision = 2L,
+                mapConfidence = 0.95f, playerConfidence = 0.95f, targetConfidence = 0f, mapRevision = 1L,
             ),
         )
         engine.process(frame(now))
@@ -1178,17 +1179,15 @@ class GameAutomationEngineTest {
         assertTrue(events.none { it.name == "MOVEMENT_CONFIRMED" })
         assertEquals(1, input.tapCount)
 
+        // The player remains on that frontier, but a new minimap fingerprint proves a reveal.
         now += 2_000L
         current = current.copy(
             capturedAtMillis = now,
-            navigationProposal = NavigationProposal(
-                start = destination, nextStep = null, goal = destination, reachable = false,
-                mapConfidence = 0.95f, playerConfidence = 0.95f, targetConfidence = 0f, mapRevision = 3L,
-            ),
+            navigationProposal = current.navigationProposal!!.copy(mapRevision = 2L),
         )
         engine.process(frame(now))
         assertTrue(events.any { it.name == "MOVEMENT_CONFIRMED" })
-        assertEquals(1, input.tapCount)
+        assertEquals(1, input.tapCount, "Map reveal must confirm the existing action, not dispatch a second tap")
     }
 
     private fun minimapObservation(start: GridPoint, goal: GridPoint, timestamp: Long): GameObservation {
