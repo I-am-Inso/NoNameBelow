@@ -50,7 +50,8 @@ class FloatingBotOverlayService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val rawInputController = AccessibilityInputController()
     private lateinit var floorHudOcrReader: LocalFloorHudOcrReader
-    private val runEventLogger by lazy { RunEventLogger(File(filesDir, "diagnostics")) }
+    private val runSessionLogManager by lazy { RunSessionLogManager { RunEventLogger(File(filesDir, "diagnostics/runs")) } }
+    private val uploadStatusStore by lazy { GitHubUploadStatusStore(this) }
     @Volatile private var latestEngineEvent: String? = null
     private val inputController = GuardedInputController(
         delegate = rawInputController,
@@ -117,12 +118,14 @@ class FloatingBotOverlayService : Service() {
     private var windowManager: WindowManager? = null
     private var overlay: View? = null
     private var analysisJob: Job? = null
+    private var stopJob: Job? = null
     private var lastAnalysisAt = 0L
     private var frameDiagnostics = OverlayFrameDiagnostics()
     private var panelState = OverlayPanelState()
     private var screenStatusText: TextView? = null
     private var detailsText: TextView? = null
     private var toggleRunButton: OverlayIconButton? = null
+    private var uploadStatusDot: View? = null
     private val pendingLogWrites = mutableListOf<Job>()
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -139,6 +142,7 @@ class FloatingBotOverlayService : Service() {
         createOverlay()
         observeState()
         observeFrames()
+        GitHubDiagnosticsUploadScheduler.enqueuePending(this)
         scope.launch {
             while (isActive) {
                 refreshControls()
@@ -186,7 +190,7 @@ class FloatingBotOverlayService : Service() {
     private fun renderOverlayPresentation() {
         val root = overlay as? LinearLayout ?: return
         root.removeAllViews()
-        screenStatusText = null; detailsText = null; toggleRunButton = null
+        screenStatusText = null; detailsText = null; toggleRunButton = null; uploadStatusDot = null
         if (panelState.isCollapsed) {
             val launcher = TextView(this).apply {
                 text = "●"; textSize = 24f; gravity = Gravity.CENTER
@@ -215,13 +219,30 @@ class FloatingBotOverlayService : Service() {
             when (BotControlRuntime.state.value) { BotRunState.RUNNING -> BotControlRuntime.pause(); BotRunState.PAUSED, BotRunState.STOPPED -> startOrResumeFromUser() }
         }
         controls.addView(toggleRunButton, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(2) })
-        controls.addView(iconButton(OverlayIcon.STOP, "Остановить и сохранить лог") { stopBot() }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        controls.addView(iconButton(OverlayIcon.STOP, "Остановить текущий забег; окно останется открытым") { stopBot() }, LinearLayout.LayoutParams(dp(48), dp(48)))
+        controls.addView(TextView(this).apply {
+            text = "Лог"; textSize = 9f; gravity = Gravity.CENTER_VERTICAL
+            setTextColor(Color.WHITE); setPadding(dp(5), 0, dp(3), 0)
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(48)))
+        val logDot = View(this).apply {
+            background = uploadStatusBackground(false)
+            contentDescription = "Лог ещё не отправлен на GitHub"
+        }
+        uploadStatusDot = logDot
+        controls.addView(logDot, LinearLayout.LayoutParams(dp(10), dp(10)).apply {
+            marginStart = dp(2); marginEnd = dp(6)
+        })
         root.addView(controls)
         if (panelState.areDetailsExpanded) {
             detailsText = TextView(this).apply { textSize = 9f; maxLines = 8; setTextColor(Color.LTGRAY); setPadding(dp(4), dp(3), dp(4), dp(3)) }
             root.addView(detailsText)
         }
         refreshControls()
+    }
+
+    private fun uploadStatusBackground(uploaded: Boolean) = GradientDrawable().apply {
+        shape = GradientDrawable.OVAL
+        setColor(if (uploaded) Color.rgb(50, 190, 85) else Color.rgb(220, 55, 55))
     }
 
     private fun roundedBackground(color: Int, radiusDp: Int) = GradientDrawable().apply {
@@ -314,6 +335,8 @@ class FloatingBotOverlayService : Service() {
                             frameDiagnostics = OverlayFrameDiagnostics()
                             lastAnalysisAt = 0L
                             rawInputController.resetEmergencyStop()
+                            val newRunLogger = runSessionLogManager.startNewRun()
+                            uploadStatusStore.startRun(newRunLogger.runId)
                             automationEngine.start()
                             engineStarted = true
                         } else if (lastObservedRunState == BotRunState.PAUSED) {
@@ -371,6 +394,11 @@ class FloatingBotOverlayService : Service() {
     }
 
     private fun startOrResumeFromUser() {
+        if (stopJob?.isActive == true) {
+            BotControlRuntime.publishDiagnostic("Завершаю предыдущий забег и сохраняю лог; подожди немного")
+            refreshControls()
+            return
+        }
         if (CaptureServiceRuntime.state.value != CaptureLifecycleState.CAPTURING) {
             BotControlRuntime.publishDiagnostic("Сначала подготовь захват экрана")
             refreshControls()
@@ -430,8 +458,13 @@ class FloatingBotOverlayService : Service() {
             isEnabled = when (state) {
                 BotRunState.RUNNING -> true
                 BotRunState.PAUSED -> captureReady && inputReady && focusReady
-                BotRunState.STOPPED -> captureReady && inputReady && hasForegroundPackage
+                BotRunState.STOPPED -> captureReady && inputReady && hasForegroundPackage && stopJob?.isActive != true
             }
+        }
+        val logUploaded = uploadStatusStore.isCurrentRunUploaded()
+        uploadStatusDot?.apply {
+            background = uploadStatusBackground(logUploaded)
+            contentDescription = if (logUploaded) "Лог отправлен на GitHub" else "Лог ещё не отправлен на GitHub"
         }
         detailsText?.text = frameDiagnostics.summary(SystemClock.elapsedRealtime()) + "\n" + BotControlRuntime.diagnostic.value
     }
@@ -513,7 +546,8 @@ class FloatingBotOverlayService : Service() {
     }
 
     private fun recordEventAsync(event: AutomationEvent) {
-        val job = scope.launch(Dispatchers.IO) { runCatching { runEventLogger.record(event) } }
+        val logger = runSessionLogManager.currentLogger() ?: return
+        val job = scope.launch(Dispatchers.IO) { runCatching { logger.record(event) } }
         synchronized(pendingLogWrites) { pendingLogWrites.removeAll { it.isCompleted }; pendingLogWrites.add(job) }
     }
 
@@ -521,44 +555,53 @@ class FloatingBotOverlayService : Service() {
         synchronized(pendingLogWrites) { pendingLogWrites.toList() }.forEach { it.join() }
     }
 
-    private fun saveStoppedRunLog(): File? {
-        val directory = File(filesDir, "diagnostics/exports")
+    private fun saveStoppedRunLog(logger: RunEventLogger): File? {
+        val directory = File(filesDir, "diagnostics/pending")
         if (!directory.exists() && !directory.mkdirs()) return null
-        val timestamp = java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", java.util.Locale.US).format(java.util.Date())
-        val exportFile = File(directory, "NoNameBelow_$timestamp.jsonl")
-        return runCatching {
-            runEventLogger.record(AutomationEvent("BOT_STOPPED", "Остановлен пользователем; лог сохранён автоматически", SystemClock.elapsedRealtime()))
-            val exported = exportFile.outputStream().buffered().use(runEventLogger::exportTo)
-            if (exported && exportFile.isFile && exportFile.length() > 0L) exportFile else null
-        }.getOrNull()
-    }
-
-    private fun shareSavedLog(file: File) {
-        runCatching {
-            val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
-            val sendIntent = Intent(Intent.ACTION_SEND).apply {
-                type = "application/x-ndjson"; putExtra(Intent.EXTRA_STREAM, uri)
-                clipData = ClipData.newUri(contentResolver, file.name, uri)
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        val exportFile = File(directory, logger.runId + ".jsonl")
+        return try {
+            logger.record(AutomationEvent("BOT_STOPPED", "Забег остановлен пользователем", SystemClock.elapsedRealtime()))
+            val exported = exportFile.outputStream().buffered().use(logger::exportTo)
+            if (exported && exportFile.isFile && exportFile.length() > 0L) exportFile else {
+                exportFile.delete()
+                null
             }
-            startActivity(Intent.createChooser(sendIntent, "Сохранённый журнал бота").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }.onFailure { error ->
-            BotControlRuntime.publishDiagnostic("Лог сохранён (${file.name}), но не удалось открыть отправку: ${error.message ?: error.javaClass.simpleName}")
+        } catch (_: Exception) {
+            exportFile.delete()
+            null
         }
     }
 
     private fun stopBot() {
-        analysisJob?.cancel(); engineStarted = false; ForegroundAppRuntime.clearSession(); BotControlRuntime.stop()
-        scope.launch {
-            automationEngine.stop("Остановлен пользователем")
+        if (stopJob?.isActive == true) return
+        val currentLogger = runSessionLogManager.currentLogger()
+        if (currentLogger == null && !engineStarted) {
+            BotControlRuntime.publishDiagnostic("Бот уже остановлен. Плавающее окно остаётся открытым.")
+            refreshControls()
+            return
+        }
+        val shouldStopEngine = engineStarted
+        analysisJob?.cancel()
+        engineStarted = false
+        ForegroundAppRuntime.clearSession()
+        BotControlRuntime.stop()
+        stopJob = scope.launch {
+            if (shouldStopEngine) runCatching { automationEngine.stop("Остановлен пользователем") }
             flushPendingLogWrites()
-            val savedLog = withContext(Dispatchers.IO) { saveStoppedRunLog() }
-            if (savedLog != null) {
-                BotControlRuntime.publishDiagnostic("Лог сохранён: ${savedLog.name}")
-                shareSavedLog(savedLog)
-            } else BotControlRuntime.publishDiagnostic("Не удалось сохранить лог остановленного забега")
-            startService(Intent(this@FloatingBotOverlayService, MediaProjectionCaptureService::class.java).setAction(MediaProjectionCaptureService.ACTION_STOP))
-            stopSelf()
+            val finishedLogger = runSessionLogManager.finishCurrentRun() ?: currentLogger
+            val savedLog = withContext(Dispatchers.IO) { finishedLogger?.let { saveStoppedRunLog(it) } }
+            if (savedLog != null && finishedLogger != null) {
+                if (GitHubTokenStore(this@FloatingBotOverlayService).hasToken()) {
+                    GitHubDiagnosticsUploadScheduler.enqueue(this@FloatingBotOverlayService, finishedLogger.runId)
+                    BotControlRuntime.publishDiagnostic("Забег остановлен. Лог поставлен в очередь GitHub; окно управления остаётся открытым.")
+                } else {
+                    BotControlRuntime.publishDiagnostic("Забег остановлен. Лог сохранён локально; настрой GitHub для автоматической отправки.")
+                }
+            } else {
+                BotControlRuntime.publishDiagnostic("Забег остановлен, но не удалось подготовить файл журнала.")
+            }
+            stopJob = null
+            refreshControls()
         }
     }
 

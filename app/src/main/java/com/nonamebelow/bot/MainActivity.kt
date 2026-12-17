@@ -35,6 +35,8 @@ import com.nonamebelow.bot.platform.CaptureLifecycleState
 import com.nonamebelow.bot.platform.CaptureServiceRuntime
 import com.nonamebelow.bot.platform.MediaProjectionScreenCapture
 import com.nonamebelow.bot.platform.RunEventLogExporter
+import com.nonamebelow.bot.platform.GitHubDiagnosticsUploadScheduler
+import com.nonamebelow.bot.platform.GitHubTokenStore
 import com.nonamebelow.bot.platform.android.AccessibilityInputController
 import com.nonamebelow.bot.platform.android.BotAccessibilityService
 import com.nonamebelow.bot.validation.PlatformValidationViewModel
@@ -85,7 +87,7 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             val failure = withContext(Dispatchers.IO) {
                 runCatching {
-                    val exporter = RunEventLogExporter(File(filesDir, "diagnostics"))
+                    val exporter = RunEventLogExporter(File(filesDir, "diagnostics/runs"))
                     val output = contentResolver.openOutputStream(uri)
                         ?: throw IllegalStateException("Не удалось открыть выбранный файл")
                     output.use {
@@ -153,6 +155,7 @@ class MainActivity : ComponentActivity() {
         ViewCompat.requestApplyInsets(content)
         observeRuntime()
         observeViewModel()
+        GitHubDiagnosticsUploadScheduler.enqueuePending(this)
     }
 
     override fun onResume() {
@@ -202,6 +205,10 @@ class MainActivity : ComponentActivity() {
         root.addView(Button(this).apply {
             text = "ЭКСПОРТИРОВАТЬ ЖУРНАЛ СОБЫТИЙ"
             setOnClickListener { exportRunLogs() }
+        }, matchWidth())
+        root.addView(Button(this).apply {
+            text = "НАСТРОИТЬ АВТОЗАГРУЗКУ GITHUB"
+            setOnClickListener { showGitHubUploadSettings() }
         }, matchWidth())
 
         root.addView(Button(this).apply {
@@ -620,8 +627,43 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun showGitHubUploadSettings() {
+        val tokenStore = GitHubTokenStore(this)
+        val tokenInput = EditText(this).apply {
+            hint = "github_pat_..."
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        val builder = AlertDialog.Builder(this)
+            .setTitle("Автозагрузка логов в GitHub")
+            .setMessage(
+                "Репозиторий I-am-Inso/NoNameBelow публичный: загруженные журналы будут доступны всем. " +
+                    "Создай fine-grained token только для этого репозитория с Contents: Read and write. " +
+                    "Токен будет зашифрован Android Keystore и не попадёт в журнал или чат."
+            )
+            .setView(tokenInput)
+            .setPositiveButton("Сохранить токен") { _, _ ->
+                runCatching { tokenStore.saveToken(tokenInput.text.toString()) }
+                    .onSuccess {
+                        GitHubDiagnosticsUploadScheduler.enqueuePending(this)
+                        lastActionStatus.text = "GitHub: токен сохранён; неотправленные логи поставлены в очередь"
+                    }
+                    .onFailure { error ->
+                        lastActionStatus.text = "GitHub: токен не сохранён — " + (error.message ?: error.javaClass.simpleName)
+                    }
+            }
+            .setNegativeButton("Закрыть", null)
+        if (tokenStore.hasToken()) {
+            builder.setNeutralButton("Удалить токен") { _, _ ->
+                tokenStore.clear()
+                lastActionStatus.text = "GitHub: токен удалён; локальные журналы сохранены"
+            }
+        }
+        builder.show()
+    }
+
     private fun exportRunLogs() {
-        val exporter = RunEventLogExporter(File(filesDir, "diagnostics"))
+        val exporter = RunEventLogExporter(File(filesDir, "diagnostics/runs"))
         if (!exporter.hasLogs()) {
             lastActionStatus.text = "Журнал пока пуст — сначала запусти бота"
             return
