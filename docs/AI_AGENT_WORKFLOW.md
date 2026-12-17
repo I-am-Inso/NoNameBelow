@@ -1,14 +1,16 @@
-## Актуальная контрольная точка — 2026-12-17 (restore baseline; detector architecture pivot)
+## Актуальная контрольная точка — 2026-12-17 (baseline restored; candidate-first redesign required)
 
-- HOG experiment on `391aca3`: PR CI #1062 failed 5/219 tests. It created many false CLOSED_DOOR matches on a key-locked scene, failed key-lock exclusion, misclassified an open arch, and lost a current-frame semantic tap point. HOG is rejected and must not be reintroduced by threshold tuning.
-- Census experiment on `c3d4bac`: PR CI #1060 failed 2/219. Monotonic grayscale invariance was insufficient for the spatially varying spotlight.
-- Restore the last less-regressive detector baseline `6085b473` (218/219; one known warm-spotlight false negative). Keep the corrected side-door test oracle based on annotated source coordinates, not analyzer self-output.
-- Root architectural issue: positive-only tiny templates are scanned over a large screen region. Descriptor swaps alone either miss illuminated doors or promote visually similar walls/floor/arches. This is not safe for interaction.
-- Next design: candidate-first door detection using room/wall/arch geometry, then a discriminative classifier trained/tested against hard negatives. Lock-symbol classification must remain a separate veto; uncertainty must never expose an ordinary tap point.
-- Prepare annotated real screenshot dataset before another production detector change. Record positive door boxes and hard negatives (open arches, walls/torches, crates, floor, minimap/UI). Evaluate per-frame precision/recall and false positives, not only positive detection.
-- Restored-baseline CI pending; no APK, phone test or in-game verification.
+- PR #10 OPEN/DRAFT; PR #9 OPEN/DRAFT. Current exact HEAD: `489885456de51f8a84c7dfa395318d4552c4fce0`.
+- Push CI #1063 and PR CI #1064 both FAILED 218/219. Kotlin core checks PASS. The sole failure is `ordinaryDoorTemplatesRemainRecognizableUnderLocalizedWarmSpotlights`: door-reference-2 returns no detection. Runtime: PR 5m18s, push 6m17s. APK steps skipped.
+- App source restored to baseline `6085b473` by commit `03175bdb`; the side-door geometry test now uses manually annotated source coordinates and passes.
+- Rejected experiments: Census 217/219; HOG 214/219, including false closed doors on key-lock imagery, open-arch confusion and lost tap points. Do not reintroduce by threshold tuning.
+- Root issue: positive-only small templates are scanned across nearly the entire game field; no calibrated negative class exists for walls/floor/torches/crates/player/UI. NMS only removes overlapping detections. Descriptor swaps cannot solve this safely.
+- MinimapFrameAnalyzer only returns minimap WALKABLE/UNKNOWN cells and player marker; it does not provide main-field wall/door geometry. FloorSemanticGraph's two-frame confirmation cannot repair a persistent visual false positive.
+- Next architecture: main-field geometry-based candidate generation, followed by a discriminative positive-vs-hard-negative classifier, plus a separate key-symbol veto. Uncertain class or lock state must produce no tap point.
+- Prepare annotated positive/negative dataset and per-frame precision/recall/false-positive evaluation before more production detector code. No APK, phone test or in-game verification.
 
 ---
+
 
 ## Актуальная контрольная точка — 2026-12-17 (HOG shape descriptor; CI pending)
 

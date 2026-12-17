@@ -148,3 +148,26 @@ Do not attempt a fourth pixel-descriptor swap or threshold relaxation. The posit
 5. measure per-frame precision/recall and false-positive count, including spotlight and 691×1536 variants.
 
 The detector returns no actionable target when candidate class or lock state is uncertain. This plan change requires a fresh RED test on annotated fixtures before production code.
+
+
+## Baseline verification and candidate-first redesign — 2026-12-17
+
+Exact restored HEAD `489885456de51f8a84c7dfa395318d4552c4fce0`:
+- Push CI #1063 and PR CI #1064 both completed with 218/219 Android tests; only `ordinaryDoorTemplatesRemainRecognizableUnderLocalizedWarmSpotlights` fails on door-reference-2. Kotlin core checks pass. PR runtime 5m18s, push 6m17s. APK build/publish skipped.
+- The side-door 691×1536 test now compares against annotated source centers (144,1282) and (960,1234), and passes.
+- The HOG experiment was reverted after 5/219 failures; the Census experiment was reverted after 2/219 failures.
+
+Repository inspection:
+- `app/build.gradle.kts` generates positive templates for ordinary doors, a locked door, an open arch and a bright side-door appearance. There is no hard-negative template/class for wall, floor, torch, crate, player or UI.
+- `DoorPassageAnalyzer` scans almost the whole main-field ROI and applies NMS only to overlapping windows.
+- `MinimapFrameAnalyzer` only labels minimap pixels WALKABLE/UNKNOWN and locates the player marker. It does not expose wall or door geometry in the main game field.
+- `FloorSemanticGraph` already requires evidence from two independent frames; this protects timing but cannot correct a stable false visual classification.
+
+Next implementation order:
+1. Create a versioned annotation manifest for every available 1220×2712 screenshot: ordinary door boxes, key-locked door, open passage and hard-negative windows (wall, floor, torch, crate, player, HUD/minimap). Keep source-image coordinates and stable IDs.
+2. Build a JVM test report that checks localization against annotations, not merely `any { CLOSED_DOOR }`; report per-frame precision/recall, false positives and missed objects at native and 691×1536 sizes.
+3. Generate candidate windows only from plausible doorway geometry in the main game-field ROI. Do not assume the minimap segmentation is a wall map.
+4. Classify candidates against both positive and hard-negative examples. Keep key-symbol recognition as a separate veto; if key/ordinary state is ambiguous, emit no ordinary tap point.
+5. Mine new hard negatives from false-positive candidate windows and repeat the full suite. No threshold tuning without a labeled report.
+
+Acceptance: all annotated ordinary doors localized; no ordinary-door result in locked/open/negative boxes; zero actionable tap points for uncertain lock state; performance measured before device test.
