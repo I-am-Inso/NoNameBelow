@@ -201,7 +201,7 @@ class FloatingBotOverlayService : Service() {
                 .apply { marginEnd = dp(OverlayControlLayout.itemSpacingDp) },
         )
         root.addView(
-            iconButton(OverlayIcon.STOP, "Остановить текущий забег; окно останется открытым"),
+            iconButton(OverlayIcon.STOP, "Остановить текущий забег; окно останется открытым") { stopBot() },
             LinearLayout.LayoutParams(dp(OverlayControlLayout.buttonSizeDp), dp(OverlayControlLayout.buttonSizeDp))
                 .apply { marginEnd = dp(OverlayControlLayout.itemSpacingDp) },
         )
