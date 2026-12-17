@@ -737,6 +737,7 @@ class GameAutomationEngineTest {
                 capturedAtMillis = captured.capturedAtMillis,
                 frameWidth = 100,
                 frameHeight = 100,
+                semanticAnalysisPerformed = true,
                 semanticObservations = listOf(
                     SemanticCandidateObservation(
                         floorSessionId = 1L,
@@ -1097,6 +1098,7 @@ class GameAutomationEngineTest {
                 frameWidth = 100,
                 frameHeight = 100,
                 semanticObservations = semantic,
+                semanticAnalysisPerformed = true,
             )
         }
         val engine = GameAutomationEngine(
