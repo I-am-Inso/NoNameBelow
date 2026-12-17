@@ -189,6 +189,31 @@ class GameAutomationPolicyTest {
         assertEquals(frontier, tap.alternateExpectedPlayerCell)
     }
 
+    @Test
+    fun playerAlreadyAtFrontierRequiresOppositeWalkableAnchorAndNoAlternateArrival() {
+        val start = GridPoint(2, 3)
+        val anchor = GridPoint(1, 3)
+        val destination = GridPoint(3, 3)
+        val proposal = NavigationProposal(
+            start = start, nextStep = destination, goal = destination, reachable = true,
+            mapConfidence = 0.95f, playerConfidence = 0.90f, targetConfidence = 0.92f, mapRevision = 7L,
+            targetPoint = NormalizedPoint(0.68f, 0.43f), routeLength = 1,
+            minimapTargetPoint = NormalizedPoint(0.20f, 0.79f),
+            routeCells = listOf(start, destination),
+            routeCellClasses = listOf(MinimapCellClass.WALKABLE, MinimapCellClass.UNKNOWN),
+            routeCellConfidences = listOf(0.90f, 0f),
+            minimapDestinationCell = destination, frontierCell = start,
+            corridorAnchorCell = anchor, corridorAnchorClass = MinimapCellClass.WALKABLE,
+            corridorAnchorConfidence = 0.90f, sourceFrameTimestampMillis = 100L,
+        )
+        val tap = assertIs<BotCommand.Tap>(policy.decide(
+            observation(GameState.FLOOR_MAP, 0.95f).copy(navigationProposal = proposal),
+        ))
+        assertEquals(GameTarget.MINIMAP_DESTINATION, tap.target)
+        assertEquals(destination, tap.expectedPlayerCell)
+        assertEquals(null, tap.alternateExpectedPlayerCell, "the current player cell must not count as arrival")
+    }
+
     @Test fun shortRouteKeepsGameFieldExplorationInputEvenWhenMinimapPointExists() {
         val start = GridPoint(2, 3)
         val fieldPoint = NormalizedPoint(0.68f, 0.43f)

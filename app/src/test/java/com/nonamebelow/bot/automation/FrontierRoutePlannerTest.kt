@@ -89,6 +89,35 @@ class FrontierRoutePlannerTest {
     }
 
     @Test
+    fun continuesFromCurrentFrontierOnlyWhenExactlyOneStraightUnknownCellHasKnownAnchor() {
+        val grid = grid(listOf(
+            listOf(MinimapCellClass.WALKABLE, MinimapCellClass.WALKABLE, MinimapCellClass.UNKNOWN),
+        ))
+        val proposal = FrontierRoutePlanner.propose(
+            grid = grid,
+            start = GridPoint(1, 0),
+            visited = setOf(GridPoint(1, 0)),
+        )
+        assertEquals(GridPoint(2, 0), proposal?.goal)
+        assertEquals(listOf(GridPoint(1, 0), GridPoint(2, 0)), proposal?.path)
+        assertEquals(GridPoint(1, 0), proposal?.frontierCell)
+        assertEquals(GridPoint(0, 0), proposal?.corridorAnchorCell)
+    }
+
+    @Test
+    fun rejectsCurrentFrontierWhenTwoOppositeUnknownContinuationsAreAmbiguous() {
+        val grid = grid(listOf(
+            listOf(MinimapCellClass.UNKNOWN, MinimapCellClass.WALKABLE, MinimapCellClass.UNKNOWN),
+        ))
+        val proposal = FrontierRoutePlanner.propose(
+            grid = grid,
+            start = GridPoint(1, 0),
+            visited = setOf(GridPoint(1, 0)),
+        )
+        assertEquals(null, proposal?.minimapDestination)
+    }
+
+    @Test
     fun returnsNullWhenThereIsNoConfirmedWalkableFrontier() {
         val grid = grid(listOf(
             listOf(MinimapCellClass.WALKABLE, MinimapCellClass.BLOCKED),
