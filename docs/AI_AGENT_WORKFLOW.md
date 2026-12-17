@@ -1,3 +1,16 @@
+## Актуальная контрольная точка — 2026-12-17 (illumination fallback trigger + descriptor-aware scan; CI pending)
+
+- Рабочая ветка: `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9. Не сливать, не закрывать и не переназначать.
+- App-code commit: `9a4380bb34e3f0963ec8fbc472149544fc5b1942`. Изменены только `DoorPassageAnalyzer.kt`; APK намеренно пропускается (`[no-apk]`).
+- Предыдущий exact HEAD `7ea264a`: Push CI #1052 / PR CI #1053 завершились FAILURE: 4/219 Android unit tests (ordinary warm spotlight, locked warm spotlight, unlit key-symbol recognition, combined spotlight regression). Kotlin core checks PASS; все четыре теста вернули пустые detections. Предшествующее изменение градиентных патчей 2×3 в `ddd325f` не устранило регрессии.
+- Установленные причины по потоку выполнения: illumination fallback запускался только при global grayscale score <0.78, хотя локальный grayscale patch gate мог провалиться и при global score выше порога; 24×36 key-lock descriptor сканировался шагом, рассчитанным по фиксированным 12 divisions, а не по фактической плотности descriptor.
+- Исправление: structural gradient fallback теперь вызывается при низком global score **или** неуспешной локальной grayscale-проверке; X/Y scan stride вычисляется из фактических sampleWidth/sampleHeight каждого шаблона. Пороговые значения не снижались.
+- CI для нового коммита ещё нужно проверить по точному HEAD после документационного коммита. Не объявлять тесты PASS до завершения полного Android unit suite.
+- APK не создавать; физическое устройство и игра не проверены. Нужно измерить runtime после зелёного CI.
+- Следующий шаг: проверить полный exact-HEAD CI, затем runtime detector; не переходить к attempt-ledger/camera-drift, пока распознавание дверей не станет зелёным.
+
+---
+
 ## Актуальная контрольная точка — 2026-12-17 (gradient patch geometry; CI pending)
 
 - Рабочая ветка: `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9. Не сливать, не закрывать и не переназначать.

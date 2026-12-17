@@ -1,3 +1,17 @@
+## 2026-12-17 — door detector: illumination fallback trigger and descriptor-aware scan (CI pending)
+
+- **Branch / PR:** `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 remains OPEN/DRAFT, stacked on PR #9. Do not merge, close or retarget.
+- **App-code commit:** `9a4380bb34e3f0963ec8fbc472149544fc5b1942` — `fix: trigger door structure fallback on local mismatch [no-apk]`.
+- **Failure evidence:** exact CI for prior HEAD `7ea264a` (Push #1052 / PR #1053; runs `50041603178` / `50041613587`) failed 4/219 Android unit tests: `ordinaryDoorTemplatesRemainRecognizableUnderLocalizedWarmSpotlights`, `keyRequiredDoorRemainsLockedUnderStrongWarmSpotlight`, `keySymbolProducesLockedDoorInsteadOfOrdinaryDoor`, and `localizedWarmSpotlightPreservesOrdinaryDoorAndKeyLockClassification`. Kotlin core checks passed; the four failures returned empty detections. The preceding 2×3 gradient-patch change in `ddd325f` did not resolve them.
+- **Root-cause findings from code/data flow:** (1) structural fallback was entered only when whole-image grayscale correlation was below 0.78; a localized spotlight can leave the global score above that boundary while invalidating the local grayscale-patch gate, so the code returned the weak global score without trying structural matching; (2) locked-door templates use 24×36 samples, but scan stride was still derived from a fixed 12-division constant, so the denser key descriptor was searched too coarsely and could miss its alignment.
+- **Change:** run gradient fallback when either global grayscale correlation is low **or** local grayscale-patch validation fails; derive X/Y scan stride from each template's actual sample width/height, including the 24×36 key-lock descriptor. Existing confidence floors (0.78/0.81 candidate/confirmed; 0.82 whole-gradient; 0.52 gradient patch) were not lowered. Existing wall/open-arch/door and spotlight regression tests remain the hard-negative/positive suite.
+- **CI for app-code commit:** verify the newest exact-HEAD Push and PR runs after this documentation checkpoint; no PASS is claimed yet.
+- **APK:** intentionally skipped with `[no-apk]`; do not create or publish an APK.
+- **Device/game:** not tested on a physical phone or in the game. Runtime impact of descriptor-aware denser scanning remains to be measured.
+- **Next:** require the complete Android unit suite to pass, inspect all hard negatives and side-door cases, then measure analyzer runtime before any device test. Do not start camera-drift/attempt-ledger work until this detector suite is green.
+
+---
+
 ## 2026-12-17 — door detector: gradient-patch geometry correction (CI pending)
 
 - **Branch / PR:** `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 remains OPEN/DRAFT, stacked on PR #9. Do not merge, close or retarget.
