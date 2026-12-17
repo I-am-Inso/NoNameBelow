@@ -607,7 +607,7 @@ class GameAutomationEngine(
                         return AutomationResult(observation, BotCommand.Pause("Не удалось подтвердить безопасное положение после движения"))
                     }
                 }
-                events.record(AutomationEvent("MOVEMENT_CONFIRMED", "Игрок достиг ячейки $expectedCell", now))
+                events.record(AutomationEvent("MOVEMENT_CONFIRMED", "Игрок достиг ячейки $currentCell (цель $expectedCell)", now))
             } else {
                 val sourceCell = pendingSourcePlayerCell
                 val madeProgress = pendingVerifyIntermediateProgress &&

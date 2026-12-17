@@ -183,7 +183,11 @@ class GameAutomationPolicyTest {
             routeCellConfidences = listOf(0.90f, 0.90f, 0.90f, 0f),
             minimapDestinationCell = destination, frontierCell = frontier, sourceFrameTimestampMillis = 100L,
         )
-        val tap = assertIs<BotCommand.Tap>(policy.decide(observation(GameState.FLOOR_MAP, 0.95f).copy(navigationProposal = proposal)))
+        val withDoor = observation(
+            GameState.FLOOR_MAP, 0.95f,
+            DetectedTarget(GameTarget.DOOR_INTERACT, NormalizedPoint(0.42f, 0.38f), 0.99f, semanticNodeId = "door:ordinary"),
+        ).copy(navigationProposal = proposal)
+        val tap = assertIs<BotCommand.Tap>(policy.decide(withDoor))
         assertEquals(GameTarget.MINIMAP_DESTINATION, tap.target)
         assertEquals(destination, tap.expectedPlayerCell)
         assertEquals(frontier, tap.alternateExpectedPlayerCell)
