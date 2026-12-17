@@ -1147,7 +1147,12 @@ class GameAutomationEngineTest {
                 routeCells = listOf(start, GridPoint(2, 1), frontier, destination),
                 routeCellClasses = listOf(MinimapCellClass.WALKABLE, MinimapCellClass.WALKABLE, MinimapCellClass.WALKABLE, MinimapCellClass.UNKNOWN),
                 routeCellConfidences = listOf(0.90f, 0.90f, 0.90f, 0f),
-                minimapDestinationCell = destination, frontierCell = frontier, sourceFrameTimestampMillis = now,
+                minimapDestinationCell = destination,
+                frontierCell = frontier,
+                corridorAnchorCell = GridPoint(2, 1),
+                corridorAnchorClass = MinimapCellClass.WALKABLE,
+                corridorAnchorConfidence = 0.90f,
+                sourceFrameTimestampMillis = now,
             ),
         )
         val input = RecordingInput()
