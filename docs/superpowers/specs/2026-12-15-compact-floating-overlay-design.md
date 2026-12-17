@@ -65,3 +65,18 @@ Reduce the always-visible overlay so it no longer hides a substantial part of th
 - The two controls render recognizable vector play/pause/stop glyphs on OEM Android fonts.
 - Unit tests cover the presentation-state transitions; Android unit suite and debug APK build pass.
 - Physical-device check confirms the overlay no longer blocks the game and all controls remain usable.
+
+## Revision — 2026-12-17: permanently compact controls
+
+The previous collapsed/expanded presentation is superseded by the user's approved single-row layout.
+
+- Keep the panel visible at all times; remove the launcher, collapse button, screen/state text, and all status words.
+- Always show exactly two actions: Start/Pause and Stop.
+- Each control view is 32×32 dp (48 dp ÷ 1.5); the visible button body is 17×17 dp (26 dp ÷ 1.5).
+- Keep the upload indicator as an 8×8 dp circle only: red until the current run upload is confirmed, green afterwards. Do not render «отправлен» / «не отправлен» labels.
+- Add a narrow 10 dp drag handle at the right edge.
+- Target panel geometry: 94×36 dp including 2 dp padding on all sides. All measurements are dp and wrap-content; no device resolution assumptions.
+- The panel remains one TYPE_APPLICATION_OVERLAY window. Existing start/pause/stop behavior, upload-status isolation by run ID, and guarded transparent/non-touchable input handoff remain unchanged.
+- The 32 dp clickable controls are a deliberate user-requested reduction from the prior 48 dp targets; usability and accidental-touch behavior must be checked on the physical phone.
+
+Acceptance: one horizontal panel, two 32 dp controls, one 8 dp status dot, a drag handle, no text or collapse/expand behavior; test the layout dimensions and preserve bot lifecycle/upload behavior.
