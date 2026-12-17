@@ -382,12 +382,19 @@ class DoorPassageAnalyzer(
             // A 5×5 high-pass descriptor removes that smooth low-frequency field while
             // retaining door slats, frame edges and the key emblem.
             val highPassScore = highPassCorrelation(sampleBuffer, prepared)
-            val structureScore = maxOf(gradientScore, highPassScore)
-            if (
-                structureScore < STRONG_ILLUMINATION_GRADIENT_SCORE ||
-                matchingGradientPatches < MIN_MATCHING_GRADIENT_PATCHES
-            ) return baseScore
-            return structureScore.coerceIn(-1f, 1f)
+            // High-pass correlation removes the smooth illumination field directly.
+            // It is an independent structural check: requiring gradient patches as well
+            // makes the high-pass result ineffective exactly where the spotlight damages
+            // those gradients. Keep the same conservative 0.82 whole-structure floor.
+            val highPassMatches = highPassScore >= STRONG_ILLUMINATION_GRADIENT_SCORE
+            val gradientMatches =
+                gradientScore >= STRONG_ILLUMINATION_GRADIENT_SCORE &&
+                    matchingGradientPatches >= MIN_MATCHING_GRADIENT_PATCHES
+            if (!highPassMatches && !gradientMatches) return baseScore
+            return maxOf(
+                if (highPassMatches) highPassScore else -1f,
+                if (gradientMatches) gradientScore else -1f,
+            ).coerceIn(-1f, 1f)
         }
 
         // In normal lighting retain the conservative grayscale/local-correlation
