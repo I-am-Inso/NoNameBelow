@@ -34,31 +34,31 @@
 Files: FrontierRoutePlanner.kt; FrontierRoutePlannerTest.kt.
 
 - [x] Add a failing test for a straight corridor ending in one UNKNOWN cell.
-- [ ] Add a negative test for side/diagonal continuation.
-- [ ] Extend NavigationRouteProposal with frontierCell and optional minimapDestination.
-- [ ] BFS must traverse WALKABLE only; append at most one UNKNOWN terminal when the last two known route cells and terminal are collinear.
-- [ ] Prefer a valid minimap continuation over a frontier with no straight continuation; retain shortest-path tie-breaking within each class.
-- [ ] Run planner tests and full Android unit tests.
+- [x] Add a negative test for side/diagonal continuation.
+- [x] Extend NavigationRouteProposal with frontierCell and optional minimapDestination.
+- [x] BFS must traverse WALKABLE only; append at most one UNKNOWN terminal when the last two known route cells and terminal are collinear.
+- [x] Prefer a valid minimap continuation over a frontier with no straight continuation; retain shortest-path tie-breaking within each class.
+- [x] Run planner tests and full Android unit tests.
 
 ### Task 2: Policy and recognizer contract
 
 Files: GameModel.kt, DungeonScreenRecognizer.kt, GameAutomationPolicy.kt; tests in GameAutomationPolicyTest.kt and DungeonScreenRecognizerTest.kt.
 
-- [ ] Carry the known frontier cell separately from the minimap terminal.
-- [ ] Map the UNKNOWN terminal cell to its normalized minimap coordinate.
-- [ ] Prefer valid minimap frontier targets regardless of route length.
-- [ ] Accept a single UNKNOWN terminal only after validating every known route cell, alignment, frame timestamp and minimap ROI.
-- [ ] Preserve long known-WALKABLE travel and game-field fallback.
-- [ ] Stop live ordinary door/passage detection; retain detector implementation for later key-lock work.
-- [ ] Test short minimap route, fallback, malformed terminal, stale frame and live door-scan exclusion.
+- [x] Carry the known frontier cell separately from the minimap terminal.
+- [x] Map the UNKNOWN terminal cell to its normalized minimap coordinate.
+- [x] Prefer valid minimap frontier targets regardless of route length.
+- [x] Accept a single UNKNOWN terminal only after validating every known route cell, alignment, frame timestamp and minimap ROI.
+- [x] Preserve long known-WALKABLE travel and game-field fallback.
+- [x] Stop live ordinary door/passage detection; retain detector implementation for later key-lock work.
+- [x] Test short minimap route, fallback, malformed terminal, stale frame and live door-scan exclusion.
 
 ### Task 3: Movement postcondition
 
 Files: GameModel.kt, GameAutomationEngine.kt; test GameAutomationEngineTest.kt.
 
-- [ ] Add an optional alternate expected player cell to a tap command.
+- [x] Add an optional alternate expected player cell to a tap command.
 - [x] Confirm arrival at either the UNKNOWN terminal after reveal or the immediately preceding known frontier.
-- [ ] Calculate intermediate progress against the nearer of the two accepted endpoints.
+- [x] Calculate intermediate progress against the nearer of the two accepted endpoints.
 - [x] Clear minimap source-revision state on success, timeout, stop, combat interruption and floor reset.
 - [x] Test frontier arrival after a changed map fingerprint and ensure only one minimap tap is dispatched.
 
@@ -88,3 +88,12 @@ Files: ADR-011, this spec/plan, PROJECT_ROADMAP.md, AI_AGENT_WORKFLOW.md.
 - Exact-head CI: push #1143 (`50121020950`) and PR #1144 (`50121032559`) both SUCCESS; Kotlin Core Checks and full Android Unit Tests passed. Push test step 7m34s; PR test step 7m.
 - No APK built or published. No physical-device/game verification. PR #9 and #10 remain OPEN/DRAFT.
 - Next: supervised phone validation of a connected minimap frontier tap, reveal, timeout safety, and JSONL evidence.
+
+
+## Corridor/frontier acceptance-matrix audit — 2026-12-17
+
+- Planner coverage verified in `FrontierRoutePlannerTest`: straight two-cell continuation, side/diagonal rejection, exactly-one continuation at the current frontier, ambiguous opposite continuations, no confirmed frontier, and unknown start.
+- Policy coverage verified in `GameAutomationPolicyTest`: short minimap terminal, long known-WALKABLE travel, game-field fallback, malformed/stale route evidence, and entry/combat no-input states.
+- Engine/tracker coverage verified in `GameAutomationEngineTest` and `NavigationProgressTrackerTest`: second distinct frontier, movement timeout, intermediate progress followed by no-progress pause, combat interruption, repeated no-progress pause, and one-tap exact-cell reveal confirmation.
+- The planned corridor/frontier safety matrix is represented by existing tests; no duplicate test scaffolding was added. The exact-cell reveal regression is green in exact app-code CI #1143/#1144.
+- Remaining validation is physical: one supervised real-phone minimap tap, reveal confirmation, failed-path timeout, and JSONL evidence. No APK has been authorized or built.
