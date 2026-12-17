@@ -35,3 +35,26 @@ The door and passage detectors could produce semantic evidence, but the actionab
 - Engine tests: two-frame authorization; one tap; same-region postcondition; pre-tap passage evidence rejected; shifted duplicate suppressed; timeout pauses without retry.
 - CI push run #929 and PR run #930 passed for commit `dcd9108d15be86ac2e1da8c0823fdd33d3fd0882`.
 - APK `ci-build-929-1` was built and published. No installation or real-game verification has been reported yet.
+
+
+## Addendum — 2026-12-17: live-presence-gated retry
+
+The previous retry rule counted historical graph evidence. That was insufficient: a door could be visible on two post-tap scans, disappear on a later scan, and still qualify for retry because the graph retained its old evidence.
+
+The engine now distinguishes a semantic scan that actually ran from a frame skipped by the recognizer's 400 ms throttle:
+
+1. GameObservation.semanticAnalysisPerformed is true only when DungeonScreenRecognizer ran door/chest analysis on that exact captured frame. A throttled or out-of-order frame reports false; an empty result from a completed scan reports true.
+2. While a door interaction is pending, only distinct, strictly post-tap FLOOR_MAP scans update presence state.
+3. A matching confirmed ordinary door increments the consecutive closed-door scan count. A completed scan without that door resets the count. A skipped scan neither increments nor resets it.
+4. A retry is permitted only after two consecutive fresh scans positively show the same door still closed. Historical SemanticNode.evidence alone can no longer authorize a retry.
+5. If the door is absent, ambiguous, or otherwise not positively confirmed at the postcondition deadline, the engine pauses. It never reuses the graph's old target point.
+6. The existing three-attempt ceiling, current-frame tap coordinate, floor-local attempt history, combat cancellation, and passage-based success postcondition remain in force.
+
+New event: DOOR_PRESENCE_SCAN records the exact scanned frame, presence result, consecutive positive count, and missing count. This is intended to make the decision auditable from logs.
+
+### Verification status
+
+- Added/updated engine regression coverage for a door that is present on two post-tap scans and then disappears before the retry deadline. It must not be tapped again.
+- CI PR run #1015 for commit 1a5cd3eed75c39b146b64ce72f840c0cfc56aa4a was queued at the time of this addendum; final PASS/FAIL is pending.
+- No APK is being prepared or published in this development phase.
+- No phone or in-game verification has been performed for this change.
