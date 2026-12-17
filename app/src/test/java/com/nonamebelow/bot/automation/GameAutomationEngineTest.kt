@@ -973,10 +973,11 @@ class GameAutomationEngineTest {
     }
 
     @Test
-    fun unconfirmedDoorInteractionStopsInsteadOfBlindlyRepeatingTheTap() = runBlocking {
+    fun stillClosedDoorIsReconfirmedAndRetriedWithTheLatestFramePoint() = runBlocking {
         var now = 1_000L
-        val doorPoint = NormalizedPoint(0.43f, 0.38f)
+        var doorPoint = NormalizedPoint(0.43f, 0.38f)
         val input = RecordingInput()
+        val events = mutableListOf<AutomationEvent>()
         val recognizer = GameScreenRecognizer { captured ->
             GameObservation(
                 state = GameState.FLOOR_MAP,
@@ -1007,19 +1008,34 @@ class GameAutomationEngineTest {
             recognizer = recognizer,
             policy = GameAutomationPolicy(),
             input = input,
-            events = AutomationEventSink {},
+            events = AutomationEventSink { events += it },
             clockMillis = { now },
         )
         engine.start()
 
         assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
         now += 1_000L
-        assertIs<BotCommand.Tap>(engine.process(frame(now)).command)
+        val firstTap = assertIs<BotCommand.Tap>(engine.process(frame(now)).command)
+        assertEquals(NormalizedPoint(0.43f, 0.38f), firstTap.point)
         assertEquals(1, input.tapCount)
 
-        now += 16_000L
-        assertIs<BotCommand.Pause>(engine.process(frame(now)).command)
-        assertEquals(1, input.tapCount, "timeout must not generate another tap")
+        // The game did not react. The door is still present, but its current-frame
+        // center has shifted slightly with the camera; this must not create a new ID.
+        doorPoint = NormalizedPoint(0.45f, 0.39f)
+        now += 1_000L
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        now += 1_000L
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        assertEquals(1, input.tapCount, "retry must wait for the postcondition deadline")
+
+        now += 13_000L
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        now += 1_300L
+        val retry = assertIs<BotCommand.Tap>(engine.process(frame(now)).command)
+        assertEquals(GameTarget.DOOR_INTERACT, retry.target)
+        assertEquals(doorPoint, retry.point, "retry must use the latest detected point")
+        assertEquals(2, input.tapCount)
+        assertEquals(2, events.count { it.name == "DOOR_INTERACTION_DISPATCHED" })
     }
 
     private fun minimapObservation(start: GridPoint, goal: GridPoint, timestamp: Long): GameObservation {
