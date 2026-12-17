@@ -1183,11 +1183,31 @@ class GameAutomationEngineTest {
         assertEquals(1, input.tapCount)
         assertEquals(start, navigationTracker.lastConfirmedPlayerCell, "A frontier without a reveal must not advance confirmed navigation memory")
 
-        // The player remains on that frontier, but a new minimap fingerprint proves a reveal.
+        // An unrelated map change must not confirm the pending destination while that exact cell stays UNKNOWN.
         now += 2_000L
         current = current.copy(
             capturedAtMillis = now,
-            navigationProposal = current.navigationProposal!!.copy(mapRevision = 2L),
+            navigationProposal = current.navigationProposal!!.copy(
+                mapRevision = 2L,
+                routeCells = listOf(frontier, destination),
+                routeCellClasses = listOf(MinimapCellClass.WALKABLE, MinimapCellClass.UNKNOWN),
+                routeCellConfidences = listOf(0.90f, 0f),
+            ),
+        )
+        engine.process(frame(now))
+        assertTrue(events.none { it.name == "MOVEMENT_CONFIRMED" }, "An unrelated minimap revision is not proof that the requested cell was revealed")
+        assertEquals(start, navigationTracker.lastConfirmedPlayerCell, "The pending destination must remain unconfirmed")
+        assertEquals(1, input.tapCount)
+
+        // Only the exact destination becoming WALKABLE may confirm frontier arrival.
+        now += 2_000L
+        current = current.copy(
+            capturedAtMillis = now,
+            navigationProposal = current.navigationProposal!!.copy(
+                mapRevision = 3L,
+                routeCellClasses = listOf(MinimapCellClass.WALKABLE, MinimapCellClass.WALKABLE),
+                routeCellConfidences = listOf(0.90f, 0.90f),
+            ),
         )
         engine.process(frame(now))
         assertTrue(events.any { it.name == "MOVEMENT_CONFIRMED" })
