@@ -68,3 +68,16 @@ Expected: CI PASS on exact head; APK artifact/release and SHA-256 recorded if CI
 - Can a small coordinate shift create a second door identity and evade the attempt cap?
 - Does combat, pause/resume, floor change and emergency Stop preserve safe semantics?
 - Do illumination invariance changes create false positives on warm scenery or the open arch?
+
+## Detector correction checkpoint — 2026-12-17
+
+The first CI run on the persistent-door branch exposed two detector regressions (2/217 tests): localized warm spotlight false negative and loss of the east side door at 691×1536. The correction currently committed is:
+
+- Independent horizontal and vertical scan strides derived from scaled template width/height using 12 divisions (minimum 2 px).
+- Local illumination matching uses a 2×3 grid of larger patches to retain spatial structure after downscaling and reduce sensitivity to smooth light gradients.
+- The illumination fallback still requires every local patch; current floors are global 0.60, local mean 0.82 and minimum patch 0.62. The normal candidate/confirmed action thresholds remain 0.78/0.81.
+- Candidate peak retention increased from 4 to 8 per template so multiple spatially distinct peaks are not prematurely discarded.
+- Added a combined regression test for both side doors under warm spotlights at 691×1536. Existing wall, lock, open-arch and bright-door negatives/positives remain in the suite.
+
+Commits: test `3a05a575beed0a5f830e6cb442539f8c9431fb58`; implementation `1ef53b413a81a4644155e941bfac7c9c6b8b253b`. CI #1023 was still executing Android unit tests at the time of the implementation checkpoint; check the latest HEAD run after documentation commits. No APK is to be created.
+
