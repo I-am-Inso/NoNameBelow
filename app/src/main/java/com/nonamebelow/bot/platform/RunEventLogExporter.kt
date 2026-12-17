@@ -25,6 +25,11 @@ class RunEventLogExporter(
         }
         return directory.listFiles().orEmpty()
             .filter { it.isFile && (it.name.endsWith(".jsonl") || it.name.endsWith(".previous.jsonl")) }
-            .sortedWith(compareBy<File> { it.lastModified() }.thenBy { it.name })
+            .sortedWith(
+                compareBy<File> { it.lastModified() }
+                    .thenBy { it.name.removeSuffix(".previous.jsonl").removeSuffix(".jsonl") }
+                    .thenBy { if (it.name.endsWith(".previous.jsonl")) 0 else 1 }
+                    .thenBy { it.name },
+            )
     }
 }
