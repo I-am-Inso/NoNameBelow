@@ -1,3 +1,21 @@
+## 2026-12-17 — retry requires live door presence (implementation awaiting CI)
+
+- **Root cause:** The earlier bounded-retry implementation counted historical SemanticNode.evidence. A door could be present in two post-tap frames, disappear in a later completed scan, and still qualify for retry because the semantic graph intentionally retained old evidence.
+- **Recognizer contract:** Added GameObservation.semanticAnalysisPerformed. DungeonScreenRecognizer sets it true only when semantic door/chest analysis actually ran on that captured frame. Frames skipped by the 400 ms throttle or rejected as out-of-order report false; an empty completed scan reports true.
+- **Engine behavior:** Pending door state now tracks the last completed semantic scan frame, consecutive positive closed-door scans, and completed scans where the same door is missing. Only distinct post-tap FLOOR_MAP scans count. A matching confirmed door increments the positive count; a completed scan without it resets the positive count. A skipped scan changes neither count.
+- **Retry safety:** The engine no longer uses retained graph evidence to authorize retries. Two consecutive completed post-tap scans must positively show the same ordinary closed door. If it disappears or becomes unconfirmed before timeout, the bot pauses rather than tapping from stale evidence. Existing passage success, current-frame coordinates, three-attempt ceiling, combat cancellation and floor-local state remain.
+- **Logging:** Added DOOR_PRESENCE_SCAN with frame timestamp, presence, positive count and missing count.
+- **Regression:** doorDisappearingBeforeRetryDeadlineIsNotTappedAgain marks each fixture frame as a completed semantic scan; it keeps the door visible for two post-tap scans and then removes it. The expected result is one tap total and a safe pause.
+- **Code commits:** 165e0e6 model contract; d0df006 recognizer; 5c913c3 engine scan tracking; aef9496 test fixture; df3bfa6 bookkeeping separation; 1a5cd3e branch correction.
+- **PR:** #10 remains OPEN/DRAFT on fix/dungeon-entry-loading-and-overlay-safety; head 1a5cd3eed75c39b146b64ce72f840c0cfc56aa4a. No merge/close/retarget.
+- **CI:** PR run #1015 was queued for this exact head; result pending. Kotlin core checks and Android unit tests are not yet claimed PASS for this change.
+- **APK:** Not intentionally built or published in this phase. No new Release. The PR workflow can still execute its conditional build step; the current head's commit message controls that step.
+- **Device/game:** Not tested on a physical phone or in the game.
+- **Limitations:** The retry lifecycle is still driven by semantic door observations and a fixed analyzer cadence. It does not prove that a tap causes the game character to approach a distant door or that the door opens in the real game.
+- **Next:** Confirm CI #1015; review retry tests and spotlight/side-door regressions; then extend tests for combat interruption, pause/resume and camera drift without allowing the attempt counter to reset.
+
+---
+
 ## 2026-12-17 — side-door detection and sequential interaction
 
 - **User-provided evidence:** Reviewed the new 691×1536 gameplay capture and compared the circled narrow, horizontally slatted side door with the repository reference `docs/research/dungeon-screenshots/в подземелье, закрытые двери (ключ не нужен) справа и слева.jpg`. The repository reference contains two independent side doors with no key symbol; the new capture shows the same side-door form, with no visible lock emblem.
