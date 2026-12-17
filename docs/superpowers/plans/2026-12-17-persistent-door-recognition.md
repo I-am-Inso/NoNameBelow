@@ -35,6 +35,7 @@ Expected: all positive door fixtures remain in their annotated regions at native
 4. Assert no more than three total attempts; after the limit, the engine pauses and emits a reasoned event.
 5. Keep the existing successful passage, pre-tap passage rejection, side-door sequencing, combat interruption and new-floor reset tests green.
 6. Add cases where the door becomes ambiguous/disappears or a lock is recognized: no retry; safe wait/pause.
+7. Distinguish a completed empty semantic scan from a frame skipped by the 400 ms throttle; only completed scans can confirm presence or absence.
 
 Expected: tests fail against the current one-shot/halt behavior before the engine is changed.
 
@@ -42,12 +43,12 @@ Expected: tests fail against the current one-shot/halt behavior before the engin
 1. Replace the permanent "attempted means forgotten" behavior with floor-local per-door attempt state.
 2. Keep pending door state active while the engine observes every fresh FLOOR_MAP frame.
 3. Resolve only from a new nearby passage with two independent post-tap frames.
-4. On timeout, retry only when the same ordinary closed door is reconfirmed on two distinct fresh frames; otherwise halt safely.
+4. On timeout, retry only when the same ordinary closed door is reconfirmed on two consecutive distinct completed semantic scans after the tap; a completed scan without the door resets the positive count, while a throttled frame changes neither count. Otherwise halt safely.
 5. Enforce cooldown and three-attempt ceiling, preserve latest frame coordinates, and clear retry state only on confirmed resolution/new floor.
 6. Combat cancels the in-flight attempt but does not mark the door resolved; after combat, require fresh map/door evidence before retry.
 7. Keep door priority over frontier movement and ensure Stop cancels pending input.
 
-Expected: all lifecycle tests pass; no unbounded taps, stale coordinate use or automatic continuation after uncertainty.
+Expected: all lifecycle tests pass; no unbounded taps, stale coordinate use, retry from retained graph evidence, or automatic continuation after uncertainty.
 
 ## Task 5 — verification and repository record
 1. Run Kotlin core checks, focused detector/engine tests, full Android unit tests and debug APK build through CI.
