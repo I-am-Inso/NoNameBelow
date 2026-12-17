@@ -53,6 +53,7 @@ class GameAutomationEngine(
     private var lastActionAtMillis: Long? = null
     private var pendingExpectedState: GameState? = null
     private var pendingPlayerCell: GridPoint? = null
+    private var pendingAlternatePlayerCell: GridPoint? = null
     private var pendingSourcePlayerCell: GridPoint? = null
     private var pendingVerifyIntermediateProgress = false
     private var pendingActionStartedAtMillis: Long? = null
@@ -109,6 +110,7 @@ class GameAutomationEngine(
         lastActionAtMillis = null
         pendingExpectedState = null
         pendingPlayerCell = null
+            pendingAlternatePlayerCell = null
         pendingSourcePlayerCell = null
         pendingVerifyIntermediateProgress = false
         pendingActionStartedAtMillis = null
@@ -154,6 +156,7 @@ class GameAutomationEngine(
         halted = true
         pendingExpectedState = null
         pendingPlayerCell = null
+            pendingAlternatePlayerCell = null
         pendingSourcePlayerCell = null
         pendingVerifyIntermediateProgress = false
         pendingActionStartedAtMillis = null
@@ -224,6 +227,7 @@ class GameAutomationEngine(
                     if (pendingPlayerCell != null || pendingExpectedState != null || pendingDoorInteractionNodeId != null) {
                         input.cancelPendingAction()
                         pendingPlayerCell = null
+            pendingAlternatePlayerCell = null
                         pendingSourcePlayerCell = null
                         pendingVerifyIntermediateProgress = false
                         pendingActionStartedAtMillis = null
@@ -449,6 +453,7 @@ class GameAutomationEngine(
                 pendingSourceState = null
                 resetPostconditionRetries()
                 pendingPlayerCell = null
+            pendingAlternatePlayerCell = null
                 pendingSourcePlayerCell = null
                 pendingVerifyIntermediateProgress = false
                 pendingActionStartedAtMillis = null
@@ -586,8 +591,10 @@ class GameAutomationEngine(
         val expectedCell = pendingPlayerCell
         if (expectedCell != null) {
             val currentCell = observation.navigationProposal?.start
-            if (currentCell == expectedCell) {
+            val alternateExpectedCell = pendingAlternatePlayerCell
+            if (currentCell == expectedCell || (alternateExpectedCell != null && currentCell == alternateExpectedCell)) {
                 pendingPlayerCell = null
+            pendingAlternatePlayerCell = null
                 pendingSourcePlayerCell = null
                 pendingVerifyIntermediateProgress = false
                 pendingActionStartedAtMillis = null
@@ -605,7 +612,14 @@ class GameAutomationEngine(
                 val sourceCell = pendingSourcePlayerCell
                 val madeProgress = pendingVerifyIntermediateProgress &&
                     currentCell != null && sourceCell != null &&
-                    manhattanDistance(currentCell, expectedCell) < manhattanDistance(sourceCell, expectedCell)
+                    minOf(
+                        manhattanDistance(currentCell, expectedCell),
+                        alternateExpectedCell?.let { manhattanDistance(currentCell, it) } ?: Int.MAX_VALUE,
+                    ) <
+                    minOf(
+                        manhattanDistance(sourceCell, expectedCell),
+                        alternateExpectedCell?.let { manhattanDistance(sourceCell, it) } ?: Int.MAX_VALUE,
+                    )
                 if (madeProgress) {
                     pendingSourcePlayerCell = currentCell
                     pendingSinceMillis = now
@@ -621,6 +635,7 @@ class GameAutomationEngine(
                         val failedSource = pendingSourcePlayerCell
                         val decision = navigationTracker.observe(currentCell, revision)
                         pendingPlayerCell = null
+            pendingAlternatePlayerCell = null
                         pendingSourcePlayerCell = null
                         pendingVerifyIntermediateProgress = false
                         pendingActionStartedAtMillis = null
@@ -829,6 +844,7 @@ class GameAutomationEngine(
                 }
             }
             pendingPlayerCell = command.expectedPlayerCell
+            pendingAlternatePlayerCell = command.alternateExpectedPlayerCell
             pendingSourcePlayerCell = command.sourcePlayerCell
             pendingVerifyIntermediateProgress = command.verifyIntermediateProgress
             pendingActionStartedAtMillis = now
@@ -839,7 +855,7 @@ class GameAutomationEngine(
                 GameTarget.DOOR_INTERACT -> "DOOR_INTERACTION"
                 else -> "TAP"
             }
-            events.record(AutomationEvent("ACTION_DISPATCHED", "mode=$inputMode target=${command.target} semanticNode=${command.semanticNodeId} framePixels=(${framePoint.x},${framePoint.y}) frame=${framePoint.frameWidth}x${framePoint.frameHeight} normalized=${command.point} expectedState=${command.expectedState} sourceCell=${command.sourcePlayerCell} expectedCell=${command.expectedPlayerCell} verifyIntermediate=${command.verifyIntermediateProgress} mapRevision=${observation.navigationProposal?.mapRevision}", now))
+            events.record(AutomationEvent("ACTION_DISPATCHED", "mode=$inputMode target=${command.target} semanticNode=${command.semanticNodeId} framePixels=(${framePoint.x},${framePoint.y}) frame=${framePoint.frameWidth}x${framePoint.frameHeight} normalized=${command.point} expectedState=${command.expectedState} sourceCell=${command.sourcePlayerCell} expectedCell=${command.expectedPlayerCell} alternateExpectedCell=${command.alternateExpectedPlayerCell} verifyIntermediate=${command.verifyIntermediateProgress} mapRevision=${observation.navigationProposal?.mapRevision}", now))
         } else {
             if (command.target == GameTarget.MAP_FRONTIER && command.sourcePlayerCell != null && command.expectedPlayerCell != null) {
                 navigationTracker.cancelExpectedTransition(command.sourcePlayerCell, command.expectedPlayerCell)

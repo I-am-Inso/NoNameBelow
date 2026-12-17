@@ -59,8 +59,9 @@ class DungeonScreenRecognizer(
         }
         lastSemanticAnalysisAtMillis = frame.capturedAtMillis
         return SemanticScanResult(
-            observations = doorPassageAnalyzer.semanticObservations(frame, semanticFloorSessionId) +
-                chestAnalyzer.semanticObservations(frame, semanticFloorSessionId),
+            // Ordinary doors open automatically when the game pathfinds to a minimap frontier.
+            // Keep the detector for future key-lock work, but do not run it in live navigation.
+            observations = chestAnalyzer.semanticObservations(frame, semanticFloorSessionId),
             performed = true,
         )
     }
@@ -259,11 +260,15 @@ class DungeonScreenRecognizer(
                     mapRevision = minimap.grid.mapRevision,
                     targetPoint = gameFieldDirectionPoint(route.nextStep?.let { it.x - cell!!.x } ?: 0, route.nextStep?.let { it.y - cell!!.y } ?: 0),
                     routeLength = (route.path.size - 1).coerceAtLeast(0),
-                    minimapTargetPoint = minimapDestinationPoint(route.goal),
+                    minimapTargetPoint = (route.minimapDestination
+                        ?: route.goal.takeIf { route.path.size - 1 >= MINIMAP_TRAVEL_MIN_STEPS })
+                        ?.let(::minimapDestinationPoint),
                     routeCells = route.path,
                     routeCellClasses = route.path.map { minimap.grid.classAt(it) ?: MinimapCellClass.UNKNOWN },
                     routeCellConfidences = route.path.map { minimap.grid.confidenceAt(it) ?: 0f },
-                    minimapDestinationCell = route.goal,
+                    minimapDestinationCell = route.minimapDestination
+                        ?: route.goal.takeIf { route.path.size - 1 >= MINIMAP_TRAVEL_MIN_STEPS },
+                    frontierCell = route.frontierCell.takeIf { route.minimapDestination != null },
                     sourceFrameTimestampMillis = frame.capturedAtMillis,
                 )
             }
@@ -272,7 +277,7 @@ class DungeonScreenRecognizer(
         val stableCell = cell?.takeIf { stablePlayerFrames >= REQUIRED_STABLE_PLAYER_FRAMES }
         val selectedFrontier = if (stableCell != null &&
             minimap != null && minimap.walkableCellCount >= MINIMUM_WALKABLE_CELLS
-        ) minimap.routeProposal?.goal else null
+        ) minimap.routeProposal?.frontierCell else null
         val floorEvidence = frontierObjectiveTracker.observe(stableCell, selectedFrontier)
 
         val floorHudReading = floorHudReader?.read(frame)
@@ -405,6 +410,7 @@ class DungeonScreenRecognizer(
         const val GRID_WIDTH = 60
         const val GRID_HEIGHT = 65
         const val FIELD_DIRECTION_OFFSET = 0.18f
+        const val MINIMAP_TRAVEL_MIN_STEPS = 4
         // The floor badge is a separate anchor from the room title; this only confirms
         // that the HUD badge is visually present and does not pretend to OCR its text.
         val FLOOR_BADGE_ROI = Roi(0.015f, 0.015f, 0.19f, 0.13f)
