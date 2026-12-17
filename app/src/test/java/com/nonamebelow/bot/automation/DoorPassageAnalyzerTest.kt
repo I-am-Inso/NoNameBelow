@@ -41,12 +41,18 @@ class DoorPassageAnalyzerTest {
         val detection = analyzer.analyze(frame)
             .firstOrNull { it.state == DoorPassageState.CLOSED_DOOR && it.templateId == "closed-east-lit" }
 
-        assertNotNull("the bright east-side door must be recognized as a normal closed door", detection)
+        assertNotNull(
+            "the bright east-side door must be recognized as a normal closed door: ${analyzer.analyze(frame)}",
+            detection,
+        )
         val observation = analyzer.semanticObservations(frame, floorSessionId = 41L)
             .firstOrNull {
                 it.kind == SemanticNodeKind.DOOR &&
                     it.evidence.state == SemanticEvidenceState.CONFIRMED &&
-                    it.targetPoint != null
+                    it.targetPoint == com.nonamebelow.bot.platform.NormalizedPoint(
+                        detection!!.bounds.centerX,
+                        detection.bounds.centerY,
+                    )
             }
         assertNotNull("a confirmed bright ordinary door must preserve its current-frame tap point", observation)
         assertEquals(

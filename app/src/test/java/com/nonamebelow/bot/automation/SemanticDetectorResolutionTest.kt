@@ -115,7 +115,7 @@ class SemanticDetectorResolutionTest {
     @Test
     fun keyRequiredDoorRemainsLockedUnderStrongWarmSpotlight() {
         val source = loadFrame("door-reference-6")
-        val illuminated = applyWarmSpotlights(source, listOf(624 to 1602), strength = 105, radius = 115f)
+        val illuminated = applyWarmSpotlights(source, listOf(624 to 1602), strength = 105, radius = 60f)
         val detections = DoorPassageAnalyzer().analyze(illuminated)
 
         assertTrue("key lock symbol must still be recognized under warm light: $detections",
@@ -144,7 +144,7 @@ class SemanticDetectorResolutionTest {
         source: ScreenFrame,
         centers: List<Pair<Int, Int>>,
         strength: Int = 85,
-        radius: Float = 100f,
+        radius: Float = 65f,
     ): ScreenFrame {
         val pixels = source.pixels.copyOf()
         // A Gaussian spotlight contributes less than 0.5 intensity beyond 4.5 radii

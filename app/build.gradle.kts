@@ -300,7 +300,7 @@ val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplate
             DoorTemplateSpec("locked-south", 6, "KEY_LOCKED_DOOR", 568, 1510, 680, 1694),
             DoorTemplateSpec("open-arch-south-east", 2, "OPEN_PASSAGE", 895, 1580, 1115, 2090),
             // Same east-side door geometry under the strong warm light in the user's new reference.
-            DoorTemplateSpec("closed-east-lit", 7, "CLOSED_DOOR", 758, 1307, 810, 1395),
+            DoorTemplateSpec("closed-east-lit", 7, "CLOSED_DOOR", 752, 1302, 800, 1366),
         )
         val descriptorWidth = 8
         val descriptorHeight = 12
