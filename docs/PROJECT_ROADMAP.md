@@ -1,3 +1,19 @@
+## 2026-12-17 — side-door detection and sequential interaction
+
+- **User-provided evidence:** Reviewed the new 691×1536 gameplay capture and compared the circled narrow, horizontally slatted side door with the repository reference `docs/research/dungeon-screenshots/в подземелье, закрытые двери (ключ не нужен) справа и слева.jpg`. The repository reference contains two independent side doors with no key symbol; the new capture shows the same side-door form, with no visible lock emblem.
+- **Root cause:** Side-door templates are only 48 px wide at the 1220 px reference resolution. The detector used one fixed scan stride of 16 px (about 9 px on a 691 px-wide capture), which was too coarse relative to the scaled side-door feature and could skip useful alignments. Broad front-door and passage templates were not the issue.
+- **Code change:** In `DoorPassageAnalyzer.scanTemplate`, the scan stride is now `min(baseStep, scaledWidth / 6)` (minimum 2 px). This refines sampling only for narrow templates; larger templates retain their previous stride. Candidate/confirmed correlation thresholds remain unchanged (0.78 / 0.81); no global confidence lowering or extra detector subsystem was added.
+- **Regression tests:** `bothSideDoorsKeepIndependentNormalizedGeometryOn691x1536Capture` checks that both side doors remain distinct and keep normalized geometry at the user's capture dimensions. `independentlyConfirmedSideDoorsAreTappedSequentially` checks that the west door is tapped once, the engine waits for a fresh two-frame passage confirmation, and then the east door is tapped as a separate target.
+- **Key-lock safety:** The dedicated `KEY_LOCKED_DOOR` classification remains unchanged. It has no ordinary tap point and is not promoted to `DOOR_INTERACT`; ambiguous detections also remain non-actionable.
+- **Implementation commit:** `d7b3eaa4f2f23da9aaefb977f19062a5776003e4` — [commit](https://github.com/I-am-Inso/NoNameBelowBot/commit/d7b3eaa4f2f23da9aaefb977f19062a5776003e4).
+- **CI:** Push run [#963](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49974996989) and PR run [#964](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49975002770) both PASS for this exact commit. Kotlin core checks and the full Android unit-test suite passed; both workflows completed debug APK assembly.
+- **APK:** [`ci-build-963-1` release](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-963-1) — [direct APK download](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-963-1/app-debug.apk), 33,433,755 bytes, SHA-256 `f3ede76ed0a395daf8f39e0b007cce0e1fb0b66f0d41426b6b30cc45566dc94d`. Release tag points to the implementation commit above.
+- **Device/game verification:** Not yet installed or tested on a physical phone. No claim is made that the doors open successfully in-game. The interaction still taps the currently detected door center; a calculated screen-space approach path to a distant door is not implemented.
+- **PR:** PR #10 remains OPEN/DRAFT; no merge, close or retarget action was performed.
+- **Next:** Install this APK on the Redmi Note 10 Pro and supervise a room with two side doors. Verify each distinct no-key door gets one interaction in sequence, the locked door is ignored, and fresh `DOOR_OPEN_CONFIRMED` evidence is logged before the next interaction. Capture the log if a door is still missed.
+
+---
+
 ## 2026-12-16 — treasure reward recognizer implementation in CI
 
 - **Implementation commits:** `4caede4` generates local grayscale descriptors for the three original treasure-reward layouts; `5b34efe` adds `TreasureRewardAnalyzer`; `3906782` routes a positively matched reward modal to one current-frame `REWARD_CONTINUE` target and clears navigation state for that observation.
