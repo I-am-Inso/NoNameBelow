@@ -304,15 +304,19 @@ val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplate
         )
         val descriptorWidth = 12
         val descriptorHeight = 18
-        fun sampleDoorTemplate(image: java.awt.image.BufferedImage, spec: DoorTemplateSpec): ByteArray {
+        fun sampleDoorTemplate(image: java.awt.image.BufferedImage, spec: DoorTemplateSpec): Pair<ByteArray, Pair<Int, Int>> {
             require(spec.left >= 0 && spec.top >= 0 && spec.right <= image.width && spec.bottom <= image.height)
             require(spec.right > spec.left && spec.bottom > spec.top)
-            return ByteArray(descriptorWidth * descriptorHeight) { index ->
-                val row = index / descriptorWidth
-                val column = index % descriptorWidth
-                val x = (spec.left + (column + 0.5f) * (spec.right - spec.left) / descriptorWidth)
+            // The key emblem is a small but safety-critical feature. Preserve twice as
+            // many samples on each axis for the locked-door template only.
+            val sampleWidth = if (spec.state == "KEY_LOCKED_DOOR") descriptorWidth * 2 else descriptorWidth
+            val sampleHeight = if (spec.state == "KEY_LOCKED_DOOR") descriptorHeight * 2 else descriptorHeight
+            val pixels = ByteArray(sampleWidth * sampleHeight) { index ->
+                val row = index / sampleWidth
+                val column = index % sampleWidth
+                val x = (spec.left + (column + 0.5f) * (spec.right - spec.left) / sampleWidth)
                     .toInt().coerceIn(spec.left, spec.right - 1)
-                val y = (spec.top + (row + 0.5f) * (spec.bottom - spec.top) / descriptorHeight)
+                val y = (spec.top + (row + 0.5f) * (spec.bottom - spec.top) / sampleHeight)
                     .toInt().coerceIn(spec.top, spec.bottom - 1)
                 val rgb = image.getRGB(x, y)
                 val red = (rgb ushr 16) and 0xFF
@@ -320,6 +324,7 @@ val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplate
                 val blue = rgb and 0xFF
                 ((red * 299 + green * 587 + blue * 114) / 1000).toByte()
             }
+            return pixels to (sampleWidth to sampleHeight)
         }
         val doorSource = StringBuilder()
         doorSource.appendLine("package com.nonamebelow.bot.automation")
@@ -331,12 +336,12 @@ val generateDungeonEntryTemplates = tasks.register("generateDungeonEntryTemplate
         doorSource.appendLine("    val templates: List<DoorPassageTemplate> = listOf(")
         doorTemplateSpecs.forEach { spec ->
             val image = doorImages[spec.imageIndex]
-            val pixels = sampleDoorTemplate(image, spec)
+            val (pixels, sampleSize) = sampleDoorTemplate(image, spec)
             val encoded = Base64.getEncoder().encodeToString(pixels)
             doorSource.appendLine(
                 "        DoorPassageTemplate(\"" + spec.id + "\", DoorPassageState." + spec.state + ", " +
                     (spec.right - spec.left) + ", " + (spec.bottom - spec.top) +
-                    ", decode(\"" + encoded + "\")),"
+                    ", decode(\"" + encoded + "\"), " + sampleSize.first + ", " + sampleSize.second + "),"
             )
         }
         doorSource.appendLine("    )")

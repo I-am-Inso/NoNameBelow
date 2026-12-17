@@ -48,11 +48,14 @@ internal data class DoorPassageTemplate(
     val sourceWidth: Int,
     val sourceHeight: Int,
     val pixels: ByteArray,
+    val sampleWidth: Int = TEMPLATE_SAMPLE_WIDTH,
+    val sampleHeight: Int = TEMPLATE_SAMPLE_HEIGHT,
 ) {
     init {
         require(id.isNotBlank())
         require(sourceWidth > 0 && sourceHeight > 0)
-        require(pixels.size == TEMPLATE_SAMPLE_COUNT)
+        require(sampleWidth >= 3 && sampleHeight >= 3)
+        require(pixels.size == sampleWidth * sampleHeight)
     }
 
     companion object {
@@ -77,6 +80,8 @@ class DoorPassageAnalyzer(
     private data class PreparedTemplate(
         val source: DoorPassageTemplate,
         val graySamples: FloatArray,
+        val gradientX: FloatArray,
+        val gradientY: FloatArray,
     )
 
     private data class RawMatch(
@@ -106,8 +111,9 @@ class DoorPassageAnalyzer(
             right = FIELD_RIGHT,
             bottom = FIELD_BOTTOM,
         )
-        val sampleBuffer = IntArray(DoorPassageTemplate.TEMPLATE_SAMPLE_COUNT)
-        val matches = templates.flatMap { scanTemplate(frame, region, it, sampleBuffer, scale) }
+        val matches = templates.flatMap { prepared ->
+            scanTemplate(frame, region, prepared, IntArray(prepared.graySamples.size), scale)
+        }
         return suppressOverlaps(matches, frame.width, frame.height)
             .sortedWith(compareByDescending<DoorPassageDetection> { statePriority(it.state) }
                 .thenByDescending { it.confidence })
@@ -164,6 +170,8 @@ class DoorPassageAnalyzer(
         scale: Float,
     ): List<RawMatch> {
         val template = prepared.source
+        val sampleWidth = template.sampleWidth
+        val sampleHeight = template.sampleHeight
         val scaledWidth = (template.sourceWidth * scale).roundToInt().coerceAtLeast(2)
         val scaledHeight = (template.sourceHeight * scale).roundToInt().coerceAtLeast(2)
         if (scaledWidth >= region.width || scaledHeight >= region.height) return emptyList()
@@ -188,7 +196,7 @@ class DoorPassageAnalyzer(
                     x += stepX
                     continue
                 }
-                val score = correlation(frame, x, y, scaledWidth, scaledHeight, prepared.graySamples, sampleBuffer)
+                val score = correlation(frame, x, y, scaledWidth, scaledHeight, prepared, sampleBuffer)
                 if (score >= candidateScoreThreshold) {
                     val candidate = RawMatch(template, x, y, scaledWidth, scaledHeight, score)
                     val nearbyIndex = candidates.indexOfFirst {
@@ -218,19 +226,23 @@ class DoorPassageAnalyzer(
         top: Int,
         width: Int,
         height: Int,
-        templateSamples: FloatArray,
+        prepared: PreparedTemplate,
         sampleBuffer: IntArray,
     ): Float {
+        val template = prepared.source
+        val templateSamples = prepared.graySamples
+        val sampleWidth = template.sampleWidth
+        val sampleHeight = template.sampleHeight
         val count = templateSamples.size
         var candidateSum = 0f
         var templateSum = 0f
         var sampleIndex = 0
-        for (row in 0 until DoorPassageTemplate.TEMPLATE_SAMPLE_HEIGHT) {
+        for (row in 0 until sampleHeight) {
             val y = top + ((row + 0.5f) * height /
-                DoorPassageTemplate.TEMPLATE_SAMPLE_HEIGHT).toInt().coerceIn(0, height - 1)
-            for (column in 0 until DoorPassageTemplate.TEMPLATE_SAMPLE_WIDTH) {
+                sampleHeight).toInt().coerceIn(0, height - 1)
+            for (column in 0 until sampleWidth) {
                 val x = left + ((column + 0.5f) * width /
-                    DoorPassageTemplate.TEMPLATE_SAMPLE_WIDTH).toInt().coerceIn(0, width - 1)
+                    sampleWidth).toInt().coerceIn(0, width - 1)
                 val value = gray(frame, x, y)
                 sampleBuffer[sampleIndex] = value.toInt()
                 candidateSum += value
@@ -269,8 +281,8 @@ class DoorPassageAnalyzer(
         // A torch/spotlight changes brightness unevenly across a door. Compare a
         // 3×3 grid of corresponding local regions, preserving small structures such
         // as the gold key emblem while local mean removal discounts smooth gradients.
-        val patchWidth = DoorPassageTemplate.TEMPLATE_SAMPLE_WIDTH / LOCAL_PATCH_COLUMNS
-        val patchHeight = DoorPassageTemplate.TEMPLATE_SAMPLE_HEIGHT / LOCAL_PATCH_ROWS
+        val patchWidth = sampleWidth / LOCAL_PATCH_COLUMNS
+        val patchHeight = sampleHeight / LOCAL_PATCH_ROWS
         val patchSize = patchWidth * patchHeight
         var localScoreSum = 0f
         var minimumPatchScore = Float.POSITIVE_INFINITY
@@ -282,7 +294,7 @@ class DoorPassageAnalyzer(
                 for (row in 0 until patchHeight) {
                     for (column in 0 until patchWidth) {
                         val index = (patchRow * patchHeight + row) *
-                            DoorPassageTemplate.TEMPLATE_SAMPLE_WIDTH + patchColumn * patchWidth + column
+                            sampleWidth + patchColumn * patchWidth + column
                         candidatePatchSum += sampleBuffer[index]
                         templatePatchSum += templateSamples[index]
                     }
@@ -316,30 +328,109 @@ class DoorPassageAnalyzer(
         }
 
         val baseScore = globalScore.coerceIn(-1f, 1f)
+        val gradientScore = gradientCorrelation(
+            candidate = sampleBuffer,
+            prepared = prepared,
+            left = 0,
+            top = 0,
+            width = sampleWidth,
+            height = sampleHeight,
+        )
+        val gradientPatchScores = buildList {
+            for (patchRow in 0 until LOCAL_PATCH_ROWS) {
+                for (patchColumn in 0 until LOCAL_PATCH_COLUMNS) {
+                    add(
+                        gradientCorrelation(
+                            candidate = sampleBuffer,
+                            prepared = prepared,
+                            left = patchColumn * patchWidth,
+                            top = patchRow * patchHeight,
+                            width = patchWidth,
+                            height = patchHeight,
+                        ),
+                    )
+                }
+            }
+        }
+        val minimumGradientPatchScore = gradientPatchScores.minOrNull() ?: 0f
+
         // Keep the established whole-template score as the baseline. A local
         // illumination boost is accepted only when all six subregions contain
         // consistent structure and the complete candidate already has reasonable
         // global similarity. This avoids turning isolated wall/decorative patches
         // into a door while preserving normal-light matches exactly.
-        if (
-            validPatches != LOCAL_PATCH_COLUMNS * LOCAL_PATCH_ROWS ||
-            minimumPatchScore < MINIMUM_LOCAL_PATCH_SCORE
-        ) return baseScore
+        if (validPatches != LOCAL_PATCH_COLUMNS * LOCAL_PATCH_ROWS) return baseScore
         val localScore = localScoreSum / validPatches
 
-        // For well-lit reference matches, local normalization can only improve
-        // the original score. For a low global score, require a strong six-patch
-        // structural match before promoting the window to a candidate.
+        // A spotlight adds a smooth, spatially varying luminance field. Its low-frequency
+        // gradient is removed patch-by-patch before comparing edge direction and layout.
+        // The locked-door template is sampled at twice the linear resolution so the small
+        // gold key emblem contributes real structure instead of being averaged away.
         if (globalScore < LOCAL_ILLUMINATION_MIN_GLOBAL_SCORE) {
             if (
-                localScore < STRONG_ILLUMINATION_LOCAL_SCORE ||
-                minimumPatchScore < STRONG_ILLUMINATION_MIN_PATCH_SCORE
+                gradientScore < STRONG_ILLUMINATION_GRADIENT_SCORE ||
+                minimumGradientPatchScore < STRONG_ILLUMINATION_MIN_GRADIENT_PATCH_SCORE
             ) return baseScore
-            return localScore.coerceIn(-1f, 1f)
+            return gradientScore.coerceIn(-1f, 1f)
         }
+
+        if (minimumPatchScore < MINIMUM_LOCAL_PATCH_SCORE) return baseScore
 
         val illuminationAdjusted = globalScore * GLOBAL_SCORE_WEIGHT + localScore * LOCAL_SCORE_WEIGHT
         return maxOf(baseScore, illuminationAdjusted).coerceIn(-1f, 1f)
+    }
+
+    private fun gradientCorrelation(
+        candidate: IntArray,
+        prepared: PreparedTemplate,
+        left: Int,
+        top: Int,
+        width: Int,
+        height: Int,
+    ): Float {
+        if (width < 3 || height < 3) return 0f
+        val sampleWidth = prepared.source.sampleWidth
+        var count = 0
+        var candidateMeanX = 0f
+        var candidateMeanY = 0f
+        var templateMeanX = 0f
+        var templateMeanY = 0f
+
+        for (y in top + 1 until top + height - 1) {
+            for (x in left + 1 until left + width - 1) {
+                val index = y * sampleWidth + x
+                val candidateX = (candidate[index + 1] - candidate[index - 1]).toFloat()
+                val candidateY = (candidate[index + sampleWidth] - candidate[index - sampleWidth]).toFloat()
+                candidateMeanX += candidateX
+                candidateMeanY += candidateY
+                templateMeanX += prepared.gradientX[index]
+                templateMeanY += prepared.gradientY[index]
+                count++
+            }
+        }
+        if (count < 4) return 0f
+        candidateMeanX /= count
+        candidateMeanY /= count
+        templateMeanX /= count
+        templateMeanY /= count
+
+        var dot = 0f
+        var candidateNorm = 0f
+        var templateNorm = 0f
+        for (y in top + 1 until top + height - 1) {
+            for (x in left + 1 until left + width - 1) {
+                val index = y * sampleWidth + x
+                val candidateX = (candidate[index + 1] - candidate[index - 1]).toFloat() - candidateMeanX
+                val candidateY = (candidate[index + sampleWidth] - candidate[index - sampleWidth]).toFloat() - candidateMeanY
+                val templateX = prepared.gradientX[index] - templateMeanX
+                val templateY = prepared.gradientY[index] - templateMeanY
+                dot += candidateX * templateX + candidateY * templateY
+                candidateNorm += candidateX * candidateX + candidateY * candidateY
+                templateNorm += templateX * templateX + templateY * templateY
+            }
+        }
+        if (candidateNorm <= MINIMUM_GRADIENT_NORM || templateNorm <= MINIMUM_GRADIENT_NORM) return 0f
+        return (dot / sqrt(candidateNorm * templateNorm)).coerceIn(-1f, 1f)
     }
 
     private fun isInsideMinimap(frame: ScreenFrame, x: Int, y: Int): Boolean =
@@ -358,7 +449,16 @@ class DoorPassageAnalyzer(
         val values = FloatArray(template.pixels.size) {
             (template.pixels[it].toInt() and 0xFF).toFloat()
         }
-        return PreparedTemplate(template, values)
+        val gradientX = FloatArray(values.size)
+        val gradientY = FloatArray(values.size)
+        for (y in 1 until template.sampleHeight - 1) {
+            for (x in 1 until template.sampleWidth - 1) {
+                val index = y * template.sampleWidth + x
+                gradientX[index] = values[index + 1] - values[index - 1]
+                gradientY[index] = values[index + template.sampleWidth] - values[index - template.sampleWidth]
+            }
+        }
+        return PreparedTemplate(template, values, gradientX, gradientY)
     }
 
     private fun validatedScale(frame: ScreenFrame): Float? {
@@ -440,6 +540,9 @@ class DoorPassageAnalyzer(
         const val CANDIDATE_SCORE_THRESHOLD = 0.78f
         const val CONFIRMED_SCORE_THRESHOLD = 0.81f
         const val MINIMUM_PATCH_VARIANCE = 2f
+        const val MINIMUM_GRADIENT_NORM = 4f
+        const val STRONG_ILLUMINATION_GRADIENT_SCORE = 0.82f
+        const val STRONG_ILLUMINATION_MIN_GRADIENT_PATCH_SCORE = 0.52f
         const val LOCAL_PATCH_COLUMNS = 3
         const val LOCAL_PATCH_ROWS = 3
         const val TEMPLATE_SCAN_DIVISIONS = 12
