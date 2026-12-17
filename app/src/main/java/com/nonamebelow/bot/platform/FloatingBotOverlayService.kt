@@ -244,8 +244,8 @@ class FloatingBotOverlayService : Service() {
         OverlayIconButton(this, icon, description, action)
 
     /**
-     * Main controls retain 48dp touch targets; visible button bodies are 26dp.
-     * The expanded panel is approximately 112x92dp, with a narrow ellipsized screen label.
+     * Compact always-visible controls: 32dp action views with 17dp visible bodies.
+     * The full panel is approximately 94x36dp and keeps the upload dot in view.
      */
     private inner class OverlayIconButton(
         context: Context,
@@ -275,7 +275,7 @@ class FloatingBotOverlayService : Service() {
             canvas.drawRoundRect(
                 centerX - buttonHalf, centerY - buttonHalf,
                 centerX + buttonHalf, centerY + buttonHalf,
-                dp(7).toFloat(), dp(7).toFloat(), paint,
+                dp(4).toFloat(), dp(4).toFloat(), paint,
             )
             paint.color = if (isEnabled) Color.WHITE else Color.LTGRAY
             when (icon) {
