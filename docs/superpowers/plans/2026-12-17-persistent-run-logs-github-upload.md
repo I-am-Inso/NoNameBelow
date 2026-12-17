@@ -43,9 +43,9 @@
 - Preserve chronological export of the logger's rotated segments.
 - Redact token-like values, email addresses, long opaque identifiers and absolute paths in event detail.
 
-- [ ] Add tests for unique run files, run ID in each row, bounded rotation, chronological export and redaction.
-- [ ] Verify the test-only commit fails for the missing per-run behavior.
-- [ ] Implement the per-run logger and exporter.
+- [x] Add tests for unique run files, run ID in each row, bounded rotation, chronological export and redaction.
+- [x] Verify the test-only commit fails for the missing per-run behavior.
+- [x] Implement the per-run logger and exporter.
 - [ ] Verify the focused and full Android unit suites.
 
 ### Task 2: Secure credential, upload API and persistent queue
@@ -67,9 +67,9 @@
 - WorkManager uses CONNECTED network constraint, unique work per run and exponential backoff.
 - Status store updates green only when the completed run ID is still the current run ID.
 
-- [ ] Add failing tests for request path/body, response classification, idempotent unique run names and status isolation between old/new runs.
-- [ ] Implement secure token storage, GitHub Contents API request, worker, scheduler and status persistence.
-- [ ] Add INTERNET and ACCESS_NETWORK_STATE permissions and WorkManager dependency.
+- [x] Add failing tests for request path/body, response classification, idempotent unique run names and status isolation between old/new runs.
+- [x] Implement secure token storage, GitHub Contents API request, worker, scheduler and status persistence.
+- [x] Add INTERNET and ACCESS_NETWORK_STATE permissions and WorkManager dependency.
 - [ ] Verify focused and full Android unit suites.
 
 ### Task 3: Overlay stop/start lifecycle and indicator
@@ -79,12 +79,12 @@
 - Modify: `app/src/main/java/com/nonamebelow/bot/MainActivity.kt`
 - Add focused tests for pure run/indicator state where feasible.
 
-- [ ] Add a failing test for latest-run-only upload status and a distinct run ID after Stop→Start.
+- [x] Add a failing test for latest-run-only upload status and a distinct run ID after Stop→Start.
 - [ ] Create a new logger before every engine start from STOPPED; keep it through pause/resume.
-- [ ] On Stop, stop engine once, flush/finalize the run and enqueue upload; do not stop MediaProjection or call stopSelf.
-- [ ] Add a red/green status dot to the floating controls; refresh it from persisted status.
-- [ ] Add an in-app token setup/removal dialog; saving a token enqueues all pending local logs.
-- [ ] Keep manual export available and make it export the per-run journals.
+- [x] On Stop, stop engine once, flush/finalize the run and enqueue upload; do not stop MediaProjection or call stopSelf.
+- [x] Add a red/green status dot to the floating controls; refresh it from persisted status.
+- [x] Add an in-app token setup/removal dialog; saving a token enqueues all pending local logs.
+- [x] Keep manual export available and make it export the per-run journals.
 - [ ] Verify focused and full Android unit suites.
 
 ### Task 4: Provision diagnostics branch, documentation and final verification
@@ -95,9 +95,16 @@
 - Modify: `docs/PROJECT_ROADMAP.md`
 - Create: `diagnostics/README.md` on `bot-diagnostics`.
 
-- [ ] Provision `bot-diagnostics` from the active feature branch after CI path filtering is in place.
-- [ ] Document fine-grained token permissions and the public visibility of uploaded logs.
+- [x] Provision `bot-diagnostics` from the active feature branch after CI path filtering is in place.
+- [x] Document fine-grained token permissions and the public visibility of uploaded logs.
 - [ ] Run exact-HEAD push and PR CI; require Kotlin Core Checks and Android Unit Tests PASS.
-- [ ] Confirm no APK/release was created.
-- [ ] Record that physical-device/game verification is still pending.
+- [x] Confirm no APK/release was created for this feature branch change.
+- [x] Record that physical-device/game verification is still pending.
 
+## CI finding — 2026-12-17
+
+- Exact HEAD `558433bda9b87aec1de5ea1fc482fa6250a07fe`: push CI #1168 and PR CI #1169 both failed in `RunEventLogExporterTest.exportsRotatedLogBeforeActiveLog`; Kotlin Core Checks passed. Each run executed 242 tests with 1 failure.
+- Root cause: the all-runs exporter sorted by `lastModified()` then raw filename. When the active and rotated files had equal filesystem timestamps, lexical ordering put `<runId>.jsonl` before `<runId>.previous.jsonl`, reversing the intended chronological segment order.
+- Fix commit: `4434459e8cd3ee589348f12155c60f3f36524d2c` — after timestamp and run base name, explicitly order `.previous.jsonl` before the active `.jsonl`. The focused regression test remains unchanged and directly checks the intended export order.
+- Exact-HEAD CI for the fix is pending. Do not claim this implementation is CI-green until both push and PR runs pass.
+- APK remains intentionally skipped; no phone or in-game validation has been performed.
