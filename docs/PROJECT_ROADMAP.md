@@ -1,10 +1,23 @@
+## Актуальная контрольная точка — 2026-12-17 (door detector: local scan refinement + curved-arch proposals; exact-head CI pending)
+
+- **Repository / branch / PR:** canonical repository `I-am-Inso/NoNameBelow`; branch `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. Do not merge, close or retarget either PR without explicit user approval.
+- **Exact HEAD:** `9b80ba41a0e65e89ed99ad2437aa9b58ca450bd5`. Test diagnostic commit `a14112cb6545311995f67623bb82f570454ac301` adds `defaultScanGridCanStillSeeSpotlightedDoorBelowTheActionCandidateFloor` to measure whether the coarse 16 px grid retains a near-miss at score ≥0.70. Earlier `halfSampleScanStepCanRecoverSpotlightedNorthDoor` passes with scanStep=8.
+- **Implementation in `9b80ba4`:** `DoorPassageAnalyzer` now locally evaluates three half-step neighbours only when a coarse window is within 0.08 of the candidate floor but below it. Candidate/confirmed thresholds remain 0.78/0.81; this avoids globally quadrupling scan density. `DoorwayCandidateGenerator` now evaluates edge support along a shallow curved arch as well as a flat lintel, because the previous geometry score only measured horizontal top support.
+- **Candidate cap hypothesis rejected:** the failing `door-reference-0 / closed-north-a` output contains 35 candidates (34 bounds parsed from the failure log) across observed size groups 10, 5, 8, 5, 2 and 4. No observed group reaches the 12-per-size cap; the target-sized group contains only two candidates, neither localized on the annotated door. The previous claim that the failure was near a 3×12 cap was incorrect. Evidence points to missing geometry score/arch support, not demonstrated truncation.
+- **Current CI:** runs #1127 push and #1128 PR are pending/running for exact HEAD `9b80ba4`; diagnostic runs #1125/#1126 for `a14112c` are still in progress at this checkpoint. Kotlin core checks passed in #1125; Android unit tests are running. Do not claim the scan-refinement hypothesis confirmed until the diagnostic result is available.
+- **Navigation boundary:** ordinary door/passage recognition is not in the live minimap-first navigation path. Keep these tests and source for offline/key-lock work; do not weaken or delete them. User-confirmed normal door traversal is through game minimap pathfinding.
+- **APK / device / game:** no APK built or published in this slice. No physical-device or in-game verification. Full dungeon completion remains unverified.
+- **Next:** inspect exact-head CI, use the coarse-grid diagnostic to validate the refinement floor, and keep all door/open-arch/key-lock/warm-wall/side-door hard guards passing. Do not merge PR #10.
+
+---
+
 ## Актуальная контрольная точка — 2026-12-17 (legacy detector failure investigation)
 
 - Exact HEAD before diagnostic: `fc786220f1f960f4eeff72ed6f046abdafac3320`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT.
 - Exact-head CI #1121 completed FAILURE: 232 Android unit tests, 3 failures; Kotlin core checks PASS. Failing tests: `DoorPassageAnalyzerTest.geometryCandidateGeneratorCoversEveryAnnotatedDoorAndPassageWithinBoundedBudget`, `SemanticDetectorResolutionTest.highPassStructureKeepsThirdNorthDoorUnderLocalizedWarmSpotlight`, and `SemanticDetectorResolutionTest.ordinaryDoorTemplatesRemainRecognizableUnderLocalizedWarmSpotlights`.
 - All three are in the offline/legacy door pipeline. `DungeonScreenRecognizer.analyzeSemanticObjects` only calls the chest analyzer; ordinary door scanning is not in live navigation. Do not silently exclude or weaken these tests.
 - Spotlight tests both lose the same door-reference-2 target under the same synthetic Gaussian warm spotlight. A diagnostic regression is being added to compare the default scan grid with half-sample scan spacing (scanStep=8); this tests whether coarse spatial alignment, rather than another illumination descriptor, is the cause.
-- Candidate-generator failure is independent: the generator retains at most 12 candidates per size prior, and the failing output contains 35 candidates (near the 3×12 cap) but omits the annotated north door. Verify whether per-size truncation is dropping a lower-ranked true candidate before changing scoring.
+- Candidate-generator failure is independent. The failure output contains 35 candidates across size groups 10, 5, 8, 5, 2 and 4; no observed size group reaches the 12-per-size cap. The target-sized group has two candidates, neither covering the annotation. The cap hypothesis is not supported; investigate geometry score/arch support instead.
 - No APK, device test, or gameplay test. Next: run exact-head CI with the scan-spacing diagnostic; only then choose a minimal fix based on the result.
 
 ---

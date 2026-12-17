@@ -13,19 +13,18 @@ Before doing any work in this repository, every AI agent MUST:
 
 The roadmap is the project's canonical high-level source of truth. Do not rely on chat history alone.
 
-## Current active development line (2026-12-16)
+## Current active development line (2026-12-17)
 
-- **One source repository:** `I-am-Inso/NoNameBelowBot`; do not create a parallel repository.
-- **Active branch:** `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9. Neither PR may be merged, closed, retargeted or deleted without explicit user approval.
-- **Branch head before this checkpoint:** `38c4bc36567408e19933e650af597816a442afe5`; re-read the live branch and PR head before every write.
-- **Current implementation:** Kotlin Android app using MediaProjection + AccessibilityService, local frame processing, minimap/frontier navigation, semantic floor graph, door/passage detector and bounded door interaction. No MaaFramework, Python runtime, ADB runtime, Shizuku or root dependency is selected.
-- **Latest automated verification:** push CI #931 and PR CI #932 PASS for `38c4bc36567408e19933e650af597816a442afe5`.
-- **Latest published APK:** `ci-build-931-1`, source `38c4bc36567408e19933e650af597816a442afe5`, [direct APK](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-931-1/app-debug.apk), SHA-256 `aaa76da858ea5ab5e315a5281fd47ed3b16a6abc5b251082033b4d72fbecbb2a`. Built after CI PASS; not installed or tested on the phone/in the game.
-- **Real-device boundary:** last reported game verification covers HOME → entry menu → loading → FLOOR_MAP only. Door interaction, movement, reward collection and full dungeon completion remain unverified.
-- **Current implementation slice:** recognize the three supplied treasure-reward layouts, derive current-frame Continue-button geometry, and safely confirm return to FLOOR_MAP. Reward screenshots are positive fixtures; minimap, door and world-chest screenshots are hard negatives.
-- **Chest interaction boundary:** world-chest detection and two-frame semantic evidence exist, but do not tap a chest until a reliable approach/reachability condition exists. Do not assume a center tap works from arbitrary distance.
-- **Universal Android target:** do not hard-code Redmi Note 10 Pro dimensions or density. Use captured-frame dimensions and normalized coordinates; Redmi Note 10 Pro is the first physical test device, not the only supported target.
-- **Architecture decision:** `docs/adr/ADR-010-native-android-product-architecture.md` and `docs/superpowers/specs/2026-12-16-native-android-product-direction-design.md`. Implementation plan: `docs/superpowers/plans/2026-12-16-treasure-reward-recognition.md`.
+- **One source repository:** `I-am-Inso/NoNameBelow`; do not create a parallel repository.
+- **Active branch:** `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. Neither PR may be merged, closed, retargeted or deleted without explicit user approval.
+- **Exact branch / PR #10 head:** `9b80ba41a0e65e89ed99ad2437aa9b58ca450bd5`. Re-read the live branch and PR head before every write.
+- **Current navigation direction:** minimap-first exploration. The game pathfinds through ordinary non-key doors when a safe connected dark minimap destination is tapped. Ordinary door scanning is not in the live navigation loop; its analyzer and tests remain offline/legacy material for possible key-lock work.
+- **Current detector repair:** commit `9b80ba4` adds near-threshold local half-step refinement to the legacy matcher and curved-arch edge support to the experimental geometry candidate generator. Exact-head CI #1127/#1128 is pending; diagnostic CI #1125/#1126 for `a14112c` is still running. No fix is considered verified until exact-head Android tests pass.
+- **Latest automated verification:** Kotlin core checks passed in CI #1125; Android unit tests were still running. Exact-head CI for `9b80ba4` has not completed.
+- **APK policy:** no APK is being built or published for this work slice. Do not build one until the user explicitly changes that instruction and CI passes for the exact source commit.
+- **Real-device boundary:** the previously installed `ci-build-655-1` verified only HOME → entry menu → loading → FLOOR_MAP. Current minimap navigation, ordinary door traversal, chest collection, stairs/descent and full dungeon completion remain unverified on the phone/in the game.
+- **Architecture decision:** `docs/adr/ADR-010-native-android-product-architecture.md` and `docs/adr/ADR-011-minimap-frontier-continuation.md`; current minimap implementation and plans are indexed in `docs/PROJECT_ROADMAP.md`.
+
 ## Avoid duplicate work
 
 - Search the codebase, tests, roadmap, specifications, plans, PRs, and commit history before creating a new module or repeating a task.
