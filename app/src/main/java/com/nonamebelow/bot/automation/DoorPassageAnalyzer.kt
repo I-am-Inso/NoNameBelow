@@ -169,7 +169,13 @@ class DoorPassageAnalyzer(
         if (scaledWidth >= region.width || scaledHeight >= region.height) return emptyList()
         val lastX = region.left + region.width - scaledWidth
         val lastY = region.top + region.height - scaledHeight
-        val step = (scanStep * scale).roundToInt().coerceAtLeast(2)
+        val baseStep = (scanStep * scale).roundToInt().coerceAtLeast(2)
+        // Narrow side-door templates are only 48 px wide in the reference set.
+        // A fixed 16 px scan stride can skip most of their possible alignments,
+        // especially after the captured frame is scaled down. Limit the stride
+        // relative to feature width while keeping the existing stride for broad templates.
+        val featureStep = (scaledWidth / 6).coerceAtLeast(2)
+        val step = minOf(baseStep, featureStep)
         val candidates = mutableListOf<RawMatch>()
 
         var y = region.top

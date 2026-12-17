@@ -37,6 +37,36 @@ class SemanticDetectorResolutionTest {
     }
 
     @Test
+    fun bothSideDoorsKeepIndependentNormalizedGeometryOn691x1536Capture() {
+        val reference = loadFrame("door-reference-5")
+        val expected = DoorPassageAnalyzer().analyze(reference)
+            .filter { it.state == DoorPassageState.CLOSED_DOOR }
+            .sortedBy { it.bounds.centerX }
+        val resized = resize(reference, width = 691, height = 1536)
+        val actual = DoorPassageAnalyzer().analyze(resized)
+            .filter { it.state == DoorPassageState.CLOSED_DOOR }
+            .sortedBy { it.bounds.centerX }
+
+        assertTrue("reference must contain both independent side doors: $expected", expected.size >= 2)
+        assertTrue("scaled detector must retain both side doors: $actual", actual.size >= 2)
+
+        expected.take(2).forEachIndexed { index, referenceDoor ->
+            val corresponding = actual.minBy { candidate ->
+                abs(candidate.bounds.centerX - referenceDoor.bounds.centerX) +
+                    abs(candidate.bounds.centerY - referenceDoor.bounds.centerY)
+            }
+            assertTrue(
+                "side door $index X geometry drifted after scaling: reference=$referenceDoor actual=$corresponding",
+                abs(referenceDoor.bounds.centerX - corresponding.bounds.centerX) <= 0.025f,
+            )
+            assertTrue(
+                "side door $index Y geometry drifted after scaling: reference=$referenceDoor actual=$corresponding",
+                abs(referenceDoor.bounds.centerY - corresponding.bounds.centerY) <= 0.025f,
+            )
+        }
+    }
+
+    @Test
     fun semanticDetectorsRejectUncalibratedFrameAspectRatio() {
         val source = loadFrame("chest-reference-0")
         val incompatible = resize(source, width = 610, height = 1450)

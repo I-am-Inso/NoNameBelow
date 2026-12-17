@@ -801,6 +801,101 @@ class GameAutomationEngineTest {
     }
 
     @Test
+    fun independentlyConfirmedSideDoorsAreTappedSequentially() = runBlocking {
+        var now = 1_000L
+        var passageVisible = false
+        val westDoor = NormalizedPoint(0.18f, 0.49f)
+        val eastDoor = NormalizedPoint(0.78f, 0.49f)
+        val input = RecordingInput()
+        val events = mutableListOf<AutomationEvent>()
+        val recognizer = GameScreenRecognizer { captured ->
+            val evidence = mutableListOf(
+                SemanticCandidateObservation(
+                    floorSessionId = 1L,
+                    kind = SemanticNodeKind.DOOR,
+                    associationKey = "closed-west:4:12",
+                    cell = null,
+                    targetPoint = westDoor,
+                    evidence = SemanticEvidence(
+                        sourceFrameId = captured.capturedAtMillis,
+                        state = SemanticEvidenceState.CONFIRMED,
+                        quality = 0.96f,
+                        observedAtMillis = captured.capturedAtMillis,
+                        detectorId = "door-test",
+                    ),
+                ),
+                SemanticCandidateObservation(
+                    floorSessionId = 1L,
+                    kind = SemanticNodeKind.DOOR,
+                    associationKey = "closed-east:19:12",
+                    cell = null,
+                    targetPoint = eastDoor,
+                    evidence = SemanticEvidence(
+                        sourceFrameId = captured.capturedAtMillis,
+                        state = SemanticEvidenceState.CONFIRMED,
+                        quality = 0.96f,
+                        observedAtMillis = captured.capturedAtMillis,
+                        detectorId = "door-test",
+                    ),
+                ),
+            )
+            if (passageVisible) {
+                evidence += SemanticCandidateObservation(
+                    floorSessionId = 1L,
+                    kind = SemanticNodeKind.PASSAGE,
+                    associationKey = "open-west:4:12",
+                    cell = null,
+                    targetPoint = westDoor,
+                    evidence = SemanticEvidence(
+                        sourceFrameId = captured.capturedAtMillis,
+                        state = SemanticEvidenceState.CONFIRMED,
+                        quality = 0.96f,
+                        observedAtMillis = captured.capturedAtMillis,
+                        detectorId = "passage-test",
+                    ),
+                )
+            }
+            GameObservation(
+                state = GameState.FLOOR_MAP,
+                stateConfidence = 0.96f,
+                targets = emptyList(),
+                capturedAtMillis = captured.capturedAtMillis,
+                frameWidth = 100,
+                frameHeight = 100,
+                semanticObservations = evidence,
+            )
+        }
+        val engine = GameAutomationEngine(
+            recognizer = recognizer,
+            policy = GameAutomationPolicy(),
+            input = input,
+            events = AutomationEventSink { events += it },
+            clockMillis = { now },
+        )
+        engine.start()
+
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        assertEquals(0, input.tapCount, "one frame must not authorize either door")
+
+        now += 1_000L
+        val firstTap = assertIs<BotCommand.Tap>(engine.process(frame(now)).command)
+        assertEquals(GameTarget.DOOR_INTERACT, firstTap.target)
+        assertEquals(westDoor, firstTap.point)
+        assertEquals(1, input.tapCount)
+
+        passageVisible = true
+        now += 1_000L
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        now += 1_000L
+        val secondTap = assertIs<BotCommand.Tap>(engine.process(frame(now)).command)
+        assertEquals(GameTarget.DOOR_INTERACT, secondTap.target)
+        assertEquals(eastDoor, secondTap.point)
+        assertEquals(2, input.tapCount, "the second distinct side door must get its own interaction")
+        assertTrue(events.any { it.name == "DOOR_OPEN_CONFIRMED" })
+        assertEquals(2, events.count { it.name == "DOOR_INTERACTION_DISPATCHED" })
+    }
+
+    @Test
     fun passageEvidencePartlyObservedBeforeDoorTapCannotConfirmOpening() = runBlocking {
         var now = 1_000L
         var includePassage = false
