@@ -1,3 +1,15 @@
+# Актуальная контрольная точка — 2026-12-17 (door detector regression correction)
+
+- Рабочая ветка: `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, не сливать/не закрывать/не переназначать.
+- Последний app-code commit: `1ef53b413a81a4644155e941bfac7c9c6b8b253b`; regression test commit: `3a05a575beed0a5f830e6cb442539f8c9431fb58`.
+- CI #1019 выявил две ошибки распознавания: обычная дверь терялась под локальным тёплым прожектором, а на кадре 691×1536 оставалась только левая боковая дверь. Kotlin core checks прошли; 2 из 217 Android unit tests failed.
+- Исправление в `DoorPassageAnalyzer`: независимые X/Y strides на основе размеров масштабированного шаблона; локальная illumination correlation на 2×3 крупных патчах; все шесть патчей обязательны; для illumination fallback применяются global/local/min-patch floors 0.60/0.82/0.62; max candidate peaks/template увеличен 4→8.
+- Добавлен комбинированный regression test `bothSideDoorsRemainDistinctUnderWarmSpotlightsAt691x1536`.
+- CI #1023 для app-code commit был в процессе Android unit tests; после документационного обновления требуется проверить последний push CI на точном HEAD. Не объявлять PASS до завершения.
+- APK намеренно не создавать и не публиковать (`[no-apk]`). На телефоне/в игре не проверено.
+- Следующий шаг: получить полный CI результат, затем устранить любые оставшиеся detector regressions и проверить runtime cost на устройстве; далее camera drift/attempt cap и combat/pause-resume door lifecycle.
+
+---
 # AI Agent Workflow — No Name Below Bot
 
 ## Актуальная контрольная точка — 2026-12-17 (persistent door retry)
