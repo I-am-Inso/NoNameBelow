@@ -44,15 +44,25 @@ class DungeonScreenRecognizer(
         frontierObjectiveTracker.reset()
     }
 
-    private fun analyzeSemanticObjects(frame: ScreenFrame): List<SemanticCandidateObservation> {
+    private data class SemanticScanResult(
+        val observations: List<SemanticCandidateObservation>,
+        val performed: Boolean,
+    )
+
+    private fun analyzeSemanticObjects(frame: ScreenFrame): SemanticScanResult {
         val previousScanAt = lastSemanticAnalysisAtMillis
         if (previousScanAt != Long.MIN_VALUE) {
-            if (frame.capturedAtMillis <= previousScanAt) return emptyList()
-            if (frame.capturedAtMillis - previousScanAt < SEMANTIC_ANALYSIS_INTERVAL_MILLIS) return emptyList()
+            if (frame.capturedAtMillis <= previousScanAt) return SemanticScanResult(emptyList(), false)
+            if (frame.capturedAtMillis - previousScanAt < SEMANTIC_ANALYSIS_INTERVAL_MILLIS) {
+                return SemanticScanResult(emptyList(), false)
+            }
         }
         lastSemanticAnalysisAtMillis = frame.capturedAtMillis
-        return doorPassageAnalyzer.semanticObservations(frame, semanticFloorSessionId) +
-            chestAnalyzer.semanticObservations(frame, semanticFloorSessionId)
+        return SemanticScanResult(
+            observations = doorPassageAnalyzer.semanticObservations(frame, semanticFloorSessionId) +
+                chestAnalyzer.semanticObservations(frame, semanticFloorSessionId),
+            performed = true,
+        )
     }
 
     private var previousPlayerCell: GridPoint? = null
@@ -266,6 +276,7 @@ class DungeonScreenRecognizer(
         val floorEvidence = frontierObjectiveTracker.observe(stableCell, selectedFrontier)
 
         val floorHudReading = floorHudReader?.read(frame)
+        val semanticScan = analyzeSemanticObjects(frame)
 
         return GameObservation(
             state = GameState.FLOOR_MAP,
@@ -277,7 +288,8 @@ class DungeonScreenRecognizer(
             navigationProposal = proposal,
             floorHudReading = floorHudReading,
             floorCoverageEvidence = floorEvidence,
-            semanticObservations = analyzeSemanticObjects(frame),
+            semanticObservations = semanticScan.observations,
+            semanticAnalysisPerformed = semanticScan.performed,
         )
     }
 
