@@ -1,3 +1,17 @@
+## Актуальная контрольная точка — 2026-12-17 (Census illumination fallback; CI pending)
+
+- Ветка: `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9. PR #9 также OPEN/DRAFT. Не сливать/закрывать/переназначать.
+- Базовый HEAD: `6085b4738503440d5b46eb78b1cabb278c55f21f`. Текущая ветка проверена перед записью; точный PR #10 head совпадал с базовым SHA.
+- CI #1057 (push) и #1058 (PR) завершились FAILURE: 219 tests, 1 failed. Kotlin core checks PASS; падал только `ordinaryDoorTemplatesRemainRecognizableUnderLocalizedWarmSpotlights`: door-reference-2 under a localized warm spotlight returned `detections=[]`. PR job: 6m14s; push job: 8m20s. APK steps skipped.
+- Повторный анализ выявил дефект предыдущей логики: high-pass score объединялся с gradient score через max, но после этого всё равно требовалось 4/6 gradient patches. Следовательно, high-pass не мог независимо подтвердить дверь, даже если его полное структурное совпадение было сильным. Одновременно 5×5 high-pass выполнял повторные попиксельные циклы и выделял временные массивы на каждого кандидата.
+- Новый подход в `DoorPassageAnalyzer.kt`: компактный 3×3 Census/LBP-style дескриптор локального порядка яркости. Шаблонные коды рассчитываются один раз; кандидат сравнивается через Hamming similarity. Для illumination fallback требуется global score ≥0.82 и не менее 4/6 локальных участков ≥0.60. Обычные пороги кандидата/подтверждения 0.78/0.81 не менялись; locked-door priority и NMS сохранены.
+- Обоснование: локальный порядок интенсивностей устойчив к монотонным изменениям grayscale; Census/LBP — опубликованный способ получить такую устойчивость. Это более прямой подход к локальному световому пятну, чем добавление новых высокочастотных фильтров.
+- RED: тест подсветки door-reference-2 уже стабильно падал на точном базовом HEAD. Новый exact-HEAD CI ещё не завершён; до PASS не считать проблему решённой.
+- APK не создавать. Телефон и игра не проверены.
+- Следующий шаг: проверить полный exact-HEAD CI, особенно door-reference-2, warm-wall, open-arch, key-lock, две боковые двери и 691×1536. Если suite зелёный — сравнить runtime с 6–8 минутами предыдущих запусков; затем подготовить отдельный план физической проверки, без APK до разрешения пользователя.
+
+---
+
 ## Актуальная контрольная точка — 2026-12-17 (door detector: curved-light normalization + candidate NMS; CI pending)
 
 - Рабочая ветка: `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9. Не сливать, не закрывать и не переназначать.

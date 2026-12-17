@@ -1,3 +1,15 @@
+## Актуальная контрольная точка — 2026-12-17 (Census illumination fallback; CI pending)
+
+- Базовый HEAD: `6085b4738503440d5b46eb78b1cabb278c55f21f`; PR #10 OPEN/DRAFT, PR #9 OPEN/DRAFT. Текущий branch ref проверен перед записью.
+- Exact-head CI #1057 push / #1058 PR: 219 tests, 1 failed; единственная ошибка — `ordinaryDoorTemplatesRemainRecognizableUnderLocalizedWarmSpotlights`, door-reference-2, empty detections. Runtime: 8m20s push и 6m14s PR. Kotlin core checks PASS; APK steps skipped.
+- Предыдущая попытка фактически не применяла high-pass независимо: код требовал 4/6 gradient patches даже при сильном high-pass score. 5×5 фильтр также был дорогим и выделял временные массивы для каждого кандидата.
+- App-code change: заменить gradient/high-pass fallback на 3×3 Census (LBP-style) descriptor, устойчивый к монотонному изменению grayscale. Template codes precomputed; per-candidate matching uses Hamming bit count. Fallback floors: global 0.82, 4/6 patches at 0.60. Ordinary candidate/confirmed thresholds 0.78/0.81 unchanged.
+- Regression gate remains `ordinaryDoorTemplatesRemainRecognizableUnderLocalizedWarmSpotlights`; all wall/open-arch/key-lock/side-door/resolution tests remain required.
+- CI for new exact HEAD pending. APK deliberately not created; no phone/game verification.
+- Next: inspect exact-head CI and runtime. If still red, investigate scan alignment/refinement rather than adding another illumination filter.
+
+---
+
 ## Актуальная контрольная точка — 2026-12-17 (door detector: curved-light normalization + candidate NMS; CI pending)
 
 - Рабочая ветка: `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9. Не сливать, не закрывать и не переназначать.

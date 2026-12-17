@@ -20,7 +20,7 @@ Spec: `docs/superpowers/specs/2026-12-17-persistent-door-recognition-design.md`
 Expected: the test demonstrates the exact illumination false negative and any false-positive collision, not merely a threshold miss.
 
 ## Task 2 — robust local door matching
-1. Implement the smallest evidence-backed adjustment to the existing detector. Prefer local structural/gradient evidence and per-patch normalization with conservative all-patch constraints; retain the global score as a guard.
+1. Use a local Census (LBP-style intensity-order) descriptor as the illumination fallback. It compares the ordering of each sampled pixel against its 8 neighbours, rather than raw brightness or a repeatedly blurred residual. Keep a global descriptor threshold and spatial patch agreement; do not lower the ordinary candidate/confirmed action thresholds.
 2. Ensure a local warm spotlight cannot shift the accepted detection to another region or promote unrelated warm scenery.
 3. Preserve template IDs and normalized geometry for side/bright doors and the key-lock priority.
 4. Add/extend synthetic transformations for spotlight offsets, warm/cool tint, exposure/gamma and partial shadow only where they model the observed game lighting.
@@ -97,3 +97,21 @@ The current implementation changes the feature representation rather than loweri
 Implementation commits: `8dfed80`, `61a0615`, `e0225d6`; complete current branch tree verified at `e9c8074`. Push CI #1045 / PR CI #1046 were still executing at the time of this checkpoint. No APK was created or published, and no phone/game test was performed.
 
 **Acceptance still pending:** all detector and full Android tests pass on the exact latest HEAD; no warm-wall/open-arch false positives; locked doors never expose ordinary tap points; both side doors remain distinct at 691×1536; runtime cost measured before physical test.
+
+
+## Illumination fallback redesign — 2026-12-17
+
+The exact-HEAD CI on `6085b473` still failed only `ordinaryDoorTemplatesRemainRecognizableUnderLocalizedWarmSpotlights` (door-reference-2; empty detections). The previous implementation calculated a 5×5 high-pass score but still required four gradient patches to pass. Thus the new descriptor could not independently rescue the curved-light case, while its per-candidate 5×5 loops and temporary arrays increased runtime.
+
+The replacement uses a compact 3×3 Census descriptor:
+- each sampled pixel is encoded by the ordering of its eight neighbours;
+- template codes are precomputed once;
+- candidate matching uses bit-count similarity, with no per-candidate residual arrays or 5×5 neighbourhood loops;
+- the illumination path requires global Census similarity ≥0.82 and at least four of six spatial patches ≥0.60;
+- normal-light grayscale matching, candidate/confirmed thresholds (0.78/0.81), locked-door priority, and NMS remain unchanged.
+
+Research basis: LBP descriptors are invariant to monotonic grayscale transformations; Census matching is described as robust to brightness/contrast changes. CLAHE was not selected because adaptive equalization can amplify noise and distort already mixed bright/dark regions.
+
+RED evidence: exact-head CI #1058 failed 1/219 tests on door-reference-2. The existing spotlight test remains the regression gate; the illuminated-wall, key-lock, open-arch, side-door and resolution tests remain hard guards.
+
+Implementation is committed in the app-code parent of the documentation checkpoint. CI for the new exact HEAD is pending. No APK, phone test or in-game verification is included.
