@@ -1157,13 +1157,16 @@ class GameAutomationEngineTest {
         )
         val input = RecordingInput()
         val events = mutableListOf<AutomationEvent>()
+        val navigationTracker = NavigationProgressTracker()
         val engine = GameAutomationEngine(
             recognizer = GameScreenRecognizer { current }, policy = GameAutomationPolicy(), input = input,
             events = AutomationEventSink { events += it }, clockMillis = { now },
+            navigationTracker = navigationTracker,
         )
         engine.start()
         assertEquals(GameTarget.MINIMAP_DESTINATION, assertIs<BotCommand.Tap>(engine.process(frame(now)).command).target)
         assertEquals(1, input.tapCount)
+        assertEquals(start, navigationTracker.lastConfirmedPlayerCell)
 
         // Reaching the last known frontier without a changed map is progress, not success.
         now += 2_000L
@@ -1178,6 +1181,7 @@ class GameAutomationEngineTest {
         assertTrue(events.any { it.name == "MOVEMENT_PROGRESS" })
         assertTrue(events.none { it.name == "MOVEMENT_CONFIRMED" })
         assertEquals(1, input.tapCount)
+        assertEquals(start, navigationTracker.lastConfirmedPlayerCell, "A frontier without a reveal must not advance confirmed navigation memory")
 
         // The player remains on that frontier, but a new minimap fingerprint proves a reveal.
         now += 2_000L
@@ -1187,6 +1191,7 @@ class GameAutomationEngineTest {
         )
         engine.process(frame(now))
         assertTrue(events.any { it.name == "MOVEMENT_CONFIRMED" })
+        assertEquals(frontier, navigationTracker.lastConfirmedPlayerCell, "A revealed frontier must become the confirmed player cell")
         assertEquals(1, input.tapCount, "Map reveal must confirm the existing action, not dispatch a second tap")
     }
 

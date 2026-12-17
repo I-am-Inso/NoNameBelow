@@ -55,6 +55,7 @@ class GameAutomationEngine(
     private var pendingPlayerCell: GridPoint? = null
     private var pendingProgressAnchorCell: GridPoint? = null
     private var pendingSourcePlayerCell: GridPoint? = null
+    private var pendingSourceMapRevision: Long? = null
     private var pendingVerifyIntermediateProgress = false
     private var pendingActionStartedAtMillis: Long? = null
     private var pendingSinceMillis: Long? = null
@@ -112,6 +113,7 @@ class GameAutomationEngine(
         pendingPlayerCell = null
             pendingProgressAnchorCell = null
         pendingSourcePlayerCell = null
+        pendingSourceMapRevision = null
         pendingVerifyIntermediateProgress = false
         pendingActionStartedAtMillis = null
         pendingSinceMillis = null
@@ -158,6 +160,7 @@ class GameAutomationEngine(
         pendingPlayerCell = null
             pendingProgressAnchorCell = null
         pendingSourcePlayerCell = null
+        pendingSourceMapRevision = null
         pendingVerifyIntermediateProgress = false
         pendingActionStartedAtMillis = null
         pendingSinceMillis = null
@@ -229,6 +232,7 @@ class GameAutomationEngine(
                         pendingPlayerCell = null
             pendingProgressAnchorCell = null
                         pendingSourcePlayerCell = null
+        pendingSourceMapRevision = null
                         pendingVerifyIntermediateProgress = false
                         pendingActionStartedAtMillis = null
                         pendingSinceMillis = null
@@ -455,6 +459,7 @@ class GameAutomationEngine(
                 pendingPlayerCell = null
             pendingProgressAnchorCell = null
                 pendingSourcePlayerCell = null
+        pendingSourceMapRevision = null
                 pendingVerifyIntermediateProgress = false
                 pendingActionStartedAtMillis = null
                 pendingSinceMillis = null
@@ -592,10 +597,46 @@ class GameAutomationEngine(
         if (expectedCell != null) {
             val currentCell = observation.navigationProposal?.start
             val progressAnchorCell = pendingProgressAnchorCell
-            if (currentCell == expectedCell) {
+            val currentMapRevision = observation.navigationProposal?.mapRevision
+            val frontierRevealConfirmed =
+                lastTarget == GameTarget.MINIMAP_DESTINATION &&
+                    observation.state == GameState.FLOOR_MAP &&
+                    currentCell != null &&
+                    currentCell == progressAnchorCell &&
+                    pendingSourceMapRevision != null &&
+                    currentMapRevision != null &&
+                    currentMapRevision != pendingSourceMapRevision &&
+                    (observation.navigationProposal?.mapConfidence ?: 0f) >= 0.85f &&
+                    (observation.navigationProposal?.playerConfidence ?: 0f) >= 0.80f
+            if (frontierRevealConfirmed) {
+                val revision = requireNotNull(currentMapRevision)
+                pendingPlayerCell = null
+                pendingProgressAnchorCell = null
+                pendingSourcePlayerCell = null
+                pendingSourceMapRevision = null
+                pendingVerifyIntermediateProgress = false
+                pendingActionStartedAtMillis = null
+                pendingSinceMillis = null
+                val decision = navigationTracker.observe(currentCell, revision)
+                if (decision == NavigationProgressDecision.PAUSE) {
+                    halted = true
+                    return AutomationResult(
+                        observation,
+                        BotCommand.Pause("Не удалось подтвердить безопасное положение после раскрытия мини-карты"),
+                    )
+                }
+                events.record(
+                    AutomationEvent(
+                        "MOVEMENT_CONFIRMED",
+                        "Игрок достиг известной границы коридора $currentCell; мини-карта раскрыла новую область (revision $pendingSourceMapRevision→$revision)",
+                        now,
+                    ),
+                )
+            } else if (currentCell == expectedCell) {
                 pendingPlayerCell = null
             pendingProgressAnchorCell = null
                 pendingSourcePlayerCell = null
+        pendingSourceMapRevision = null
                 pendingVerifyIntermediateProgress = false
                 pendingActionStartedAtMillis = null
                 pendingSinceMillis = null
@@ -637,6 +678,7 @@ class GameAutomationEngine(
                         pendingPlayerCell = null
             pendingProgressAnchorCell = null
                         pendingSourcePlayerCell = null
+        pendingSourceMapRevision = null
                         pendingVerifyIntermediateProgress = false
                         pendingActionStartedAtMillis = null
                         pendingSinceMillis = null
@@ -846,6 +888,11 @@ class GameAutomationEngine(
             pendingPlayerCell = command.expectedPlayerCell
             pendingProgressAnchorCell = command.progressAnchorPlayerCell
             pendingSourcePlayerCell = command.sourcePlayerCell
+            pendingSourceMapRevision = if (command.target == GameTarget.MINIMAP_DESTINATION) {
+                observation.navigationProposal?.mapRevision
+            } else {
+                null
+            }
             pendingVerifyIntermediateProgress = command.verifyIntermediateProgress
             pendingActionStartedAtMillis = now
             pendingSinceMillis = now
