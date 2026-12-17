@@ -1,102 +1,166 @@
 package com.nonamebelow.bot.platform
 
-import com.sun.net.httpserver.HttpExchange
-import com.sun.net.httpserver.HttpServer
-import java.io.File
-import java.net.InetSocketAddress
+import java.io.BufferedInputStream
+import java.io.BufferedReader
+import java.io.Closeable
+import java.io.InputStreamReader
+import java.net.ServerSocket
+import java.net.Socket
+import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.util.Base64
 import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GitHubDiagnosticsUploaderTest {
     @Test
-    fun uploadsOneUniqueRunFileToTheDiagnosticsBranchWithBearerAuth() = withServer { server, baseUrl ->
-        val requestBody = StringBuilder()
+    fun uploadsOneUniqueRunFileToTheDiagnosticsBranchWithBearerAuth() {
         var requestPath = ""
         var authorization = ""
-        server.createContext("/") { exchange ->
-            if (exchange.requestMethod == "GET") {
-                respond(exchange, 404, "{}")
-            } else {
-                requestPath = exchange.requestURI.path
-                authorization = exchange.requestHeaders.getFirst("Authorization") ?: ""
-                requestBody.append(exchange.requestBody.bufferedReader().readText())
-                respond(exchange, 201, """{"content":{"path":"diagnostics/runs/run-123.jsonl"}}""")
+        var requestBody = ""
+        val server = LocalHttpServer { request ->
+            if (request.method == "GET") Response(404, "{}") else {
+                requestPath = request.path.substringBefore("?")
+                authorization = request.headers["authorization"] ?: ""
+                requestBody = request.body
+                Response(201, """{"content":{"path":"diagnostics/runs/run-123.jsonl"}}""")
             }
         }
         server.start()
-        val file = Files.createTempFile("run-123", ".jsonl").toFile().apply { writeText("{\"event\":\"BOT_STOPPED\"}\n") }
+        try {
+            val file = Files.createTempFile("run-123", ".jsonl").toFile().apply {
+                writeText("{\"event\":\"BOT_STOPPED\"}\n")
+            }
+            GitHubDiagnosticsUploader(server.baseUrl).upload(
+                file,
+                "run-123",
+                "github_pat_test_token_12345678901234567890",
+            )
 
-        GitHubDiagnosticsUploader(baseUrl).upload(file, "run-123", "github_pat_test_token_12345678901234567890")
-
-        assertEquals("/repos/I-am-Inso/NoNameBelow/contents/diagnostics/runs/run-123.jsonl", requestPath)
-        assertEquals("Bearer github_pat_test_token_12345678901234567890", authorization)
-        assertTrue(requestBody.toString().contains("\"branch\":\"bot-diagnostics\""))
-        assertTrue(requestBody.toString().contains(Base64.getEncoder().encodeToString(file.readBytes())))
-        file.delete()
+            assertEquals("/repos/I-am-Inso/NoNameBelow/contents/diagnostics/runs/run-123.jsonl", requestPath)
+            assertEquals("Bearer github_pat_test_token_12345678901234567890", authorization)
+            assertTrue(requestBody.contains("\"branch\":\"bot-diagnostics\""))
+            assertTrue(requestBody.contains(Base64.getEncoder().encodeToString(file.readBytes())))
+            file.delete()
+        } finally {
+            server.close()
+        }
     }
 
     @Test
-    fun recognizesAnAlreadyUploadedIdenticalRunAfterAnAmbiguousNetworkFailure() = withServer { server, baseUrl ->
+    fun recognizesAnAlreadyUploadedIdenticalRunAfterAnAmbiguousNetworkFailure() {
         val bytes = "{\"runId\":\"run-repeat\"}\n".toByteArray()
-        var putCount = 0
-        server.createContext("/") { exchange ->
-            if (exchange.requestMethod == "GET") {
+        val putCount = AtomicInteger()
+        val server = LocalHttpServer { request ->
+            if (request.method == "GET") {
                 val content = Base64.getEncoder().encodeToString(bytes)
-                respond(exchange, 200, """{"sha":"abc","content":"$content","encoding":"base64"}""")
+                Response(200, """{"sha":"abc","content":"$content","encoding":"base64"}""")
             } else {
-                putCount++
-                respond(exchange, 201, "{}")
+                putCount.incrementAndGet()
+                Response(201, "{}")
             }
         }
         server.start()
-        val file = Files.createTempFile("run-repeat", ".jsonl").toFile().apply { writeBytes(bytes) }
-
-        GitHubDiagnosticsUploader(baseUrl).upload(file, "run-repeat", "token")
-
-        assertEquals(0, putCount)
-        file.delete()
+        try {
+            val file = Files.createTempFile("run-repeat", ".jsonl").toFile().apply { writeBytes(bytes) }
+            GitHubDiagnosticsUploader(server.baseUrl).upload(file, "run-repeat", "token")
+            assertEquals(0, putCount.get())
+            file.delete()
+        } finally {
+            server.close()
+        }
     }
 
     @Test
-    fun classifiesServerErrorsAsRetryable() = withServer { server, baseUrl ->
-        server.createContext("/") { exchange -> respond(exchange, 503, "{}") }
+    fun classifiesServerErrorsAsRetryable() {
+        val server = LocalHttpServer { Response(503, "{}") }
         server.start()
-        val file = Files.createTempFile("run-retry", ".jsonl").toFile().apply { writeText("log") }
-
-        val failure = runCatching {
-            GitHubDiagnosticsUploader(baseUrl).upload(file, "run-retry", "token")
-        }.exceptionOrNull()
-
-        assertTrue(failure is GitHubUploadException)
-        assertTrue((failure as GitHubUploadException).retryable)
-        file.delete()
+        try {
+            val file = Files.createTempFile("run-retry", ".jsonl").toFile().apply { writeText("log") }
+            val failure = runCatching {
+                GitHubDiagnosticsUploader(server.baseUrl).upload(file, "run-retry", "token")
+            }.exceptionOrNull()
+            assertTrue(failure is GitHubUploadException)
+            assertTrue((failure as GitHubUploadException).retryable)
+            file.delete()
+        } finally {
+            server.close()
+        }
     }
 
     @Test
     fun rejectsRunIdsThatCouldChangeTheRemotePath() {
         val failure = runCatching {
-            GitHubDiagnosticsUploader("http://127.0.0.1").upload(File("unused"), "../other", "token")
+            GitHubDiagnosticsUploader("http://127.0.0.1").upload(java.io.File("unused"), "../other", "token")
         }.exceptionOrNull()
         assertTrue(failure is IllegalArgumentException)
     }
 
-    private fun withServer(block: (HttpServer, String) -> Unit) {
-        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        try {
-            block(server, "http://127.0.0.1:${server.address.port}")
-        } finally {
-            server.stop(0)
-        }
-    }
+    private data class Request(
+        val method: String,
+        val path: String,
+        val headers: Map<String, String>,
+        val body: String,
+    )
 
-    private fun respond(exchange: HttpExchange, status: Int, body: String) {
-        val bytes = body.toByteArray()
-        exchange.sendResponseHeaders(status, bytes.size.toLong())
-        exchange.responseBody.use { it.write(bytes) }
+    private data class Response(val status: Int, val body: String)
+
+    private class LocalHttpServer(private val respond: (Request) -> Response) : Closeable {
+        private val socket = ServerSocket(0)
+        val baseUrl: String = "http://127.0.0.1:${socket.localPort}"
+        private val thread = Thread {
+            while (!socket.isClosed) {
+                val client = try { socket.accept() } catch (_: Exception) { break }
+                client.use { handle(it) }
+            }
+        }
+
+        fun start() { thread.start() }
+
+        private fun handle(client: Socket) {
+            val input = BufferedInputStream(client.getInputStream())
+            val reader = BufferedReader(InputStreamReader(input, StandardCharsets.UTF_8))
+            val requestLine = reader.readLine() ?: return
+            val parts = requestLine.split(" ")
+            val headers = linkedMapOf<String, String>()
+            while (true) {
+                val line = reader.readLine() ?: break
+                if (line.isEmpty()) break
+                val separator = line.indexOf(':')
+                if (separator > 0) headers[line.substring(0, separator).lowercase()] = line.substring(separator + 1).trim()
+            }
+            val length = headers["content-length"]?.toIntOrNull() ?: 0
+            val bodyBytes = ByteArray(length)
+            var offset = 0
+            while (offset < length) {
+                val count = input.read(bodyBytes, offset, length - offset)
+                if (count < 0) break
+                offset += count
+            }
+            val response = respond(
+                Request(
+                    method = parts.getOrElse(0) { "" },
+                    path = parts.getOrElse(1) { "" },
+                    headers = headers,
+                    body = String(bodyBytes, 0, offset, StandardCharsets.UTF_8),
+                ),
+            )
+            val bytes = response.body.toByteArray(StandardCharsets.UTF_8)
+            val output = client.getOutputStream()
+            output.write(
+                "HTTP/1.1 ${response.status} Result\r\nContent-Type: application/json\r\n" +
+                    "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n"
+                    .toByteArray(StandardCharsets.UTF_8),
+            )
+            output.write(bytes)
+            output.flush()
+        }
+
+        override fun close() {
+            socket.close()
+            thread.join(1_000L)
+        }
     }
 }
