@@ -164,6 +164,24 @@ class SemanticDetectorResolutionTest {
             abs(expected.bounds.centerY - actual.bounds.centerY) <= 0.025f)
     }
 
+    @Test
+    fun bothSideDoorsRemainDistinctUnderWarmSpotlightsAt691x1536() {
+        val source = loadFrame("door-reference-5")
+        val illuminated = applyWarmSpotlights(source, listOf(144 to 1282, 960 to 1234))
+        val resized = resize(illuminated, width = 691, height = 1536)
+        val detections = DoorPassageAnalyzer().analyze(resized)
+            .filter { it.state == DoorPassageState.CLOSED_DOOR }
+
+        assertTrue("west side door must survive illumination and scaling: $detections", detections.any {
+            abs(it.bounds.centerX - 144f / source.width) <= 0.03f &&
+                abs(it.bounds.centerY - 1282f / source.height) <= 0.03f
+        })
+        assertTrue("east side door must survive illumination and scaling: $detections", detections.any {
+            abs(it.bounds.centerX - 960f / source.width) <= 0.03f &&
+                abs(it.bounds.centerY - 1234f / source.height) <= 0.03f
+        })
+    }
+
     private fun applyWarmSpotlights(
         source: ScreenFrame,
         centers: List<Pair<Int, Int>>,
