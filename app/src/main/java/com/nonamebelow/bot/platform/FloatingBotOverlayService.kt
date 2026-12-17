@@ -20,7 +20,6 @@ import android.view.View
 import android.view.WindowManager
 import java.io.File
 import android.widget.LinearLayout
-import android.widget.TextView
 import androidx.core.content.FileProvider
 import com.nonamebelow.bot.automation.AutomationEvent
 import com.nonamebelow.bot.automation.AutomationEventSink
@@ -270,7 +269,7 @@ class FloatingBotOverlayService : Service() {
             super.onDraw(canvas)
             val centerX = width / 2f
             val centerY = height / 2f
-            val buttonHalf = dp(8).toFloat()
+            val buttonHalf = dp(OverlayControlLayout.buttonBodySizeDp).toFloat() / 2f
             paint.style = Paint.Style.FILL
             paint.color = if (isEnabled) Color.argb(235, 48, 59, 82) else Color.argb(150, 70, 70, 70)
             canvas.drawRoundRect(
@@ -420,15 +419,6 @@ class FloatingBotOverlayService : Service() {
         val focusReady = ForegroundAppRuntime.isTargetForeground.value
         val hasForegroundPackage = ForegroundAppRuntime.latestExternalPackage.value != null
         val state = BotControlRuntime.state.value
-        val stateLabel = when {
-            state == BotRunState.RUNNING -> "Работает"
-            state == BotRunState.PAUSED && !focusReady -> "Пауза · вернись в игру"
-            state == BotRunState.PAUSED -> "Пауза"
-            !captureReady -> "Ожидает захвата"
-            !inputReady -> "Нет Accessibility"
-            !hasForegroundPackage -> "Открой игру"
-            else -> "Готов к запуску"
-        }
         toggleRunButton?.apply {
             icon = if (state == BotRunState.RUNNING) OverlayIcon.PAUSE else OverlayIcon.PLAY
             contentDescription = if (state == BotRunState.RUNNING) "Приостановить бота" else "Запустить или продолжить бота"
