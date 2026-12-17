@@ -6,7 +6,9 @@
 
 **Architecture:** A per-run logger writes a bounded, sanitized JSONL file. A Keystore-backed token store and GitHub Contents API uploader run through WorkManager with network constraints and retry. The overlay owns run lifecycle; Stop finalizes and queues the run but does not stop capture or the overlay.
 
-**Tech Stack:** Kotlin, Android SDK 35 / minSdk 26, Android Keystore AES-GCM, AndroidX WorkManager, HttpURLConnection, GitHub REST Contents API, JUnit.
+**Tech Stack:** Kotlin, Android SDK 35 / minSdk 26, Android Keystore AES-GCM, AndroidX WorkManager 2.12.0, HttpURLConnection, GitHub REST Contents API, JUnit.
+
+**Build policy:** every commit in this implementation must include `[no-apk]`; do not create or publish an APK.
 
 **Spec:** `docs/superpowers/specs/2026-12-17-persistent-run-logs-github-upload-design.md`
 
