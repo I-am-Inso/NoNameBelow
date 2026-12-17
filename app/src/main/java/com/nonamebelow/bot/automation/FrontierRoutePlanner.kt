@@ -9,6 +9,8 @@ import java.util.ArrayDeque
 data class NavigationRouteProposal(
     val goal: GridPoint,
     val path: List<GridPoint>,
+    val frontierCell: GridPoint = goal,
+    val minimapDestination: GridPoint? = null,
 ) {
     val nextStep: GridPoint? get() = path.getOrNull(1)
 }
@@ -37,14 +39,17 @@ object FrontierRoutePlanner {
         while (queue.isNotEmpty()) {
             val current = queue.removeFirst()
             if (current != start && current !in visited && isFrontier(grid, current, minimumConfidence)) {
-                val path = buildPath(previous, current)
-                if (best == null || path.size < best.path.size ||
-                    (path.size == best.path.size && comparePoints(current, best.goal) < 0)
-                ) {
-                    best = NavigationRouteProposal(current, path)
-                }
-                // BFS order guarantees no later goal can have a shorter path.
-                if (best.path.size == 2) break
+                val knownPath = buildPath(previous, current)
+                val destination = straightUnknownContinuation(grid, knownPath)
+                val path = if (destination == null) knownPath else knownPath + destination
+                val candidate = NavigationRouteProposal(destination ?: current, path, current, destination)
+                val candidateHasTarget = candidate.minimapDestination != null
+                val bestHasTarget = best?.minimapDestination != null
+                if (best == null || (candidateHasTarget && !bestHasTarget) ||
+                    (candidateHasTarget == bestHasTarget &&
+                        (path.size < best.path.size ||
+                            (path.size == best.path.size && comparePoints(candidate.goal, best.goal) < 0)))
+                ) best = candidate
             }
 
             for (offset in offsets) {
@@ -57,6 +62,18 @@ object FrontierRoutePlanner {
             }
         }
         return best
+    }
+
+    /** A single UNKNOWN terminal is allowed only as a straight continuation of a confirmed corridor. */
+    private fun straightUnknownContinuation(grid: NavigationGrid, path: List<GridPoint>): GridPoint? {
+        if (path.size < 3) return null
+        val previous = path[path.lastIndex - 1]
+        val frontier = path.last()
+        val dx = frontier.x - previous.x
+        val dy = frontier.y - previous.y
+        if (kotlin.math.abs(dx) + kotlin.math.abs(dy) != 1) return null
+        val destination = GridPoint(frontier.x + dx, frontier.y + dy)
+        return destination.takeIf { grid.classAt(it) == MinimapCellClass.UNKNOWN }
     }
 
     private fun isFrontier(grid: NavigationGrid, point: GridPoint, minimumConfidence: Float): Boolean =

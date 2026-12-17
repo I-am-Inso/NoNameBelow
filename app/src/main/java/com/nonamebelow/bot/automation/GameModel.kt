@@ -44,6 +44,7 @@ data class NavigationProposal(
     val routeCellClasses: List<MinimapCellClass> = emptyList(),
     val routeCellConfidences: List<Float> = emptyList(),
     val minimapDestinationCell: GridPoint? = null,
+    val frontierCell: GridPoint? = null,
     val sourceFrameTimestampMillis: Long = -1L,
 ) {
     init {
@@ -101,6 +102,7 @@ sealed interface BotCommand {
         val expectedPlayerCell: GridPoint? = null,
         val sourcePlayerCell: GridPoint? = null,
         val verifyIntermediateProgress: Boolean = false,
+        val alternateExpectedPlayerCell: GridPoint? = null,
         val semanticNodeId: String? = null,
     ) : BotCommand
 
