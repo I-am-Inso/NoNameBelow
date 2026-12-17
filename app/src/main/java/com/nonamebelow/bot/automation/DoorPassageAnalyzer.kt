@@ -326,16 +326,10 @@ class DoorPassageAnalyzer(
         }
 
         val baseScore = globalScore.coerceIn(-1f, 1f)
-        // Keep the established whole-template score as the baseline. A local
-        // illumination boost is accepted only when all six subregions contain
-        // consistent structure and the complete candidate already has reasonable
-        // global similarity. This avoids turning isolated wall/decorative patches
-        // into a door while preserving normal-light matches exactly.
-        if (validPatches != LOCAL_PATCH_COLUMNS * LOCAL_PATCH_ROWS) return baseScore
-        val localScore = localScoreSum / validPatches
-
         // A spotlight adds a smooth, spatially varying luminance field. Its low-frequency
         // gradient is removed patch-by-patch before comparing edge direction and layout.
+        // This path does not depend on grayscale patch variance, which may disappear
+        // when one part of the object is strongly illuminated.
         // The locked-door template is sampled at twice the linear resolution so the small
         // gold key emblem contributes real structure instead of being averaged away.
         if (globalScore < LOCAL_ILLUMINATION_MIN_GLOBAL_SCORE) {
@@ -368,7 +362,12 @@ class DoorPassageAnalyzer(
             return gradientScore.coerceIn(-1f, 1f)
         }
 
-        if (minimumPatchScore < MINIMUM_LOCAL_PATCH_SCORE) return baseScore
+        // In normal lighting retain the conservative grayscale/local-correlation
+        // gate unchanged. The gradient path is reserved for illumination failures.
+        if (validPatches != LOCAL_PATCH_COLUMNS * LOCAL_PATCH_ROWS ||
+            minimumPatchScore < MINIMUM_LOCAL_PATCH_SCORE
+        ) return baseScore
+        val localScore = localScoreSum / validPatches
 
         val illuminationAdjusted = globalScore * GLOBAL_SCORE_WEIGHT + localScore * LOCAL_SCORE_WEIGHT
         return maxOf(baseScore, illuminationAdjusted).coerceIn(-1f, 1f)
