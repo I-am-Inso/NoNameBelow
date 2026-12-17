@@ -186,35 +186,53 @@ class DoorPassageAnalyzer(
         val stepY = minOf(baseStep, (scaledHeight / template.sampleHeight).coerceAtLeast(2))
         val candidates = mutableListOf<RawMatch>()
 
+        fun consider(candidateX: Int, candidateY: Int): Float {
+            if (candidateX > lastX || candidateY > lastY) return Float.NEGATIVE_INFINITY
+            val centerX = candidateX + scaledWidth / 2
+            val centerY = candidateY + scaledHeight / 2
+            if (isInsideMinimap(frame, centerX, centerY)) return Float.NEGATIVE_INFINITY
+
+            val score = correlation(
+                frame, candidateX, candidateY, scaledWidth, scaledHeight, prepared, sampleBuffer,
+            )
+            if (score >= candidateScoreThreshold) {
+                val candidate = RawMatch(template, candidateX, candidateY, scaledWidth, scaledHeight, score)
+                // Deduplicate overlapping peaks before enforcing the per-template cap.
+                // This preserves spatially independent doors while retaining the best alignment.
+                val nearbyIndex = candidates.indexOfFirst {
+                    rawIntersectionOverUnion(it, candidate) >= OVERLAP_IOU
+                }
+                if (nearbyIndex >= 0) {
+                    if (score > candidates[nearbyIndex].score) candidates[nearbyIndex] = candidate
+                } else {
+                    candidates += candidate
+                }
+                if (candidates.size > MAX_MATCHES_PER_TEMPLATE) {
+                    val weakest = candidates.indices.minByOrNull { candidates[it].score }
+                    if (weakest != null) candidates.removeAt(weakest)
+                }
+            }
+            return score
+        }
+
         var y = region.top
         while (y <= lastY) {
             var x = region.left
             while (x <= lastX) {
-                val centerX = x + scaledWidth / 2
-                val centerY = y + scaledHeight / 2
-                if (isInsideMinimap(frame, centerX, centerY)) {
-                    x += stepX
-                    continue
-                }
-                val score = correlation(frame, x, y, scaledWidth, scaledHeight, prepared, sampleBuffer)
-                if (score >= candidateScoreThreshold) {
-                    val candidate = RawMatch(template, x, y, scaledWidth, scaledHeight, score)
-                    // Apply the same overlap rule used by final cross-template NMS
-                    // before enforcing the per-template candidate cap. A narrow side door
-                    // can otherwise contribute many vertically shifted peaks and crowd a
-                    // second, spatially independent door out of the top-N list.
-                    val nearbyIndex = candidates.indexOfFirst {
-                        rawIntersectionOverUnion(it, candidate) >= OVERLAP_IOU
-                    }
-                    if (nearbyIndex >= 0) {
-                        if (score > candidates[nearbyIndex].score) candidates[nearbyIndex] = candidate
-                    } else {
-                        candidates += candidate
-                    }
-                    if (candidates.size > MAX_MATCHES_PER_TEMPLATE) {
-                        val weakest = candidates.indices.minByOrNull { candidates[it].score }
-                        if (weakest != null) candidates.removeAt(weakest)
-                    }
+                val score = consider(x, y)
+                // A coarse-grid window just below the acceptance floor is a near-miss:
+                // refine only its three half-step neighbours instead of quadrupling the
+                // scan density over the entire frame. This recovers sub-sample alignment
+                // under local illumination without lowering the candidate confidence floor.
+                if (
+                    score >= candidateScoreThreshold - REFINEMENT_SCORE_MARGIN &&
+                    score < candidateScoreThreshold
+                ) {
+                    val halfStepX = (stepX / 2).coerceAtLeast(1)
+                    val halfStepY = (stepY / 2).coerceAtLeast(1)
+                    consider(x + halfStepX, y)
+                    consider(x, y + halfStepY)
+                    consider(x + halfStepX, y + halfStepY)
                 }
                 x += stepX
             }
@@ -640,6 +658,7 @@ class DoorPassageAnalyzer(
         const val REFERENCE_HEIGHT = 2712f
         const val MAX_SCALE_AXIS_DELTA = 0.015f
         const val DEFAULT_SCAN_STEP = 16
+        const val REFINEMENT_SCORE_MARGIN = 0.08f
         const val CANDIDATE_SCORE_THRESHOLD = 0.78f
         const val CONFIRMED_SCORE_THRESHOLD = 0.81f
         const val MINIMUM_PATCH_VARIANCE = 2f

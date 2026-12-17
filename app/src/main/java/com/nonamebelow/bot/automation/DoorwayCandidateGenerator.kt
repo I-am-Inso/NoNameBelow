@@ -142,6 +142,25 @@ internal class DoorwayCandidateGenerator {
         val topSupport = horizontal.sum(topLeft, y, topRight, y + topHeight).toFloat() /
             ((topRight - topLeft) * topHeight).coerceAtLeast(1)
 
+        // Door openings in the reference set have a curved arch, not a flat lintel.
+        // Measure edge support along a shallow parabolic arch as well as the horizontal
+        // top band; the proposal stage should favour recall and leave discrimination to
+        // the downstream positive/negative classifier.
+        val archSpan = (topRight - topLeft).coerceAtLeast(1)
+        var archEdgeCount = 0
+        for (column in 0 until archSpan) {
+            val normalizedX = (column + 0.5f) / archSpan
+            val fromCenter = 2f * normalizedX - 1f
+            val curveY = y + (height * ARCH_RISE_FRACTION * fromCenter * fromCenter).roundToInt()
+            archEdgeCount += allEdges.sum(
+                topLeft + column, curveY - ARCH_EDGE_RADIUS,
+                topLeft + column + 1, curveY + ARCH_EDGE_RADIUS + 1,
+            )
+        }
+        val archSupport = archEdgeCount.toFloat() /
+            (archSpan * (ARCH_EDGE_RADIUS * 2 + 1)).coerceAtLeast(1)
+        val topGeometrySupport = maxOf(topSupport, archSupport)
+
         val bottomHeight = (height / 10).coerceAtLeast(1)
         val bottomSupport = horizontal.sum(
             topLeft, y + height - bottomHeight, topRight, y + height,
@@ -154,7 +173,7 @@ internal class DoorwayCandidateGenerator {
         val innerArea = ((innerRight - innerLeft) * (innerBottom - innerTop)).coerceAtLeast(1)
         val innerTexture = allEdges.sum(innerLeft, innerTop, innerRight, innerBottom).toFloat() / innerArea
 
-        return (pairedSides * SIDE_WEIGHT + topSupport * TOP_WEIGHT +
+        return (pairedSides * SIDE_WEIGHT + topGeometrySupport * TOP_WEIGHT +
             bottomSupport * BOTTOM_WEIGHT + innerTexture * TEXTURE_WEIGHT).coerceIn(0f, 1f)
     }
 
@@ -225,6 +244,8 @@ internal class DoorwayCandidateGenerator {
         private const val DOWNSAMPLE = 4
         private const val EDGE_THRESHOLD = 24
         private const val MIN_GEOMETRY_SCORE = 0.035f
+        private const val ARCH_RISE_FRACTION = 0.20f
+        private const val ARCH_EDGE_RADIUS = 1
         private const val SCAN_DIVISOR = 8
         private const val MIN_SCAN_STEP = 2
         private const val NMS_IOU = 0.25f
