@@ -71,7 +71,7 @@ class GameAutomationPolicy(
                 expectedPlayerCell = proposal.goal,
                 sourcePlayerCell = proposal.start,
                 verifyIntermediateProgress = true,
-                alternateExpectedPlayerCell = proposal.frontierCell,
+                alternateExpectedPlayerCell = proposal.frontierCell?.takeIf { it != proposal.start },
             )
         }
 
@@ -122,11 +122,28 @@ class GameAutomationPolicy(
 
         // Frontier mode: all traversed cells are WALKABLE; exactly one UNKNOWN terminal
         // is allowed, and it must continue the final corridor direction.
-        if (proposal.minimapDestinationCell != proposal.goal || cells.size < 4) return false
-        if (cells[cells.lastIndex - 1] != proposal.frontierCell) return false
+        if (proposal.minimapDestinationCell != proposal.goal) return false
         if (proposal.routeCellClasses.last() != MinimapCellClass.UNKNOWN || proposal.routeCellConfidences.last() != 0f) return false
         if (proposal.routeCellClasses.dropLast(1).any { it != MinimapCellClass.WALKABLE }) return false
         if (proposal.routeCellConfidences.dropLast(1).any { it < MinimapFrameAnalyzer.MINIMUM_GRID_CONFIDENCE }) return false
+
+        // If the player is already on the frontier, the route contains only start+terminal.
+        // Require a separately evidenced WALKABLE anchor directly behind it, and exactly one
+        // straight unknown continuation; never accept the player's current cell as arrival.
+        if (cells.size == 2) {
+            if (proposal.frontierCell != proposal.start) return false
+            val anchor = proposal.corridorAnchorCell ?: return false
+            if (proposal.corridorAnchorClass != MinimapCellClass.WALKABLE ||
+                proposal.corridorAnchorConfidence < MinimapFrameAnalyzer.MINIMUM_GRID_CONFIDENCE
+            ) return false
+            val frontier = cells.first()
+            val terminal = cells.last()
+            val dx = terminal.x - frontier.x
+            val dy = terminal.y - frontier.y
+            return kotlin.math.abs(dx) + kotlin.math.abs(dy) == 1 &&
+                anchor.x - frontier.x == -dx && anchor.y - frontier.y == -dy
+        }
+        if (cells.size < 4 || cells[cells.lastIndex - 1] != proposal.frontierCell) return false
         val previous = cells[cells.lastIndex - 2]
         val frontier = cells[cells.lastIndex - 1]
         val terminal = cells.last()

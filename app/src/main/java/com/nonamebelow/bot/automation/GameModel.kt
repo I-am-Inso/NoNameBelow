@@ -46,6 +46,7 @@ data class NavigationProposal(
     val minimapDestinationCell: GridPoint? = null,
     val frontierCell: GridPoint? = null,
     val corridorAnchorCell: GridPoint? = null,
+    val corridorAnchorClass: MinimapCellClass? = null,
     val corridorAnchorConfidence: Float = 0f,
     val sourceFrameTimestampMillis: Long = -1L,
 ) {

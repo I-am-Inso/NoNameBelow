@@ -269,6 +269,9 @@ class DungeonScreenRecognizer(
                     minimapDestinationCell = route.minimapDestination
                         ?: route.goal.takeIf { route.path.size - 1 >= MINIMAP_TRAVEL_MIN_STEPS },
                     frontierCell = route.frontierCell.takeIf { route.minimapDestination != null },
+                    corridorAnchorCell = route.corridorAnchorCell,
+                    corridorAnchorClass = route.corridorAnchorCell?.let { minimap.grid.classAt(it) },
+                    corridorAnchorConfidence = route.corridorAnchorCell?.let { minimap.grid.confidenceAt(it) } ?: 0f,
                     sourceFrameTimestampMillis = frame.capturedAtMillis,
                 )
             }
