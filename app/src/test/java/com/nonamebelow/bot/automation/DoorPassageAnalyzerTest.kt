@@ -21,7 +21,7 @@ class DoorPassageAnalyzerTest {
             it.label == "CLOSED_DOOR" || it.label == "KEY_LOCKED_DOOR" || it.label == "OPEN_PASSAGE"
         }
         positives.groupBy { it.frameId }.forEach { (frameId, annotations) ->
-            val detections = analyzer.analyze(loadFrame(frameId))
+            val remainingDetections = analyzer.analyze(loadFrame(frameId)).toMutableList()
             annotations.forEach { annotation ->
                 val expectedState = when (annotation.label) {
                     "CLOSED_DOOR" -> DoorPassageState.CLOSED_DOOR
@@ -30,7 +30,7 @@ class DoorPassageAnalyzerTest {
                 }
                 val toleranceX = maxOf(20f, (annotation.right - annotation.left) * 0.15f)
                 val toleranceY = maxOf(20f, (annotation.bottom - annotation.top) * 0.15f)
-                val matchingIndex = detections.indexOfFirst { detection ->
+                val matchingIndex = remainingDetections.indexOfFirst { detection ->
                     val centerX = detection.bounds.centerX * 1220f
                     val centerY = detection.bounds.centerY * 2712f
                     detection.state == expectedState &&
@@ -38,10 +38,10 @@ class DoorPassageAnalyzerTest {
                         centerY in (annotation.top - toleranceY)..(annotation.bottom + toleranceY)
                 }
                 assertTrue(
-                    "${annotation.id} (${annotation.label}) was not localized in its annotated source region; detections=$detections",
+                    "${annotation.id} (${annotation.label}) was not localized in its annotated source region; detections=$remainingDetections",
                     matchingIndex >= 0,
                 )
-                if (matchingIndex >= 0) detections.toMutableList().removeAt(matchingIndex)
+                if (matchingIndex >= 0) remainingDetections.removeAt(matchingIndex)
             }
         }
     }
