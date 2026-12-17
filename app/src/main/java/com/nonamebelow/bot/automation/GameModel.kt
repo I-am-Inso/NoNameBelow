@@ -26,7 +26,7 @@ data class DetectedTarget(
 
 enum class NavigationInputMode { MINIMAP_DESTINATION, GAME_FIELD_DIRECTION }
 
-/** A reachable frontier can be approached by a long minimap run or a local game-field direction. */
+/** A reachable frontier may be targeted on the minimap; the game field is a conservative fallback. */
 data class NavigationProposal(
     val start: GridPoint,
     val nextStep: GridPoint?,
@@ -106,7 +106,8 @@ sealed interface BotCommand {
         val expectedPlayerCell: GridPoint? = null,
         val sourcePlayerCell: GridPoint? = null,
         val verifyIntermediateProgress: Boolean = false,
-        val alternateExpectedPlayerCell: GridPoint? = null,
+        /** Last known frontier used only to measure intermediate progress, never as successful arrival. */
+        val progressAnchorPlayerCell: GridPoint? = null,
         val semanticNodeId: String? = null,
     ) : BotCommand
 

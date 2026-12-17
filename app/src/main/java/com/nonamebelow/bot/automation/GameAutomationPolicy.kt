@@ -48,7 +48,8 @@ class GameAutomationPolicy(
 
     private fun navigationDecision(observation: GameObservation): BotCommand {
         val proposal = observation.navigationProposal
-            ?: return BotCommand.Wait("Ожидание двух стабильных кадров с игроком на мини-карте")
+            ?: return confirmedDoorInteraction(observation)
+                ?: BotCommand.Wait("Ожидание двух стабильных кадров с игроком на мини-карте")
         if (!proposal.reachable) return BotCommand.Pause("Нет подтверждённого проходимого маршрута к цели")
         if (proposal.mapConfidence < 0.85f ||
             proposal.playerConfidence < 0.80f ||
@@ -71,21 +72,11 @@ class GameAutomationPolicy(
                 expectedPlayerCell = proposal.goal,
                 sourcePlayerCell = proposal.start,
                 verifyIntermediateProgress = true,
-                alternateExpectedPlayerCell = proposal.frontierCell?.takeIf { it != proposal.start },
+                progressAnchorPlayerCell = proposal.frontierCell?.takeIf { it != proposal.start },
             )
         }
 
-        val confirmedDoor = observation.target(GameTarget.DOOR_INTERACT, MINIMUM_CONFIRMED_DOOR_CONFIDENCE)
-        if (confirmedDoor != null) {
-            val nodeId = confirmedDoor.semanticNodeId
-                ?: return BotCommand.Pause("У двери отсутствует подтверждённая идентичность графа")
-            return BotCommand.Tap(
-                target = GameTarget.DOOR_INTERACT,
-                point = confirmedDoor.point,
-                expectedState = GameState.FLOOR_MAP,
-                semanticNodeId = nodeId,
-            )
-        }
+        confirmedDoorInteraction(observation)?.let { return it }
         val fieldPoint = proposal.targetPoint
             ?: return BotCommand.Pause("Не удалось вычислить безопасное направление на игровом поле")
         return BotCommand.Tap(
@@ -94,6 +85,19 @@ class GameAutomationPolicy(
             expectedState = GameState.MOVING,
             expectedPlayerCell = nextStep,
             sourcePlayerCell = proposal.start,
+        )
+    }
+
+    private fun confirmedDoorInteraction(observation: GameObservation): BotCommand? {
+        val confirmedDoor = observation.target(GameTarget.DOOR_INTERACT, MINIMUM_CONFIRMED_DOOR_CONFIDENCE)
+            ?: return null
+        val nodeId = confirmedDoor.semanticNodeId
+            ?: return BotCommand.Pause("У двери отсутствует подтверждённая идентичность графа")
+        return BotCommand.Tap(
+            target = GameTarget.DOOR_INTERACT,
+            point = confirmedDoor.point,
+            expectedState = GameState.FLOOR_MAP,
+            semanticNodeId = nodeId,
         )
     }
 
