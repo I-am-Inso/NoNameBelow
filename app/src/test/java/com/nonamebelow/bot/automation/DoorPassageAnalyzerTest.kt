@@ -233,17 +233,18 @@ class DoorPassageAnalyzerTest {
     }
 
     @Test
-    fun floorMapObservationCarriesSemanticEvidenceButNoAutomaticTapTarget() {
+    fun floorMapRecognizerDoesNotRunOrdinaryDoorDetectionOrCreateTapTargets() {
         val observation = kotlinx.coroutines.runBlocking {
             DungeonScreenRecognizer(doorPassageAnalyzer = analyzer)
                 .recognize(loadFrame("door-full-reference-0"))
         }
         assertTrue(observation.targets.isEmpty())
-        assertTrue(observation.semanticObservations.any { it.kind == SemanticNodeKind.DOOR && it.evidence.state == SemanticEvidenceState.CONFIRMED })
+        assertTrue(observation.semanticAnalysisPerformed)
+        assertTrue(observation.semanticObservations.none { it.kind == SemanticNodeKind.DOOR })
     }
 
     @Test
-    fun semanticAnalysisIsThrottledWithoutLosingTheNextIndependentObservation() {
+    fun liveSemanticScanThrottleDoesNotRunTheOrdinaryDoorDetector() {
         val recognizer = DungeonScreenRecognizer(doorPassageAnalyzer = analyzer)
         val frame = loadFrame("door-full-reference-0")
 
@@ -257,13 +258,11 @@ class DoorPassageAnalyzerTest {
             recognizer.recognize(frame.copy(capturedAtMillis = 1_400L))
         }
 
-        assertTrue(first.semanticObservations.any {
-            it.kind == SemanticNodeKind.DOOR && it.evidence.state == SemanticEvidenceState.CONFIRMED
-        })
-        assertTrue("semantic analyzers must skip frames inside the 400ms interval", tooSoon.semanticObservations.isEmpty())
-        assertTrue(afterInterval.semanticObservations.any {
-            it.kind == SemanticNodeKind.DOOR && it.evidence.state == SemanticEvidenceState.CONFIRMED
-        })
+        assertTrue(first.semanticAnalysisPerformed)
+        assertTrue("semantic analyzers must skip frames inside the 400ms interval", !tooSoon.semanticAnalysisPerformed)
+        assertTrue(afterInterval.semanticAnalysisPerformed)
+        assertTrue(first.semanticObservations.none { it.kind == SemanticNodeKind.DOOR })
+        assertTrue(afterInterval.semanticObservations.none { it.kind == SemanticNodeKind.DOOR })
     }
 
     @Test

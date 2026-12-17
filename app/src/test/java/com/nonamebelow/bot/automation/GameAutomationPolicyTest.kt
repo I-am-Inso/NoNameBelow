@@ -190,7 +190,7 @@ class GameAutomationPolicyTest {
         val tap = assertIs<BotCommand.Tap>(policy.decide(withDoor))
         assertEquals(GameTarget.MINIMAP_DESTINATION, tap.target)
         assertEquals(destination, tap.expectedPlayerCell)
-        assertEquals(frontier, tap.alternateExpectedPlayerCell)
+        assertEquals(frontier, tap.progressAnchorPlayerCell)
     }
 
     @Test
@@ -215,7 +215,7 @@ class GameAutomationPolicyTest {
         ))
         assertEquals(GameTarget.MINIMAP_DESTINATION, tap.target)
         assertEquals(destination, tap.expectedPlayerCell)
-        assertEquals(null, tap.alternateExpectedPlayerCell, "the current player cell must not count as arrival")
+        assertEquals(null, tap.progressAnchorPlayerCell, "the current player cell must not count as arrival")
     }
 
     @Test fun shortRouteKeepsGameFieldExplorationInputEvenWhenMinimapPointExists() {

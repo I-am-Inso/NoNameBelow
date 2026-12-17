@@ -1131,7 +1131,7 @@ class GameAutomationEngineTest {
     }
 
     @Test
-    fun minimapFrontierMovementAcceptsArrivalAtLastKnownCellBeforeReveal() = runBlocking {
+    fun minimapFrontierCellIsProgressOnlyUntilUnknownTerminalIsReached() = runBlocking {
         var now = 1_000L
         val start = GridPoint(1, 1)
         val frontier = GridPoint(3, 1)
@@ -1166,6 +1166,19 @@ class GameAutomationEngineTest {
             navigationProposal = NavigationProposal(
                 start = frontier, nextStep = null, goal = frontier, reachable = false,
                 mapConfidence = 0.95f, playerConfidence = 0.95f, targetConfidence = 0f, mapRevision = 2L,
+            ),
+        )
+        engine.process(frame(now))
+        assertTrue(events.any { it.name == "MOVEMENT_PROGRESS" })
+        assertTrue(events.none { it.name == "MOVEMENT_CONFIRMED" })
+        assertEquals(1, input.tapCount)
+
+        now += 2_000L
+        current = current.copy(
+            capturedAtMillis = now,
+            navigationProposal = NavigationProposal(
+                start = destination, nextStep = null, goal = destination, reachable = false,
+                mapConfidence = 0.95f, playerConfidence = 0.95f, targetConfidence = 0f, mapRevision = 3L,
             ),
         )
         engine.process(frame(now))
