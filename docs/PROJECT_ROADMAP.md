@@ -1,3 +1,17 @@
+## Актуальная контрольная точка — 2026-12-17 (narrow always-visible floating controls; exact-head CI pending)
+
+- **Repository / branch / PR:** \`I-am-Inso/NoNameBelow\`; \`fix/dungeon-entry-loading-and-overlay-safety\`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. No PR merged, closed or retargeted.
+- **Starting HEAD:** \`4cc804c90410693e4a3346a8108d87e5cb5dd15a\`; prior exact-head Push CI #1174 and PR CI #1175 both PASS (Kotlin Core Checks and Android Unit Tests).
+- **Change:** replace the wide/tall collapsed/expanded overlay with one always-visible horizontal panel. Two Start/Pause and Stop controls are 32×32 dp; visible bodies are 17×17 dp; upload status remains a text-free 8×8 dp red/green dot; a narrow draggable handle remains. Target panel geometry is 94×36 dp including padding. Screen label, status words, launcher and collapse affordance are removed.
+- **Tests:** \`OverlayPanelStateTest\` now checks control scaling and total panel dimensions. No game-recognition or navigation code changed.
+- **Implementation commits:** test-first \`3b9fdd32d391dd52ed6f163dc74e87e102a0391a\`; layout model \`7e8d9a75a36f0d0632e0d774cf4965410a3f79f1\`; overlay rendering \`6695c97d18c021e4eaa904f2a085c57e7b57cf9f\`; glyph sizing cleanup \`b2e4111dab6a4e2bc3a189aa359c54a22932dcf6\`.
+- **CI for final code/documentation HEAD:** pending; require both Push and PR workflows to pass before calling this change verified.
+- **APK / device / game:** every commit uses \`[no-apk]\`; no APK/release created. Not tested on a physical phone; the reduced 32 dp touch targets need a supervised usability check. No gameplay validation is implied.
+- **Existing log-upload limitation:** process-death recovery between Stop/finalization and queue scheduling remains a separate pending hardening item in the run-log plan; this visual change does not claim to close it.
+- **Next:** verify exact-head CI; then request separate authorization before building an APK for supervised device validation. Do not merge PR #10.
+ 
+---
+
 ## Актуальная контрольная точка — 2026-12-17 (persistent run logs: exporter order regression fix pending CI)
 
 - **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. No PR merged/closed/retargeted.
