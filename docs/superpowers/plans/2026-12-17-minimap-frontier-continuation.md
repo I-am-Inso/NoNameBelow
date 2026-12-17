@@ -59,8 +59,8 @@ Files: GameModel.kt, GameAutomationEngine.kt; test GameAutomationEngineTest.kt.
 - [ ] Add an optional alternate expected player cell to a tap command.
 - [ ] Confirm arrival at either the UNKNOWN terminal after reveal or the immediately preceding known frontier.
 - [ ] Calculate intermediate progress against the nearer of the two accepted endpoints.
-- [ ] Clear alternate expectation on success, timeout, stop, combat interruption and floor reset.
-- [ ] Test alternate arrival and ensure only one minimap tap is dispatched.
+- [x] Clear minimap source-revision state on success, timeout, stop, combat interruption and floor reset.
+- [x] Test frontier arrival after a changed map fingerprint and ensure only one minimap tap is dispatched.
 
 ### Task 4: Documentation and verification
 
@@ -70,3 +70,10 @@ Files: ADR-011, this spec/plan, PROJECT_ROADMAP.md, AI_AGENT_WORKFLOW.md.
 - [ ] Run the full Android unit-test suite and Kotlin core checks on the exact implementation HEAD.
 - [ ] Keep APK publication skipped.
 - [ ] Keep PR #9 and #10 OPEN/DRAFT; do not merge or close.
+
+## Movement postcondition implementation checkpoint — 2026-12-17
+
+- Implemented in commit `52e6e58020e7188e9821ab2bb02b55490e597461`; event-detail correction in `2dd313ef0801e8906925151c3e57809cad7278cc`.
+- The engine stores the minimap walkability fingerprint at dispatch. A player at the known frontier is confirmed only after a changed fingerprint and high-confidence FLOOR_MAP/player observations; unchanged-map frontier arrival remains progress only.
+- Regression test checks tracker state before and after reveal and verifies no duplicate tap.
+- Exact-head CI #1137/#1138 was running at this documentation checkpoint; Kotlin Core Checks PASS, Android Unit Tests pending. No APK or device/game verification.

@@ -1,5 +1,18 @@
 # Agent instructions — No Name Below Bot
 
+## Актуальная контрольная точка — 2026-12-17 (minimap frontier reveal confirmation)
+
+- **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. Do not merge, close, retarget or delete either PR without explicit user approval.
+- **Current implementation commits:** `52e6e58020e7188e9821ab2bb02b55490e597461` adds minimap-frontier reveal confirmation in `GameAutomationEngine.kt` and strengthens `GameAutomationEngineTest.kt`; `2dd313ef0801e8906925151c3e57809cad7278cc` preserves the source map revision in the event detail. Current branch HEAD at this checkpoint: `2dd313ef0801e8906925151c3e57809cad7278cc`.
+- **RED evidence:** exact test-only HEAD `903580dc11ac112b6333aae96d40c34a5cf11ec7`, PR CI #1134, completed FAILURE: 233 Android unit tests, one failure in `minimapFrontierArrivalRequiresMapRevealBeforeMovementIsConfirmed` at the expected assertion that movement should be confirmed after the reveal. Kotlin Core Checks passed.
+- **Root cause:** the engine tracked the expected UNKNOWN terminal and the known frontier, but only confirmed the terminal cell. It did not use the source map revision to recognize the ADR-011 alternative outcome: the player stops on the known frontier while newly revealed minimap terrain changes the walkability fingerprint.
+- **Implementation:** save `NavigationProposal.mapRevision` when dispatching `MINIMAP_DESTINATION`. Confirm the frontier only when the current state is `FLOOR_MAP`, the player is exactly on the stored frontier, the map fingerprint changed, and map/player confidence are at least 0.85/0.80. Update `NavigationProgressTracker` with the frontier as the confirmed player cell. The unchanged-map frontier remains intermediate progress; no second tap is sent. The map revision is a fingerprint of the minimap walkability classification, not a raw frame timestamp.
+- **Regression coverage:** the test proves unchanged-map frontier arrival is not success and does not advance confirmed navigation memory; a later changed map at the same frontier confirms movement and advances tracker memory without another tap.
+- **CI:** current exact-head PR CI #1138 (run `50113465092`) and push CI #1137 (run `50113451275`) are running. Kotlin Core Checks passed in both; Android Unit Tests are still running. Do not claim full CI PASS until completion.
+- **APK / device / game:** `[no-apk]`; no APK built or published. No physical-device or in-game verification for this change. The last verified game segment remains HOME → entry menu → loading → FLOOR_MAP. Full exploration and full dungeon completion remain unverified.
+- **Next:** obtain full exact-head CI results. If green, review the minimap navigation acceptance checklist and prepare a supervised frontier/reveal test; do not build an APK unless the user explicitly changes the no-APK instruction.
+
+
 ## Mandatory project-memory procedure
 
 Before doing any work in this repository, every AI agent MUST:
