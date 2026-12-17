@@ -1,0 +1,83 @@
+# Plan: persistent door recognition and bounded retry
+
+Spec: `docs/superpowers/specs/2026-12-17-persistent-door-recognition-design.md`
+
+## Global constraints
+
+- Work only on `fix/dungeon-entry-loading-and-overlay-safety`, PR #10 stays OPEN/DRAFT, do not merge/close/retarget.
+- Preserve Kotlin/Android, CPU-only on-device processing, MediaProjection and AccessibilityService.
+- Do not lower global thresholds blindly or use brightness/color as a door identity signal.
+- Preserve two-frame authorization, current-frame coordinates, key-lock exclusion, combat cancellation, fresh passage postcondition, floor-local memory and emergency Stop.
+- Original screenshots remain under docs research/test fixtures and must not enter APK assets.
+- User requirement: every new frame is analyzed; an attempted door remains an unresolved objective until resolved, safely retried, or explicitly paused.
+
+## Task 1 — detector failure root cause and regression
+1. Read the exact failing CI output for commit `35d910c`; reproduce the failure in the existing test `ordinaryDoorTemplatesRemainRecognizableUnderLocalizedWarmSpotlights`.
+2. Inspect all seven door fixtures, template bounds/IDs, scan geometry, and false-positive detections under the failing spotlight.
+3. Add focused negative assertions for the wrong-region candidate and ensure open arch, key lock, minimap and warm background do not become ordinary doors.
+4. Run the focused test and record the expected RED before production changes.
+
+Expected: the test demonstrates the exact illumination false negative and any false-positive collision, not merely a threshold miss.
+
+## Task 2 — robust local door matching
+1. Implement the smallest evidence-backed adjustment to the existing detector. Prefer local structural/gradient evidence and per-patch normalization with conservative all-patch constraints; retain the global score as a guard.
+2. Ensure a local warm spotlight cannot shift the accepted detection to another region or promote unrelated warm scenery.
+3. Preserve template IDs and normalized geometry for side/bright doors and the key-lock priority.
+4. Add/extend synthetic transformations for spotlight offsets, warm/cool tint, exposure/gamma and partial shadow only where they model the observed game lighting.
+5. Run all detector/resolution tests.
+
+Expected: all positive door fixtures remain in their annotated regions at native and half resolution; locked/open/hard-negative fixtures remain non-actionable.
+
+## Task 3 — persistent door lifecycle tests (RED first)
+1. Extend `GameAutomationEngineTest` with a scenario where the door remains closed after the first tap.
+2. Assert no immediate duplicate tap, two distinct post-tap closed-door frames are required, and a retry occurs only after the deadline/cooldown.
+3. Assert the retry uses the latest frame's point, not the first tap's point.
+4. Assert no more than three total attempts; after the limit, the engine pauses and emits a reasoned event.
+5. Keep the existing successful passage, pre-tap passage rejection, side-door sequencing, combat interruption and new-floor reset tests green.
+6. Add cases where the door becomes ambiguous/disappears or a lock is recognized: no retry; safe wait/pause.
+7. Distinguish a completed empty semantic scan from a frame skipped by the 400 ms throttle; only completed scans can confirm presence or absence.
+
+Expected: tests fail against the current one-shot/halt behavior before the engine is changed.
+
+## Task 4 — implement persistent bounded lifecycle
+1. Replace the permanent "attempted means forgotten" behavior with floor-local per-door attempt state.
+2. Keep pending door state active while the engine observes every fresh FLOOR_MAP frame.
+3. Resolve only from a new nearby passage with two independent post-tap frames.
+4. On timeout, retry only when the same ordinary closed door is reconfirmed on two consecutive distinct completed semantic scans after the tap; a completed scan without the door resets the positive count, while a throttled frame changes neither count. Otherwise halt safely.
+5. Enforce cooldown and three-attempt ceiling, preserve latest frame coordinates, and clear retry state only on confirmed resolution/new floor.
+6. Combat cancels the in-flight attempt but does not mark the door resolved; after combat, require fresh map/door evidence before retry.
+7. Keep door priority over frontier movement and ensure Stop cancels pending input.
+
+Expected: all lifecycle tests pass; no unbounded taps, stale coordinate use, retry from retained graph evidence, or automatic continuation after uncertainty.
+
+## Task 5 — verification and repository record
+1. Run Kotlin core checks, focused detector/engine tests, full Android unit tests and debug APK build through CI.
+2. Inspect full diff and workflow logs. Fix any failure with test-first changes.
+3. Update ADR-009 to document retry policy and revised postcondition lifecycle.
+4. Update `docs/PROJECT_ROADMAP.md` and `docs/AI_AGENT_WORKFLOW.md` to correct stale checkpoints and record exact commit, PR, CI, APK/hash, device/game status, limitations and next step.
+5. Publish APK only after CI PASS for the exact source commit. Do not merge PR #10.
+
+Expected: CI PASS on exact head; APK artifact/release and SHA-256 recorded if CI publishes; phone/game status explicitly remains untested until user verifies it.
+
+## Review focus
+
+- Can an ordinary door be retried if it remains closed without causing rapid repeated taps?
+- Can old pre-tap evidence accidentally confirm a passage or authorize a retry?
+- Are lock/open/ambiguous states guaranteed not to be tapped?
+- Does every retry use a fresh frame and current target geometry?
+- Can a small coordinate shift create a second door identity and evade the attempt cap?
+- Does combat, pause/resume, floor change and emergency Stop preserve safe semantics?
+- Do illumination invariance changes create false positives on warm scenery or the open arch?
+
+## Detector correction checkpoint — 2026-12-17
+
+The first CI run on the persistent-door branch exposed two detector regressions (2/217 tests): localized warm spotlight false negative and loss of the east side door at 691×1536. The correction currently committed is:
+
+- Independent horizontal and vertical scan strides derived from scaled template width/height using 12 divisions (minimum 2 px).
+- Local illumination matching uses a 2×3 grid of larger patches to retain spatial structure after downscaling and reduce sensitivity to smooth light gradients.
+- The illumination fallback still requires every local patch; current floors are global 0.60, local mean 0.82 and minimum patch 0.62. The normal candidate/confirmed action thresholds remain 0.78/0.81.
+- Candidate peak retention increased from 4 to 8 per template so multiple spatially distinct peaks are not prematurely discarded.
+- Added a combined regression test for both side doors under warm spotlights at 691×1536. Existing wall, lock, open-arch and bright-door negatives/positives remain in the suite.
+
+Commits: test `3a05a575beed0a5f830e6cb442539f8c9431fb58`; implementation `1ef53b413a81a4644155e941bfac7c9c6b8b253b`. CI #1023 was still executing Android unit tests at the time of the implementation checkpoint; check the latest HEAD run after documentation commits. No APK is to be created.
+

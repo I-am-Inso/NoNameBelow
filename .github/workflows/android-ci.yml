@@ -1,0 +1,105 @@
+name: Android CI
+
+on:
+  push:
+    branches: ["main", "work/**", "feature/**", "fix/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Unit tests and optional debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK packages
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle 8.11.1
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
+
+      - name: Run Kotlin core checks
+        run: bash tools/run-core-tests.sh
+
+      - name: Run Android unit tests
+        run: gradle --no-daemon testDebugUnitTest
+
+      - name: Print Android unit test failure details
+        if: failure()
+        shell: bash
+        run: |
+          python - <<'PY'
+          import glob
+          import xml.etree.ElementTree as ET
+
+          for report in glob.glob("app/build/test-results/testDebugUnitTest/*.xml"):
+              root = ET.parse(report).getroot()
+              for case in root.iter("testcase"):
+                  failure = case.find("failure")
+                  if failure is None:
+                      failure = case.find("error")
+                  if failure is None:
+                      continue
+                  print(f"FAILED {case.attrib.get('classname')}::{case.attrib.get('name')}")
+                  print(failure.attrib.get("message", ""))
+                  print(failure.text or "")
+          PY
+
+      - name: Decide whether this commit should create an APK
+        id: apk_policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            COMMIT_MESSAGE="$(gh api "repos/$GITHUB_REPOSITORY/commits/$PR_HEAD_SHA" --jq '.commit.message')"
+          else
+            COMMIT_MESSAGE="$(git log -1 --format=%B)"
+          fi
+          if grep -Fq '[no-apk]' <<< "$COMMIT_MESSAGE"; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build debug APK
+        if: steps.apk_policy.outputs.enabled == 'true'
+        run: gradle --no-daemon assembleDebug
+
+      - name: Publish APK directly as a GitHub pre-release asset
+        if: github.event_name != 'pull_request' && steps.apk_policy.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          TAG="ci-build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$TAG" app/build/outputs/apk/debug/app-debug.apk#NoNameBelowBot-debug.apk \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "NoNameBelowBot debug build ${GITHUB_RUN_NUMBER}" \
+            --notes "Automated debug APK. Source commit: ${GITHUB_SHA}" \
+            --prerelease
