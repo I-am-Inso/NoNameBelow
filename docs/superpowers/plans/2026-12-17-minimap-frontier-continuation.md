@@ -97,3 +97,29 @@ Files: ADR-011, this spec/plan, PROJECT_ROADMAP.md, AI_AGENT_WORKFLOW.md.
 - Engine/tracker coverage verified in `GameAutomationEngineTest` and `NavigationProgressTrackerTest`: second distinct frontier, movement timeout, intermediate progress followed by no-progress pause, combat interruption, repeated no-progress pause, and one-tap exact-cell reveal confirmation.
 - The planned corridor/frontier safety matrix is represented by existing tests; no duplicate test scaffolding was added. The exact-cell reveal regression is green in exact app-code CI #1143/#1144.
 - Remaining validation is physical: one supervised real-phone minimap tap, reveal confirmation, failed-path timeout, and JSONL evidence. No APK has been authorized or built.
+
+
+### Task 5: Per-floor deferred UNKNOWN minimap terminals
+
+**Files:**
+- Modify: `app/src/main/java/com/nonamebelow/bot/automation/NavigationProgressTracker.kt`
+- Modify: `app/src/main/java/com/nonamebelow/bot/automation/GameAutomationEngine.kt`
+- Modify: `app/src/main/java/com/nonamebelow/bot/automation/DungeonScreenRecognizer.kt`
+- Modify: `app/src/main/java/com/nonamebelow/bot/automation/MinimapFrameAnalyzer.kt`
+- Modify: `app/src/main/java/com/nonamebelow/bot/automation/FrontierRoutePlanner.kt`
+- Test: `NavigationProgressTrackerTest.kt`, `FrontierRoutePlannerTest.kt`, `GameAutomationEngineTest.kt`
+
+**Interfaces:**
+- `NavigationProgressTracker.deferredMinimapDestinations: Set<GridPoint>` returns an immutable snapshot.
+- `NavigationProgressTracker.deferMinimapDestination(destination: GridPoint)` remembers a timed-out UNKNOWN terminal without adding a failed directed edge.
+- `NavigationMemoryAwareRecognizer.updateDeferredMinimapDestinations(destinations: Set<GridPoint>)` is a default no-op extension, preserving existing recognizer implementations.
+- `MinimapFrameAnalyzer.analyze(..., deferredMinimapDestinations: Set<GridPoint> = emptySet())` passes the set to the planner.
+- `FrontierRoutePlanner.propose(..., deferredMinimapDestinations: Set<GridPoint> = emptySet())` excludes deferred cells only as UNKNOWN terminal destinations; it never changes their cell class.
+
+- [ ] **Step 1: Write failing tests.** Add `deferredMinimapDestinationsPersistAcrossMapRevisionsAndClearOnNewFloor`, `skipsDeferredUnknownTerminalAndChoosesAnotherStraightCorridor`, `doesNotReproposeDeferredUnknownTerminalWhenPlayerIsAlreadyAtFrontier`, and extend `minimapTimeoutClearsPendingActionAndAllowsFreshReplanWithoutResume` to assert timeout memory reaches the recognizer.
+- [ ] **Step 2: Run the exact-HEAD Android unit suite and confirm RED** on the missing deferred-memory behavior/API. Do not interpret a compiler failure as a behavioral test result; the implementation run must later show these same tests green.
+- [ ] **Step 3: Implement bounded per-floor memory** in the existing tracker. Preserve it across map revisions and pause/resume; clear it only on confirmed floor/run reset.
+- [ ] **Step 4: Propagate memory through the existing engine → recognizer → analyzer → planner path.** On the already-validated safe UNKNOWN-terminal timeout only, defer the exact destination and emit `MINIMAP_DESTINATION_DEFERRED`. Keep the cell UNKNOWN and do not add a failed edge.
+- [ ] **Step 5: Exclude deferred coordinates from terminal candidates.** Keep normal WALKABLE BFS and all geometry/confidence gates unchanged; allow other independent frontiers to win.
+- [ ] **Step 6: Run Kotlin core checks and the complete Android unit suite.** Expected: all tests pass; no APK steps run under `[no-apk]`.
+- [ ] **Step 7: Commit implementation and update roadmap with exact CI result, no APK, and no device/game test.**

@@ -1749,8 +1749,19 @@ class GameAutomationEngineTest {
         )
         val input = RecordingInput()
         val recordedEvents = mutableListOf<AutomationEvent>()
+        var deferredDestinationsSeenByRecognizer = emptySet<GridPoint>()
+        val recognizer = object : GameScreenRecognizer, NavigationMemoryAwareRecognizer {
+            override fun updateNavigationMemory(visitedCells: Set<GridPoint>, failedEdges: Set<NavigationEdge>) = Unit
+
+            override fun updateDeferredMinimapDestinations(destinations: Set<GridPoint>) {
+                deferredDestinationsSeenByRecognizer = destinations
+            }
+
+            override suspend fun recognize(frame: ScreenFrame): GameObservation =
+                current.copy(capturedAtMillis = frame.capturedAtMillis)
+        }
         val engine = GameAutomationEngine(
-            recognizer = GameScreenRecognizer { current },
+            recognizer = recognizer,
             policy = GameAutomationPolicy(),
             input = input,
             events = AutomationEventSink { recordedEvents += it },
@@ -1784,6 +1795,8 @@ class GameAutomationEngineTest {
         assertEquals(GameTarget.MINIMAP_DESTINATION, alternative.target)
         assertEquals(alternativeDestination, alternative.expectedPlayerCell)
         assertEquals(2, input.tapCount, "The fresh alternative may be tapped once; the expired destination must not be resent")
+        assertTrue(firstDestination in deferredDestinationsSeenByRecognizer)
+        assertTrue(recordedEvents.any { it.name == "MINIMAP_DESTINATION_DEFERRED" })
     }
 
 }

@@ -143,4 +143,46 @@ class FrontierRoutePlannerTest {
             FrontierRoutePlanner.propose(grid, GridPoint(0, 0), emptySet()),
         )
     }
+
+    @Test
+    fun skipsDeferredUnknownTerminalAndChoosesAnotherStraightCorridor() {
+        val grid = grid(listOf(
+            listOf(MinimapCellClass.BLOCKED, MinimapCellClass.BLOCKED, MinimapCellClass.BLOCKED, MinimapCellClass.BLOCKED, MinimapCellClass.BLOCKED),
+            listOf(MinimapCellClass.BLOCKED, MinimapCellClass.WALKABLE, MinimapCellClass.WALKABLE, MinimapCellClass.WALKABLE, MinimapCellClass.UNKNOWN),
+            listOf(MinimapCellClass.BLOCKED, MinimapCellClass.WALKABLE, MinimapCellClass.BLOCKED, MinimapCellClass.BLOCKED, MinimapCellClass.BLOCKED),
+            listOf(MinimapCellClass.BLOCKED, MinimapCellClass.WALKABLE, MinimapCellClass.WALKABLE, MinimapCellClass.WALKABLE, MinimapCellClass.UNKNOWN),
+            listOf(MinimapCellClass.BLOCKED, MinimapCellClass.BLOCKED, MinimapCellClass.BLOCKED, MinimapCellClass.BLOCKED, MinimapCellClass.BLOCKED),
+        ))
+        val deferred = GridPoint(4, 1)
+        val alternative = GridPoint(4, 3)
+
+        val proposal = FrontierRoutePlanner.propose(
+            grid = grid,
+            start = GridPoint(1, 1),
+            visited = setOf(GridPoint(1, 1)),
+            deferredMinimapDestinations = setOf(deferred),
+        )
+
+        assertEquals(alternative, proposal?.minimapDestination)
+        assertEquals(GridPoint(3, 3), proposal?.frontierCell)
+        assertEquals(MinimapCellClass.UNKNOWN, grid.classAt(deferred))
+        assertEquals(MinimapCellClass.UNKNOWN, grid.classAt(alternative))
+    }
+
+    @Test
+    fun doesNotReproposeDeferredUnknownTerminalWhenPlayerIsAlreadyAtFrontier() {
+        val grid = grid(listOf(
+            listOf(MinimapCellClass.WALKABLE, MinimapCellClass.WALKABLE, MinimapCellClass.UNKNOWN),
+        ))
+
+        val proposal = FrontierRoutePlanner.propose(
+            grid = grid,
+            start = GridPoint(1, 0),
+            visited = setOf(GridPoint(1, 0)),
+            deferredMinimapDestinations = setOf(GridPoint(2, 0)),
+        )
+
+        assertNull(proposal)
+        assertEquals(MinimapCellClass.UNKNOWN, grid.classAt(GridPoint(2, 0)))
+    }
 }
