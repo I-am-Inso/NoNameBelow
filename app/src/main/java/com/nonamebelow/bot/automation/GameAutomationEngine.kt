@@ -54,6 +54,7 @@ class GameAutomationEngine(
     private var pendingExpectedState: GameState? = null
     private var pendingPlayerCell: GridPoint? = null
     private var pendingProgressAnchorCell: GridPoint? = null
+    private var pendingFrontierRevealCell: GridPoint? = null
     private var pendingSourcePlayerCell: GridPoint? = null
     private var pendingSourceMapRevision: Long? = null
     private var pendingVerifyIntermediateProgress = false
@@ -112,6 +113,7 @@ class GameAutomationEngine(
         pendingExpectedState = null
         pendingPlayerCell = null
             pendingProgressAnchorCell = null
+            pendingFrontierRevealCell = null
         pendingSourcePlayerCell = null
         pendingSourceMapRevision = null
         pendingVerifyIntermediateProgress = false
@@ -159,6 +161,7 @@ class GameAutomationEngine(
         pendingExpectedState = null
         pendingPlayerCell = null
             pendingProgressAnchorCell = null
+            pendingFrontierRevealCell = null
         pendingSourcePlayerCell = null
         pendingSourceMapRevision = null
         pendingVerifyIntermediateProgress = false
@@ -231,6 +234,7 @@ class GameAutomationEngine(
                         input.cancelPendingAction()
                         pendingPlayerCell = null
             pendingProgressAnchorCell = null
+            pendingFrontierRevealCell = null
                         pendingSourcePlayerCell = null
         pendingSourceMapRevision = null
                         pendingVerifyIntermediateProgress = false
@@ -458,6 +462,7 @@ class GameAutomationEngine(
                 resetPostconditionRetries()
                 pendingPlayerCell = null
             pendingProgressAnchorCell = null
+            pendingFrontierRevealCell = null
                 pendingSourcePlayerCell = null
         pendingSourceMapRevision = null
                 pendingVerifyIntermediateProgress = false
@@ -597,6 +602,7 @@ class GameAutomationEngine(
         if (expectedCell != null) {
             val currentCell = observation.navigationProposal?.start
             val progressAnchorCell = pendingProgressAnchorCell
+            val frontierRevealCell = pendingFrontierRevealCell
             val currentProposal = observation.navigationProposal
             val currentMapRevision = currentProposal?.mapRevision
             val currentGrid = currentProposal?.gridSnapshot
@@ -608,7 +614,8 @@ class GameAutomationEngine(
                 lastTarget == GameTarget.MINIMAP_DESTINATION &&
                     observation.state == GameState.FLOOR_MAP &&
                     currentCell != null &&
-                    currentCell == progressAnchorCell &&
+                    frontierRevealCell != null &&
+                    currentCell == frontierRevealCell &&
                     pendingSourceMapRevision != null &&
                     currentMapRevision != null &&
                     currentMapRevision != pendingSourceMapRevision &&
@@ -621,6 +628,7 @@ class GameAutomationEngine(
                 val revision = requireNotNull(currentMapRevision)
                 pendingPlayerCell = null
                 pendingProgressAnchorCell = null
+            pendingFrontierRevealCell = null
                 pendingSourcePlayerCell = null
                 pendingSourceMapRevision = null
                 pendingVerifyIntermediateProgress = false
@@ -644,6 +652,7 @@ class GameAutomationEngine(
             } else if (currentCell == expectedCell) {
                 pendingPlayerCell = null
             pendingProgressAnchorCell = null
+            pendingFrontierRevealCell = null
                 pendingSourcePlayerCell = null
         pendingSourceMapRevision = null
                 pendingVerifyIntermediateProgress = false
@@ -686,6 +695,7 @@ class GameAutomationEngine(
                         val decision = navigationTracker.observe(currentCell, revision)
                         pendingPlayerCell = null
             pendingProgressAnchorCell = null
+            pendingFrontierRevealCell = null
                         pendingSourcePlayerCell = null
         pendingSourceMapRevision = null
                         pendingVerifyIntermediateProgress = false
@@ -896,6 +906,7 @@ class GameAutomationEngine(
             }
             pendingPlayerCell = command.expectedPlayerCell
             pendingProgressAnchorCell = command.progressAnchorPlayerCell
+            pendingFrontierRevealCell = command.frontierRevealPlayerCell
             pendingSourcePlayerCell = command.sourcePlayerCell
             pendingSourceMapRevision = if (command.target == GameTarget.MINIMAP_DESTINATION) {
                 observation.navigationProposal?.mapRevision
