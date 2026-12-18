@@ -38,8 +38,10 @@ internal class PlayerPositionContinuityGuard(
             )
         }
 
-        val maximumAllowed = snapToleranceCells +
-            ceil(elapsedMillis * maximumCellsPerSecond / MILLIS_PER_SECOND).toInt()
+        val maximumAllowed = minOf(
+            MAX_ALLOWED_DISPLACEMENT_CELLS,
+            snapToleranceCells + ceil(elapsedMillis * maximumCellsPerSecond / MILLIS_PER_SECOND).toInt(),
+        )
         return PlayerPositionContinuityDecision(
             accepted = displacement <= maximumAllowed,
             previousCell = origin,
@@ -65,6 +67,7 @@ internal class PlayerPositionContinuityGuard(
         const val MILLIS_PER_SECOND = 1_000.0
         const val DEFAULT_MAXIMUM_CELLS_PER_SECOND = 8.0
         const val DEFAULT_SNAP_TOLERANCE_CELLS = 2
+        const val MAX_ALLOWED_DISPLACEMENT_CELLS = 20
     }
 }
 
