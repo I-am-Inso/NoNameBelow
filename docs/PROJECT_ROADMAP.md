@@ -1,3 +1,15 @@
+## Актуальная контрольная точка — 2026-12-18 (minimap navigation reliability hardening plan)
+
+- **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. Do not merge, close or retarget either PR.
+- **Current code HEAD before this test-first checkpoint:** `f29aced7a3cf9bab6af68cc9c884d15efc55bf4f`. Entry-menu degraded-anchor correction is present in code; Push CI #1197 and PR CI #1198 were still running at the start of minimap hardening. Their result must be rechecked after this checkpoint; no APK is requested.
+- **New plan/spec:** `docs/superpowers/plans/2026-12-18-minimap-navigation-reliability-hardening.md` and `docs/superpowers/specs/2026-12-18-minimap-navigation-reliability-hardening-design.md`.
+- **Audit findings:** (1) when player start equals the frontier, policy drops the progress anchor, so revealing the exact terminal while player remains on the frontier cannot be confirmed; (2) minimap timeout leaves pending movement fields populated, so resume waits on an expired action; (3) no separate memory exists for unconfirmed minimap terminal attempts; (4) player-marker detector chooses the largest gold/violet component and derives confidence from area alone, then snaps within radius two.
+- **Test-first checkpoint:** added `minimapFrontierRevealIsConfirmedWhenPlayerStartsOnFrontier`; exact RED CI is pending. No production code changed for these navigation findings yet.
+- **Next:** confirm the new regression fails for the expected missing-confirmation reason, fix the current-frontier anchor, then add timeout/deferred-target regression before implementation.
+- **Device/game:** no minimap tap or navigation behavior is verified on the phone. No APK built/published. Full autonomous run remains unverified.
+
+---
+
 ## Актуальная контрольная точка — 2026-12-18 (dungeon-entry menu degraded-anchor recovery)
 
 - **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. Do not merge, close or retarget either PR without explicit user approval.

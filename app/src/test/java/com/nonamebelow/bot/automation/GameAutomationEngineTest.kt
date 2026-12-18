@@ -1131,6 +1131,104 @@ class GameAutomationEngineTest {
     }
 
     @Test
+    fun minimapFrontierRevealIsConfirmedWhenPlayerStartsOnFrontier() = runBlocking {
+        var now = 1_000L
+        val anchor = GridPoint(2, 1)
+        val frontier = GridPoint(3, 1)
+        val destination = GridPoint(4, 1)
+
+        fun grid(revision: Long, destinationWalkable: Boolean): NavigationGrid {
+            val width = 6
+            val height = 3
+            val classes = Array(width * height) { MinimapCellClass.UNKNOWN }
+            val confidences = FloatArray(width * height)
+            listOf(anchor, frontier).plus(if (destinationWalkable) listOf(destination) else emptyList()).forEach { cell ->
+                val index = cell.y * width + cell.x
+                classes[index] = MinimapCellClass.WALKABLE
+                confidences[index] = 0.90f
+            }
+            return NavigationGrid(width, height, classes, confidences, revision)
+        }
+
+        val initialProposal = NavigationProposal(
+            start = frontier,
+            nextStep = destination,
+            goal = destination,
+            reachable = true,
+            mapConfidence = 0.95f,
+            playerConfidence = 0.95f,
+            targetConfidence = 0.95f,
+            mapRevision = 1L,
+            targetPoint = NormalizedPoint(0.68f, 0.43f),
+            routeLength = 1,
+            minimapTargetPoint = NormalizedPoint(0.20f, 0.79f),
+            routeCells = listOf(frontier, destination),
+            routeCellClasses = listOf(MinimapCellClass.WALKABLE, MinimapCellClass.UNKNOWN),
+            routeCellConfidences = listOf(0.90f, 0f),
+            minimapDestinationCell = destination,
+            frontierCell = frontier,
+            corridorAnchorCell = anchor,
+            corridorAnchorClass = MinimapCellClass.WALKABLE,
+            corridorAnchorConfidence = 0.90f,
+            sourceFrameTimestampMillis = now,
+            gridSnapshot = grid(1L, destinationWalkable = false),
+        )
+        var current = GameObservation(
+            state = GameState.FLOOR_MAP,
+            stateConfidence = 0.95f,
+            targets = emptyList(),
+            capturedAtMillis = now,
+            frameWidth = 1220,
+            frameHeight = 2712,
+            navigationProposal = initialProposal,
+        )
+        val input = RecordingInput()
+        val events = mutableListOf<AutomationEvent>()
+        val tracker = NavigationProgressTracker()
+        val engine = GameAutomationEngine(
+            recognizer = GameScreenRecognizer { current },
+            policy = GameAutomationPolicy(),
+            input = input,
+            events = AutomationEventSink { events += it },
+            clockMillis = { now },
+            navigationTracker = tracker,
+        )
+        engine.start()
+
+        val dispatch = assertIs<BotCommand.Tap>(engine.process(frame(now)).command)
+        assertEquals(GameTarget.MINIMAP_DESTINATION, dispatch.target)
+        assertEquals(1, input.tapCount)
+
+        // The game reveals the requested terminal while the player remains on the
+        // known frontier. This is a valid success postcondition and must not require
+        // the player marker to enter the newly revealed cell.
+        now += 2_000L
+        current = current.copy(
+            capturedAtMillis = now,
+            navigationProposal = NavigationProposal(
+                start = frontier,
+                nextStep = null,
+                goal = frontier,
+                reachable = false,
+                mapConfidence = 0.95f,
+                playerConfidence = 0.95f,
+                targetConfidence = 0f,
+                mapRevision = 2L,
+                sourceFrameTimestampMillis = now,
+                gridSnapshot = grid(2L, destinationWalkable = true),
+            ),
+        )
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+
+        assertTrue(
+            "Revealing the exact requested terminal at the already-reached frontier must confirm movement",
+            events.any { it.name == "MOVEMENT_CONFIRMED" },
+        )
+        assertEquals(frontier, tracker.lastConfirmedPlayerCell)
+        assertEquals(1, input.tapCount, "Reveal confirmation must not dispatch a second minimap tap")
+    }
+
+    @Test
     fun minimapFrontierArrivalRequiresMapRevealBeforeMovementIsConfirmed() = runBlocking {
         var now = 1_000L
         val start = GridPoint(1, 1)
