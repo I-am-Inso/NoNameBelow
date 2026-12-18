@@ -42,7 +42,7 @@ class NavigationProgressTracker(
     val failedDirectedEdges: Set<NavigationEdge>
         get() = failedEdges.toSet()
 
-    /** UNKNOWN minimap terminals that timed out safely on this floor; not blocked edges. */
+    /** UNKNOWN minimap terminals suppressed after an attempted tap; not blocked edges. */
     val deferredMinimapDestinations: Set<GridPoint>
         get() = deferredTerminals.toSet()
 

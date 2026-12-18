@@ -76,6 +76,8 @@ class MinimapFrameAnalyzerTest {
         val result = MinimapFrameAnalyzer().analyze(withPassageBar)
 
         assertEquals(GridPoint(22, 23), result.playerCell)
+        assertEquals(1, result.playerMarkerCandidateCount)
+        assertEquals(false, result.playerMarkerAmbiguous)
     }
 
     @Test
@@ -87,6 +89,8 @@ class MinimapFrameAnalyzerTest {
 
         assertNull("Ambiguous minimap glyphs must not authorize movement", result.playerCell)
         assertNull(result.routeProposal)
+        assertEquals(2, result.playerMarkerCandidateCount)
+        assertEquals(true, result.playerMarkerAmbiguous)
     }
 
     private fun addGoldComponent(

@@ -321,9 +321,12 @@ class DungeonScreenRecognizer(
             floorCoverageEvidence = floorEvidence,
             semanticObservations = semanticScan.observations,
             semanticAnalysisPerformed = semanticScan.performed,
-            recognitionDiagnostics = if (homeCandidate) {
-                "home-candidate-suppressed badge=${features.floorBadgeTextLikeRatio} minimapGold=${features.minimapGoldRatio} hudGold=${features.hudGoldRatio}"
-            } else null,
+            recognitionDiagnostics = buildString {
+                if (homeCandidate) {
+                    append("home-candidate-suppressed badge=${features.floorBadgeTextLikeRatio} minimapGold=${features.minimapGoldRatio} hudGold=${features.hudGoldRatio} ")
+                }
+                append("minimap-player=${minimap?.playerCell} markerCandidates=${minimap?.playerMarkerCandidateCount ?: 0} markerAmbiguous=${minimap?.playerMarkerAmbiguous ?: false}")
+            },
         )
     }
 

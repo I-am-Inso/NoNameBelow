@@ -15,7 +15,7 @@ interface SemanticFloorSessionAwareRecognizer {
 
 interface NavigationMemoryAwareRecognizer {
     fun updateNavigationMemory(visitedCells: Set<GridPoint>, failedEdges: Set<NavigationEdge>)
-    /** UNKNOWN minimap terminals that timed out safely on the current floor. */
+    /** UNKNOWN minimap terminals suppressed after an attempted tap; they are not blocked. */
     fun updateDeferredMinimapDestinations(destinations: Set<GridPoint>) = Unit
     /** Clear recognizer-local cell/frontier state only after a confirmed new floor or run. */
     fun resetNavigationMemoryForNewFloor() = Unit
@@ -205,6 +205,19 @@ class GameAutomationEngine(
         postconditionRetryTarget = null
         postconditionRetryExpectedState = null
         postconditionRetryCount = 0
+    }
+
+    private fun clearPendingMovement() {
+        pendingExpectedState = null
+        pendingPlayerCell = null
+        pendingProgressAnchorCell = null
+        pendingFrontierRevealCell = null
+        pendingSourcePlayerCell = null
+        pendingSourceMapRevision = null
+        pendingVerifyIntermediateProgress = false
+        pendingActionStartedAtMillis = null
+        pendingSinceMillis = null
+        pendingSourceState = null
     }
 
     private fun manhattanDistance(a: GridPoint, b: GridPoint): Int =
@@ -718,6 +731,19 @@ class GameAutomationEngine(
                                 ) &&
                                 currentGrid.classAt(expectedCell) == MinimapCellClass.UNKNOWN
                         if (!canSafelyReplan) {
+                            // The exact UNKNOWN terminal was already tapped. Suppress it for
+                            // this floor even though the player's position is uncertain: this
+                            // prevents resume from blindly replaying the same destination.
+                            // It remains UNKNOWN (not BLOCKED), and no failed edge is inferred.
+                            navigationTracker.deferMinimapDestination(expectedCell)
+                            events.record(
+                                AutomationEvent(
+                                    "MINIMAP_DESTINATION_SUPPRESSED",
+                                    "destination=$expectedCell remains UNKNOWN; suppressed after an unverified attempt; player position is not confirmed",
+                                    now,
+                                ),
+                            )
+                            clearPendingMovement()
                             halted = true
                             val reason = "Цель мини-карты не подтверждена, а безопасная позиция игрока не доказана; бот остановлен"
                             events.record(AutomationEvent("MOVEMENT_TIMEOUT", reason, now))

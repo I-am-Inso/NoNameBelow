@@ -8,6 +8,8 @@ data class MinimapFrameAnalysis(
     val playerConfidence: Float,
     val routeProposal: NavigationRouteProposal?,
     val walkableCellCount: Int,
+    val playerMarkerCandidateCount: Int = 0,
+    val playerMarkerAmbiguous: Boolean = false,
 )
 
 /**
@@ -20,6 +22,18 @@ class MinimapFrameAnalyzer(
     private val blockSize: Int = 4,
     private val minimumWalkableRatio: Float = 0.35f,
 ) {
+    private data class MarkerCandidate(
+        val centerX: Float,
+        val centerY: Float,
+        val area: Int,
+    )
+
+    private data class MarkerSearchResult(
+        val marker: Triple<Float, Float, Float>?,
+        val candidateCount: Int,
+        val ambiguous: Boolean,
+    )
+
     init {
         require(blockSize >= 2)
         require(minimumWalkableRatio.isFinite() && minimumWalkableRatio in 0f..1f)
@@ -74,7 +88,8 @@ class MinimapFrameAnalyzer(
             mapRevision = fingerprint(walkable),
         )
 
-        val marker = locateBrightPlayerMarker(frame, region)
+        val markerSearch = locateBrightPlayerMarker(frame, region)
+        val marker = markerSearch.marker
         val playerCell = marker?.let { (centerX, centerY, _) ->
             nearestWalkableCell(
                 grid,
@@ -102,6 +117,8 @@ class MinimapFrameAnalyzer(
             playerConfidence = marker?.third ?: 0f,
             routeProposal = route,
             walkableCellCount = walkableCount,
+            playerMarkerCandidateCount = markerSearch.candidateCount,
+            playerMarkerAmbiguous = markerSearch.ambiguous,
         )
     }
 
@@ -134,13 +151,11 @@ class MinimapFrameAnalyzer(
     private fun locateBrightPlayerMarker(
         frame: ScreenFrame,
         region: PixelRegion,
-    ): Triple<Float, Float, Float>? {
+    ): MarkerSearchResult {
         val area = region.width * region.height
         val visited = BooleanArray(area)
         val queue = IntArray(area)
-        var bestArea = 0
-        var bestCenterX = 0f
-        var bestCenterY = 0f
+        val candidates = mutableListOf<MarkerCandidate>()
 
         for (startY in 0 until region.height) for (startX in 0 until region.width) {
             val start = startY * region.width + startX
@@ -183,15 +198,32 @@ class MinimapFrameAnalyzer(
             val boxHeight = maxY - minY + 1
             if (componentArea !in MIN_MARKER_AREA..MAX_MARKER_AREA) continue
             if (boxWidth > MAX_MARKER_EDGE || boxHeight > MAX_MARKER_EDGE) continue
-            if (componentArea > bestArea) {
-                bestArea = componentArea
-                bestCenterX = region.left + (minX + maxX) / 2f
-                bestCenterY = region.top + (minY + maxY) / 2f
-            }
+            // Closed-passage bars are elongated; the player glyph is compact.
+            val aspectRatio = maxOf(boxWidth, boxHeight).toFloat() / minOf(boxWidth, boxHeight)
+            if (aspectRatio > MAX_MARKER_ASPECT_RATIO) continue
+            val fillRatio = componentArea.toFloat() / (boxWidth * boxHeight)
+            if (fillRatio < MIN_MARKER_FILL_RATIO) continue
+
+            candidates += MarkerCandidate(
+                centerX = region.left + (minX + maxX) / 2f,
+                centerY = region.top + (minY + maxY) / 2f,
+                area = componentArea,
+            )
         }
-        if (bestArea == 0) return null
-        val confidence = (0.82f + bestArea / 600f * 0.13f).coerceIn(0.82f, 0.95f)
-        return Triple(bestCenterX, bestCenterY, confidence)
+
+        if (candidates.isEmpty()) return MarkerSearchResult(null, 0, false)
+        val ranked = candidates.sortedByDescending { it.area }
+        val best = ranked.first()
+        val ambiguous = ranked.size > 1 &&
+            ranked[1].area.toFloat() / best.area >= AMBIGUOUS_MARKER_AREA_RATIO
+        if (ambiguous) return MarkerSearchResult(null, ranked.size, true)
+
+        val confidence = (0.82f + best.area / 600f * 0.13f).coerceIn(0.82f, 0.95f)
+        return MarkerSearchResult(
+            marker = Triple(best.centerX, best.centerY, confidence),
+            candidateCount = ranked.size,
+            ambiguous = false,
+        )
     }
 
     private fun nearestWalkableCell(
@@ -242,6 +274,9 @@ class MinimapFrameAnalyzer(
         private const val MIN_MARKER_AREA = 8
         private const val MAX_MARKER_AREA = 2_000
         private const val MAX_MARKER_EDGE = 100
+        private const val MAX_MARKER_ASPECT_RATIO = 2.0f
+        private const val MIN_MARKER_FILL_RATIO = 0.12f
+        private const val AMBIGUOUS_MARKER_AREA_RATIO = 0.80f
         private const val WALKABLE_CONFIDENCE = 0.90f
         const val MINIMUM_GRID_CONFIDENCE = 0.85f
     }

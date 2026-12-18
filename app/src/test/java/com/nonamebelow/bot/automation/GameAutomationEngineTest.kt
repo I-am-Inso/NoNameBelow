@@ -1868,7 +1868,7 @@ class GameAutomationEngineTest {
             }
 
             override suspend fun recognize(frame: ScreenFrame): GameObservation {
-                val proposal = if (rawObservation.navigationProposal == null &&
+                val selectedProposal = if (rawObservation.navigationProposal == null &&
                     firstDestination in deferredDestinations
                 ) {
                     proposal(alternativeDestination, GridPoint(2, 1), frame.capturedAtMillis)
@@ -1877,12 +1877,13 @@ class GameAutomationEngineTest {
                 }
                 return rawObservation.copy(
                     capturedAtMillis = frame.capturedAtMillis,
-                    navigationProposal = proposal,
+                    navigationProposal = selectedProposal,
                 )
             }
         }
         val input = RecordingInput()
         val events = mutableListOf<AutomationEvent>()
+        val tracker = NavigationProgressTracker()
         val engine = GameAutomationEngine(
             recognizer = recognizer,
             policy = GameAutomationPolicy(),
@@ -1890,6 +1891,7 @@ class GameAutomationEngineTest {
             events = AutomationEventSink { events += it },
             clockMillis = { now },
             postconditionTimeoutMillis = 1_000L,
+            navigationTracker = tracker,
         )
         engine.start()
 
@@ -1911,6 +1913,8 @@ class GameAutomationEngineTest {
         assertEquals(alternativeDestination, alternative.expectedPlayerCell)
         assertEquals(2, input.tapCount, "Resume must replan from a fresh proposal, not wait on the expired destination")
         assertTrue(firstDestination in deferredDestinations)
+        assertTrue(firstDestination in tracker.deferredMinimapDestinations)
+        assertTrue(tracker.failedDirectedEdges.isEmpty())
         assertTrue(events.any { it.name == "MINIMAP_DESTINATION_SUPPRESSED" })
         assertTrue(events.any { it.name == "BOT_RESUMED" })
     }
