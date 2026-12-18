@@ -1,3 +1,15 @@
+## Актуальная контрольная точка — 2026-12-18 (automatic APK publication after PR CI)
+
+- **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. Both remain open; no merge, close or retarget was performed.
+- **Workflow change:** `.github/workflows/android-ci.yml` now checks out the exact PR head SHA, runs the existing Kotlin core checks and full Android unit tests, builds the debug APK when the commit message does not contain `[no-apk]`, and publishes a GitHub pre-release from the same PR run only after all preceding steps succeed. The release tag targets the exact PR head SHA, matching the source used for the APK.
+- **Security boundary:** PR APK publication is enabled only for same-repository pull requests. Fork PRs still receive validation/build behavior permitted by GitHub but do not receive write-token release publication. `workflow_dispatch` and main-branch release behavior remain available; feature PRs no longer require a manual dispatch.
+- **Duplicate CI:** feature branches remain validated through `pull_request` rather than adding a second full-suite `push` trigger. This preserves one full validation run per PR update.
+- **Commit:** workflow change `be1da9df6cf8b1548953d9b33df03723e1ba45ec`; documentation checkpoint is being added immediately after it. Exact-head CI for the final documentation HEAD is pending.
+- **APK/device/game:** no APK from this workflow change has yet been published; the new PR run must prove automatic release publication. No phone or in-game test has been performed. The latest known game validation remains HOME → entry menu → loading → FLOOR_MAP; minimap exploration and full dungeon completion remain unverified.
+- **Next:** inspect exact-head CI, confirm the Release asset and SHA-256 appear automatically, then provide the APK for supervised phone/game validation. Do not merge either PR without explicit approval.
+
+---
+
 ## Актуальная контрольная точка — 2026-12-18 (APK validation authorized; exact-head CI PASS)
 
 - **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. Neither PR was merged, closed or retargeted.
