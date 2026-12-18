@@ -1,13 +1,12 @@
 ## Актуальная контрольная точка — 2026-12-18 (separate minimap progress and reveal anchors)
 
 - Repository / branch / PR: `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT stacked on PR #9 OPEN/DRAFT. Never merge/close/retarget without explicit user approval.
-- Current HEAD: `253e549a51b672c39666da3383be31b0aada16d9`; code commits `4b4953c` and `253e549`, model/test checkpoint `7dc90b0` / `eb253ec`.
-- Root cause fixed in code but pending verification: movement-progress anchor and exact-frontier-reveal anchor were incorrectly conflated. Movement anchor stays null when player start equals frontier; separate reveal anchor permits confirmation only when the exact requested terminal becomes WALKABLE in a fresh changed-revision snapshot.
-- Exact-head Push CI #1213 and PR CI #1214 are pending/running. Previous HEAD #1207/#1208 failed 242/243 Android tests on the policy assertion. Do not claim PASS until both current runs pass.
-- No APK built/published; no phone/game test. No minimap movement or complete dungeon run is verified.
+- App-code HEAD: `54a179bf0f4e8869be59ec9b4b5a020c8fff1e32`; implementation commits `4b4953c`, `253e549`, constructor-compatibility commit `54a179b`; test/model checkpoint `7dc90b0` / `eb253ec`.
+- Root cause addressed in code: movement-progress and exact-frontier-reveal anchors are now separate. Movement anchor remains null when player start equals frontier; reveal anchor is used only when the exact requested terminal becomes WALKABLE in a fresh changed-revision snapshot.
+- CI #1221/#1222 were queued for the app-code HEAD; results pending. A following documentation-only commit triggers fresh exact-head CI. Previous HEAD #1207/#1208 failed 242/243 Android tests on the conflicting policy assertion. Do not claim PASS until both latest runs pass.
+- No APK built/published; no phone/game test. Minimap movement and complete dungeon run are unverified.
 - Next: inspect exact-head CI; if green, continue timeout cleanup and deferred terminal memory in the existing minimap reliability plan.
 
----
 
 ## Актуальная контрольная точка — 2026-12-17 (exact minimap destination reveal guard)
 
