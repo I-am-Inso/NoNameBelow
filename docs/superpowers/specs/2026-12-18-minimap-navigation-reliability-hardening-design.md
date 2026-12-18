@@ -22,7 +22,7 @@ Harden the existing minimap-first navigation loop so one failed pathfinding requ
 ### Movement action lifecycle
 
 - Keep one action at a time and retain exact-terminal reveal validation.
-- For a minimap frontier proposal, the progress anchor is always the last confirmed WALKABLE frontier, including when that cell is also the player's current start cell.
+- Keep movement-progress and frontier-reveal evidence separate. `progressAnchorPlayerCell` is the last confirmed frontier only when it differs from the player's current start; it must be null when start already equals frontier so the current cell is never counted as movement progress. A separate `frontierRevealPlayerCell` carries the validated frontier for the exact-terminal reveal postcondition, including when it equals start.
 - An unconfirmed minimap destination is stored separately from a physically failed WALKABLE edge. It is a deferred directed terminal attempt, not proof that the cell is a wall.
 - A deferred terminal is excluded from future UNKNOWN-terminal selection, but does not block BFS traversal through WALKABLE cells. It remains deferred across unrelated map revisions and pause/resume.
 - If fresh minimap evidence later classifies the exact destination as WALKABLE, the deferred attempt is cleared and the now-known route can be planned normally. A confirmed new floor/run clears all floor-local attempt memory.
@@ -52,7 +52,7 @@ Harden the existing minimap-first navigation loop so one failed pathfinding requ
 
 ## Acceptance criteria
 
-1. If the player is already at the frontier and the exact requested UNKNOWN terminal becomes WALKABLE while the player remains on the frontier, the existing minimap action is confirmed exactly once without a second tap.
+1. If the player is already at the frontier, `progressAnchorPlayerCell` remains null while `frontierRevealPlayerCell` identifies that frontier; if the exact requested UNKNOWN terminal becomes WALKABLE while the player remains there, the existing minimap action is confirmed exactly once without a second tap.
 2. A minimap destination timeout clears all pending-action fields; resume never waits on an expired action.
 3. A timed-out UNKNOWN terminal is remembered as a deferred directed attempt, not a physical wall edge, and is not selected again while still UNKNOWN.
 4. Deferred attempts survive unrelated map revisions and pause/resume; they clear only when that exact cell becomes WALKABLE or the floor/run resets.
