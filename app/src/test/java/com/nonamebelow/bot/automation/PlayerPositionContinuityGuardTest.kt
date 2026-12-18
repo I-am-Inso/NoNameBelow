@@ -54,6 +54,14 @@ class PlayerPositionContinuityGuardTest {
         assertEquals(1_000L, guard.confirmedAtMillis)
     }
 
+    @Test
+    fun longCaptureGapDoesNotAllowUnboundedPlayerTeleport() {
+        val guard = PlayerPositionContinuityGuard()
+        guard.confirm(GridPoint(24, 27), 1_000L)
+
+        assertFalse(guard.evaluate(GridPoint(21, 2), 54_633L).accepted)
+    }
+
     private fun assertEquals(expected: Any?, actual: Any?) {
         org.junit.Assert.assertEquals(expected, actual)
     }
