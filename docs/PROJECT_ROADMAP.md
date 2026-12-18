@@ -1,3 +1,17 @@
+## Актуальная контрольная точка — 2026-12-18 (minimap timeout recovery and player-marker localization; CI PASS, APK published)
+
+- **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. Both remain open; no merge, close or retarget was performed.
+- **Log root cause:** diagnostics on `bot-diagnostics` showed that minimap taps were dispatched. In run `64381d96-9c80-49de-8603-5ebfb9d78e5d`, the bot targeted `(38,26)` from `(33,26)`; a subsequent observation recorded progress to `(34,26)`, then the action timed out. The old recovery required the player to equal the original frontier `(37,26)`, so it paused instead of replanning from the confirmed intermediate WALKABLE cell. In run `1b3422b4-a698-4749-8dbb-6a30fd2c69c3`, no movement was confirmed and resume waited again on stale pending state. The logs do not distinguish bot input from manual touches, so the observed one-cell change is recorded as post-tap progress, not proof of causation.
+- **Code changes:** `GameAutomationEngine.kt` now clears timed-out pending state and can defer the exact UNKNOWN terminal and replan only from a fresh same-frame player cell that matches the last accepted progress cell and remains WALKABLE. Intermediate positions are allowed; missing/ambiguous/stale evidence still pauses. `MinimapFrameAnalyzer.kt` rejects the top-center compass without excluding all border markers. A narrow exception accepts the measured large diffuse `door-top-2` player glow (area 473, aspect 2.65, fill 0.13) while short dense gold bars remain negative. Detailed candidate diagnostics are opt-in for real-screenshot tests, not every phone frame.
+- **Regression coverage:** timeout/resume stale-state handling; partial-progress timeout → defer terminal → alternative corridor; synthetic compass hard negative; short solid gold passage-bar hard negative; all ten real minimap screenshot fixtures.
+- **Implementation HEAD:** `7446ffd8a73087e1de6e9a107676474551ad7732` on PR #10.
+- **Exact-head CI #1251:** run `50298983373` completed SUCCESS for that exact SHA. Kotlin Core Checks PASS; Android Unit Tests PASS; debug APK build PASS; GitHub pre-release publication PASS.
+- **APK:** release `ci-build-1251-1`; [direct APK download](https://github.com/I-am-Inso/NoNameBelow/releases/download/ci-build-1251-1/app-debug.apk); size 34,051,127 bytes; SHA-256 `9e29b7a2cf546b099eb3b4bc4dd8be99232a576490d4ddb252ad63628c6f70a3`.
+- **Limitations:** player confidence is still area-derived after shape/uniqueness gates; tied nearest-WALKABLE snap rejection is not fully calibrated. No gold closed-passage-bar detector is connected to live navigation; ADR-012 remains research/design only. No physical-phone or in-game test has been performed for this APK. CI PASS is not proof that the character now traverses a dungeon.
+- **Next:** install `ci-build-1251-1` and run one supervised minimap corridor attempt. Verify movement, partial-progress timeout recovery, selection of an alternative corridor, no repeated old tap, map reveal and JSONL events. Only then record device/game verification. Do not merge PR #9/#10 without explicit approval.
+
+---
+
 ## Контрольная точка — 2026-12-18 (user-approved APK build for verified current app HEAD)
 
 - **User request:** re-audit current branch and, if correct, build an APK. This authorizes building/publishing an APK for the current app source; it does not authorize merging PRs.

@@ -36,10 +36,11 @@ The user confirmed the game's actual interaction semantics: tapping a dark, unex
 
 ## Deferred UNKNOWN terminal memory — 2026-12-18
 
-9. When a `MINIMAP_DESTINATION` action times out and the existing fresh-frame/player-position/confidence gates prove that the player remains safely at the frontier while the exact destination is still UNKNOWN, remember that coordinate in a separate per-floor deferred-terminal set. Do not classify the cell as BLOCKED and do not add a failed directed edge. Exclude the coordinate only from future UNKNOWN terminal candidates; preserve other frontiers. Retain the memory across map revisions and pause/resume, and clear it only on a confirmed new floor or run reset.
+9. When a `MINIMAP_DESTINATION` action times out, defer the exact destination only when a fresh same-frame FLOOR_MAP proposal proves that the player remains at the last accepted progress cell (`pendingSourcePlayerCell`) and the current grid classifies that cell as WALKABLE with the existing confidence gate. The confirmed cell may be the original frontier or an intermediate WALKABLE cell reached along the attempted route; the player does not need to return to the original frontier. The exact destination must still be UNKNOWN. If player/map evidence is missing, stale, contradictory or non-WALKABLE, pause safely. Remember the coordinate in a separate per-floor deferred-terminal set. Do not classify the cell as BLOCKED and do not add a failed directed edge. Exclude the coordinate only from future UNKNOWN terminal candidates; preserve other frontiers. Retain the memory across map revisions and pause/resume, and clear it only on a confirmed new floor or run reset.
 
 Additional consequences:
 - The same timed-out UNKNOWN coordinate is not proposed again on the same floor.
+- After partial movement, a fresh confirmed intermediate WALKABLE player cell is a safe replanning origin; the original frontier is not required.
 - The UNKNOWN classification and zero walkability confidence remain unchanged.
 - If no alternative frontier is available, the planner returns no new minimap terminal and the existing conservative wait/pause behavior remains authoritative.
 - The set is naturally bounded by valid coordinates in the fixed 60×65 minimap grid.
