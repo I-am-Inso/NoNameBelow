@@ -116,10 +116,17 @@ Files: ADR-011, this spec/plan, PROJECT_ROADMAP.md, AI_AGENT_WORKFLOW.md.
 - `MinimapFrameAnalyzer.analyze(..., deferredMinimapDestinations: Set<GridPoint> = emptySet())` passes the set to the planner.
 - `FrontierRoutePlanner.propose(..., deferredMinimapDestinations: Set<GridPoint> = emptySet())` excludes deferred cells only as UNKNOWN terminal destinations; it never changes their cell class.
 
-- [ ] **Step 1: Write failing tests.** Add `deferredMinimapDestinationsPersistAcrossMapRevisionsAndClearOnNewFloor`, `skipsDeferredUnknownTerminalAndChoosesAnotherStraightCorridor`, `doesNotReproposeDeferredUnknownTerminalWhenPlayerIsAlreadyAtFrontier`, and extend `minimapTimeoutClearsPendingActionAndAllowsFreshReplanWithoutResume` to assert timeout memory reaches the recognizer.
-- [ ] **Step 2: Run the exact-HEAD Android unit suite and confirm RED** on the missing deferred-memory behavior/API. Do not interpret a compiler failure as a behavioral test result; the implementation run must later show these same tests green.
-- [ ] **Step 3: Implement bounded per-floor memory** in the existing tracker. Preserve it across map revisions and pause/resume; clear it only on confirmed floor/run reset.
-- [ ] **Step 4: Propagate memory through the existing engine → recognizer → analyzer → planner path.** On the already-validated safe UNKNOWN-terminal timeout only, defer the exact destination and emit `MINIMAP_DESTINATION_DEFERRED`. Keep the cell UNKNOWN and do not add a failed edge.
-- [ ] **Step 5: Exclude deferred coordinates from terminal candidates.** Keep normal WALKABLE BFS and all geometry/confidence gates unchanged; allow other independent frontiers to win.
-- [ ] **Step 6: Run Kotlin core checks and the complete Android unit suite.** Expected: all tests pass; no APK steps run under `[no-apk]`.
-- [ ] **Step 7: Commit implementation and update roadmap with exact CI result, no APK, and no device/game test.**
+- [x] **Step 1: Write failing tests.** Add `deferredMinimapDestinationsPersistAcrossMapRevisionsAndClearOnNewFloor`, `skipsDeferredUnknownTerminalAndChoosesAnotherStraightCorridor`, `doesNotReproposeDeferredUnknownTerminalWhenPlayerIsAlreadyAtFrontier`, and extend `minimapTimeoutClearsPendingActionAndAllowsFreshReplanWithoutResume` to assert timeout memory reaches the recognizer.
+- [x] **Step 2: Run the exact-HEAD Android unit suite and confirm RED** on the missing deferred-memory behavior/API. Do not interpret a compiler failure as a behavioral test result; the implementation run must later show these same tests green.
+- [x] **Step 3: Implement bounded per-floor memory** in the existing tracker. Preserve it across map revisions and pause/resume; clear it only on confirmed floor/run reset.
+- [x] **Step 4: Propagate memory through the existing engine → recognizer → analyzer → planner path.** On the already-validated safe UNKNOWN-terminal timeout only, defer the exact destination and emit `MINIMAP_DESTINATION_DEFERRED`. Keep the cell UNKNOWN and do not add a failed edge.
+- [x] **Step 5: Exclude deferred coordinates from terminal candidates.** Keep normal WALKABLE BFS and all geometry/confidence gates unchanged; allow other independent frontiers to win.
+- [x] **Step 6: Run Kotlin core checks and the complete Android unit suite.** Expected: all tests pass; no APK steps run under `[no-apk]`.
+- [x] **Step 7: Commit implementation and update roadmap with exact CI result, no APK, and no device/game test.**
+
+
+**Verification checkpoint — 2026-12-18**
+- Test-only RED: CI #1231 / run `50250221868` failed on the expected missing deferred-memory API references after Kotlin Core Checks passed.
+- Implementation: `f888e06e379d80029bf06ace59b6508ef9295cef`.
+- Exact-head GREEN: CI #1232 / run `50250667695`; Kotlin Core Checks PASS and Android Unit Tests PASS; Gradle `BUILD SUCCESSFUL in 8m 12s`. APK build/publication skipped.
+- Self-review: no critical or important code issues found. The timeout remains fail-closed without safe evidence; deferred cells remain UNKNOWN and do not become failed edges. No device/game verification.

@@ -1,3 +1,15 @@
+## Актуальная контрольная точка — 2026-12-18 (deferred UNKNOWN minimap terminal memory; exact-head CI PASS)
+
+- **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. Neither PR was merged, closed or retargeted.
+- **Test-first RED:** cumulative test-only commit `25f6367c386e7bb426161153e78b945feab1c15a`; PR CI #1231 (run `50250221868`) failed at `compileDebugUnitTestKotlin` only because the new deferred-memory API was not implemented yet: missing tracker methods/properties, recognizer update method, and planner/analyzer parameter. Kotlin Core Checks passed. This is the expected pre-implementation RED.
+- **Implementation:** `f888e06e379d80029bf06ace59b6508ef9295cef`. `NavigationProgressTracker` now stores a per-floor set of deferred UNKNOWN minimap terminals. Only the existing safely validated `MINIMAP_DESTINATION` timeout records the exact target; it remains UNKNOWN and is not recorded as a failed directed edge. The engine forwards a defensive snapshot through `NavigationMemoryAwareRecognizer` to `DungeonScreenRecognizer`, `MinimapFrameAnalyzer`, and `FrontierRoutePlanner`. The planner excludes deferred coordinates from UNKNOWN terminal candidates while retaining ordinary WALKABLE BFS and alternative frontier selection. Memory survives map revisions and pause/resume; confirmed floor/run reset clears it.
+- **Regression coverage:** tracker persistence/reset, pause/resume retention, planner alternative-corridor selection, no re-proposal at the current frontier, analyzer propagation without changing UNKNOWN classification, and engine timeout-to-recognizer propagation/event.
+- **Exact-head CI:** PR CI #1232 (run `50250667695`) for `f888e06` completed SUCCESS. Kotlin Core Checks PASS; Android Unit Tests PASS; Gradle reported `BUILD SUCCESSFUL in 8m 12s`. APK build and publication steps were skipped by `[no-apk]`.
+- **APK / device / game:** no APK was built or published for this change. Latest pre-existing release remains `ci-build-1197-1`, source `f29aced7a3cf9bab6af68cc9c884d15efc55bf4f`, APK SHA-256 `35d2abb3f36432f093488f94f5995acc9aedf90a7a0cbb2ae0caf753227c51ff`. No physical-phone or in-game test was performed; dungeon navigation and full completion remain unverified.
+- **Next:** request explicit approval before creating an APK, then perform a supervised phone test of a timed-out minimap terminal, selection of an alternative corridor, and absence of repeat taps. Do not merge either PR without approval.
+
+---
+
 ## Актуальная контрольная точка — 2026-12-18 (single CI suite per feature PR)
 
 - Repository / branch / PR: `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT stacked on PR #9 OPEN/DRAFT. No PR was merged, closed or retargeted.
@@ -274,22 +286,23 @@
 
 ## 6. GitHub и ветки
 
-## Current active development line (2026-12-15)
+## Current active development line (2026-12-18)
 
-- **One source repository:** `I-am-Inso/NoNameBelowBot`. Do not create parallel repositories.
+- **One source repository:** `I-am-Inso/NoNameBelow`. Do not create parallel repositories.
 - **Only active work branch:** `fix/dungeon-entry-loading-and-overlay-safety`. The repository default branch `work/android-capture-input-spike` is an older spike; always pass the active ref explicitly.
-- **Current branch / PR #10 head:** `b0056bf2d9c9b108d0732bdd64ecac6ad297669a`. Re-read the live branch and PR head before every write.
-- **Latest app-code commit:** `b0056bf2d9c9b108d0732bdd64ecac6ad297669a` corrects frontier input dispatch, removes the stationary-hold API and adds regression coverage. The decision is recorded in `docs/adr/ADR-008-game-field-frontier-tap.md`; the hybrid design and plan were updated in the same commit.
-- **TDD evidence:** test commit `101910b3edacf3b6a6365e8775744427c76ad1d2` requires a real frame-bound tap. CI #808 failed at the expected assertion because the old engine still dispatched the stationary hold. Implementation then changed the dispatch path.
-- **PR #9:** OPEN/DRAFT; navigation reliability predecessor; head `41c9bc303c936b9b7a8e499d442551e40b95492d`, base `feature/navigation-rework-diagnostics`. **PR #10:** OPEN/DRAFT; autonomous floor engine / dungeon-entry scope; head is the active SHA above, based on PR #9's head. These remain a deliberate stack in one repository. Do not merge, close, retarget or delete either without explicit user approval.
-- **Latest CI:** push [#812](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49582759290) and PR [#813](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49582782859) both **PASS** for exact SHA `b0056bf2d9c9b108d0732bdd64ecac6ad297669a`: Kotlin core checks, full Android unit tests and debug APK build.
-- **Latest published APK:** [`ci-build-812-1`](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-812-1), source `b0056bf2d9c9b108d0732bdd64ecac6ad297669a`, direct download [`app-debug.apk`](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-812-1/app-debug.apk), 33,384,603 bytes, SHA-256 `87c367ef85e25702dded7d3c6efbd93bf6252d26d6225088751e1e6c1c4a503a`. This APK is built and CI-verified, but has not yet been installed or tested on a physical phone/in the game.
-- **Last game-verified APK:** [`ci-build-655-1`](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-655-1), source `cb9d8820c8eac010427f79960b9b5f4a37b3ea74`, SHA-256 `ddcf768549b52b75b0996015630cdd2a9045a9dfc515f1c442d829be7e6e0521`; it verified HOME → entry menu → loading → FLOOR_MAP only.
-- **Movement contract:** `MAP_FRONTIER` is one detector-derived tap on the main game field; `MINIMAP_DESTINATION` is a tap only on a fresh, fully confirmed WALKABLE route inside the minimap ROI. The Android stationary-hold implementation was removed. Do not replace it with joystick dragging without evidence of the game's control model.
-- **Safety / FULL_CLEAR:** failed movement, timeout and generic no-progress remain failed attempts, never proof of a wall or closed door. A BLOCKED FRONTIER resolves only with typed `ConfirmedObstructionEvidence` from the same detector across two distinct source frames. FULL_CLEAR is not 100% map coverage; blocked required room/chest/stairs and uncertain objectives remain unresolved.
-- **Recognition boundary:** the live recognizer still does not produce room/passage/door/chest/stairs semantic observations or trustworthy frontier-exhaustion proof. Do not fabricate game fixtures; use representative positive and hard-negative gameplay evidence.
-- **Next validation target:** install `ci-build-812-1`; supervise one `MAP_FRONTIER` tap and allow the full 15-second postcondition window. Inspect JSONL for `GAME_FIELD_TAP`, `MOVEMENT_CONFIRMED`, `MOVEMENT_TIMEOUT` and player-cell changes. A tap dispatch or CI PASS is not proof of in-game movement.
+- **Latest app-code HEAD:** `f888e06e379d80029bf06ace59b6508ef9295cef`. The current PR branch may receive a documentation-only checkpoint commit after this app-code commit; re-read the live branch and PR head before every write.
+- **Latest app-code change:** per-floor deferred UNKNOWN minimap terminal memory. A safely validated `MINIMAP_DESTINATION` timeout is remembered separately from failed directed edges; the planner skips that coordinate as an UNKNOWN terminal without changing its UNKNOWN classification. Memory persists across map revisions and pause/resume and resets on confirmed new floor/run.
+- **TDD evidence:** cumulative test-only commit `25f6367c386e7bb426161153e78b945feab1c15a`; PR CI #1231 / run `50250221868` failed on expected missing deferred-memory API references. Implementation commit `f888e06e379d80029bf06ace59b6508ef9295cef` then passed the full exact-HEAD suite.
+- **PR #9:** OPEN/DRAFT; navigation reliability predecessor; head `41c9bc303c936b9b7a8e499d442551e40b95492d`, base `feature/navigation-rework-diagnostics`. **PR #10:** OPEN/DRAFT; autonomous floor engine / dungeon-entry scope, stacked on PR #9. Do not merge, close, retarget or delete either without explicit user approval.
+- **Latest app-code CI:** PR #1232 (run `50250667695`) **PASS** for exact SHA `f888e06e379d80029bf06ace59b6508ef9295cef`: Kotlin Core Checks and full Android Unit Tests. Gradle reported `BUILD SUCCESSFUL in 8m 12s`. APK build/publication were intentionally skipped with `[no-apk]`.
+- **Latest existing APK release:** [`ci-build-1197-1`](https://github.com/I-am-Inso/NoNameBelow/releases/tag/ci-build-1197-1), source `f29aced7a3cf9bab6af68cc9c884d15efc55bf4f`, [direct APK download](https://github.com/I-am-Inso/NoNameBelow/releases/download/ci-build-1197-1/app-debug.apk), SHA-256 `35d2abb3f36432f093488f94f5995acc9aedf90a7a0cbb2ae0caf753227c51ff`. This is an older build and does not contain the deferred-terminal implementation.
+- **Last game-verified APK:** [`ci-build-655-1`](https://github.com/I-am-Inso/NoNameBelow/releases/tag/ci-build-655-1), source `cb9d8820c8eac010427f79960b9b5f4a37b3ea74`, SHA-256 `ddcf768549b52b75b0996015630cdd2a9045a9dfc515f1c442d829be7e6e0521`; it verified HOME → entry menu → loading → FLOOR_MAP only.
+- **Movement contract:** `MAP_FRONTIER` is one detector-derived tap on the main game field; `MINIMAP_DESTINATION` is a tap only on a fresh, fully confirmed straight corridor continuation with one UNKNOWN terminal. Never repeat a timed-out UNKNOWN terminal on the same floor; never infer that it is BLOCKED.
+- **Safety / FULL_CLEAR:** failed movement, timeout and generic no-progress remain failed attempts, never proof of a wall or closed door. FULL_CLEAR is not 100% map coverage; blocked required room/chest/stairs and uncertain objectives remain unresolved.
+- **Device/game status:** no APK for `f888e06` was built; no physical-phone or in-game test has been run for this change. Minimap movement, alternative-corridor selection and full dungeon completion remain unverified.
+- **Next validation target:** request explicit approval before building an APK, then supervise one timed-out minimap terminal and verify that the next plan chooses another safe corridor without repeating the old tap. A CI PASS is not proof of in-game behavior.
 - Re-check this branch head before every write. Do not start work from old branches.
+
 
 ## 7. Проверка и формулировки статуса
 

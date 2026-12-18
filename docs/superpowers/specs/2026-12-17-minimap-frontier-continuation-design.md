@@ -25,6 +25,11 @@ The live planner returns a reachable WALKABLE frontier cell. The policy only use
 - Keep long known-WALKABLE minimap travel behavior. If no safe minimap target exists, use the existing game-field direction only when its fresh target is available; otherwise pause/wait.
 - Stop running the ordinary door/passage analyzer in the live navigation loop. Keep the analyzer source and its tests for future key-lock work. Chest analysis remains unchanged.
 
+
+## Deferred UNKNOWN terminal memory
+
+A timed-out UNKNOWN minimap destination may be deferred only after the engine's existing safe-timeout evidence gates prove a fresh FLOOR_MAP frame, the player remains at the confirmed frontier, the same-frame proposal is fresh and sufficiently confident, and the exact destination remains UNKNOWN. Store the coordinate separately from visited cells and failed directed edges. The planner excludes deferred coordinates from UNKNOWN terminal candidates without mutating their cell class or walkability confidence. The memory persists through map revisions and pause/resume, and clears only on a confirmed new floor or run reset. Other safe frontier candidates remain eligible; when none exist, the existing conservative wait/pause path remains in force.
+
 ## Goals
 
 - Minimap is the default exploration input surface, even for short connected corridors.
@@ -50,3 +55,4 @@ The live planner returns a reachable WALKABLE frontier cell. The policy only use
 6. Existing known-WALKABLE minimap travel, game-field fallback, combat interruption, pause/stop and no-progress protections remain green.
 7. Full Android unit-test suite and Kotlin core checks pass on the exact implementation HEAD.
 8. Phone/game behavior remains explicitly unverified until the supervised test is run.
+9. A safely timed-out UNKNOWN terminal is remembered per floor, excluded from later terminal proposals without changing UNKNOWN classification or failed-edge memory; alternative frontiers remain selectable, pause/resume preserves the set, and a confirmed floor/run reset clears it.

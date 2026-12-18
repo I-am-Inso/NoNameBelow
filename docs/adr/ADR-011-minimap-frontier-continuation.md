@@ -33,3 +33,17 @@ The user confirmed the game's actual interaction semantics: tapping a dark, unex
 - Required automated coverage: straight continuation, side/diagonal rejection, walls/unknown cells inside the known route, stale frame, short minimap route selection, both acceptable arrival cells, and preservation of known-route behavior.
 - Required device check: one short minimap frontier tap into a visibly connected dark corridor; observe player movement, door opening if present, map reveal and JSONL progress events.
 - No APK is to be published in this development slice.
+
+## Deferred UNKNOWN terminal memory — 2026-12-18
+
+9. When a `MINIMAP_DESTINATION` action times out and the existing fresh-frame/player-position/confidence gates prove that the player remains safely at the frontier while the exact destination is still UNKNOWN, remember that coordinate in a separate per-floor deferred-terminal set. Do not classify the cell as BLOCKED and do not add a failed directed edge. Exclude the coordinate only from future UNKNOWN terminal candidates; preserve other frontiers. Retain the memory across map revisions and pause/resume, and clear it only on a confirmed new floor or run reset.
+
+Additional consequences:
+- The same timed-out UNKNOWN coordinate is not proposed again on the same floor.
+- The UNKNOWN classification and zero walkability confidence remain unchanged.
+- If no alternative frontier is available, the planner returns no new minimap terminal and the existing conservative wait/pause behavior remains authoritative.
+- The set is naturally bounded by valid coordinates in the fixed 60×65 minimap grid.
+
+Additional verification:
+- Automated coverage verifies per-floor persistence/reset, pause/resume retention, alternative-corridor selection, analyzer propagation, and engine event/memory propagation.
+- A supervised physical-phone test is still required to establish the game's real pathfinding response. CI PASS does not establish in-game behavior.

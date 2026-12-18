@@ -1,3 +1,15 @@
+## Актуальная контрольная точка — 2026-12-18 (deferred UNKNOWN minimap terminal memory; exact-head CI PASS)
+
+- **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. Neither PR was merged, closed or retargeted.
+- **Test-first RED:** cumulative test-only commit `25f6367c386e7bb426161153e78b945feab1c15a`; PR CI #1231 (run `50250221868`) failed at `compileDebugUnitTestKotlin` only because the new deferred-memory API was not implemented yet: missing tracker methods/properties, recognizer update method, and planner/analyzer parameter. Kotlin Core Checks passed. This is the expected pre-implementation RED.
+- **Implementation:** `f888e06e379d80029bf06ace59b6508ef9295cef`. `NavigationProgressTracker` now stores a per-floor set of deferred UNKNOWN minimap terminals. Only the existing safely validated `MINIMAP_DESTINATION` timeout records the exact target; it remains UNKNOWN and is not recorded as a failed directed edge. The engine forwards a defensive snapshot through `NavigationMemoryAwareRecognizer` to `DungeonScreenRecognizer`, `MinimapFrameAnalyzer`, and `FrontierRoutePlanner`. The planner excludes deferred coordinates from UNKNOWN terminal candidates while retaining ordinary WALKABLE BFS and alternative frontier selection. Memory survives map revisions and pause/resume; confirmed floor/run reset clears it.
+- **Regression coverage:** tracker persistence/reset, pause/resume retention, planner alternative-corridor selection, no re-proposal at the current frontier, analyzer propagation without changing UNKNOWN classification, and engine timeout-to-recognizer propagation/event.
+- **Exact-head CI:** PR CI #1232 (run `50250667695`) for `f888e06` completed SUCCESS. Kotlin Core Checks PASS; Android Unit Tests PASS; Gradle reported `BUILD SUCCESSFUL in 8m 12s`. APK build and publication steps were skipped by `[no-apk]`.
+- **APK / device / game:** no APK was built or published for this change. Latest pre-existing release remains `ci-build-1197-1`, source `f29aced7a3cf9bab6af68cc9c884d15efc55bf4f`, APK SHA-256 `35d2abb3f36432f093488f94f5995acc9aedf90a7a0cbb2ae0caf753227c51ff`. No physical-phone or in-game test was performed; dungeon navigation and full completion remain unverified.
+- **Next:** request explicit approval before creating an APK, then perform a supervised phone test of a timed-out minimap terminal, selection of an alternative corridor, and absence of repeat taps. Do not merge either PR without approval.
+
+---
+
 # Agent instructions — No Name Below Bot
 
 ## Актуальная контрольная точка — 2026-12-18 (single CI suite per feature PR)
