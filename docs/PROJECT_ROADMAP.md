@@ -1,3 +1,16 @@
+## Актуальная контрольная точка — 2026-12-18 (separate minimap progress and reveal anchors; exact-head CI pending)
+
+- **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. No PR merged, closed or retargeted.
+- **Starting HEAD:** `057450b7cd10d3f367dd73037260147a235242d0`. Push CI #1207 and PR CI #1208 both failed at 242/243 Android tests; the policy regression expected `progressAnchorPlayerCell == null` when the player is already on the frontier.
+- **Root cause:** one field was used for two distinct postconditions. Movement progress must not use the player's current cell as an anchor, but exact-terminal reveal confirmation must be able to verify that the player remains at the already-reached frontier.
+- **Test/API checkpoint:** model field `frontierRevealPlayerCell` and regression assertion added in `7dc90b0` / `eb253ec`. The test-only CI attempt was cancelled by subsequent implementation pushes, so its isolated RED result is not claimed.
+- **Implementation:** `GameAutomationPolicy` restores the non-start-only movement anchor and sets a separate frontier reveal anchor. `GameAutomationEngine` stores and clears the reveal anchor independently and uses it only for exact requested-terminal reveal confirmation. Exact destination WALKABLE, fresh same-frame snapshot, changed map revision and confidence guards remain intact. Code commits: `4b4953c`, `253e549`.
+- **Current exact HEAD:** `253e549a51b672c39666da3383be31b0aada16d9`. Push CI #1213 and PR CI #1214 are queued/running; do not call this correction verified until both pass Kotlin Core Checks and the full Android unit suite.
+- **APK / device / game:** `[no-apk]`; no APK built or published. Not tested on a physical phone or in the game. The existing last verified game segment remains HOME → entry menu → loading → FLOOR_MAP; minimap movement and full dungeon completion remain unverified.
+- **Next:** verify exact-head CI. If green, continue the same minimap reliability plan with timeout cleanup and deferred directed terminal memory; do not build an APK in this work slice.
+
+---
+
 ## Актуальная контрольная точка — 2026-12-18 (minimap frontier anchor fix; exact-head CI pending)
 
 - **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. Neither PR was merged, closed or retargeted.
