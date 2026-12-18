@@ -328,6 +328,8 @@ class GameAutomationEngineTest {
     @Test
     fun resumePreservesVisitedCellsAndFailedDirectedEdges() = runBlocking {
         val tracker = NavigationProgressTracker()
+        val deferredDestination = GridPoint(3, 3)
+        tracker.deferMinimapDestination(deferredDestination)
         val engine = GameAutomationEngine(
             recognizer = GameScreenRecognizer { observation(GridPoint(1, 1), GridPoint(2, 1), NormalizedPoint(0.2f, 0.7f)) },
             policy = GameAutomationPolicy(),
@@ -347,6 +349,7 @@ class GameAutomationEngineTest {
 
         assertTrue(start in tracker.visitedCells)
         assertTrue(NavigationEdge(start, blocked) in tracker.failedDirectedEdges)
+        assertTrue(deferredDestination in tracker.deferredMinimapDestinations)
     }
 
     @Test
