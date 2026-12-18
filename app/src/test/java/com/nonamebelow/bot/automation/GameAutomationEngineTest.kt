@@ -1221,8 +1221,8 @@ class GameAutomationEngineTest {
         engine.process(frame(now))
 
         assertTrue(
-            "Revealing the exact requested terminal at the already-reached frontier must confirm movement",
             events.any { it.name == "MOVEMENT_CONFIRMED" },
+            "Revealing the exact requested terminal at the already-reached frontier must confirm movement",
         )
         assertEquals(frontier, tracker.lastConfirmedPlayerCell)
         assertEquals(1, input.tapCount, "Reveal confirmation must not dispatch a second minimap tap")
