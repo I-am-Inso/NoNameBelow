@@ -1,3 +1,15 @@
+## Актуальная контрольная точка — 2026-12-18 (remove duplicate CI suite for PR branches)
+
+- Repository / branch / PR: `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT stacked on PR #9 OPEN/DRAFT. No PR was merged, closed or retargeted.
+- Root cause: push and pull_request events both ran the full Android suite for the same branch. Workflow concurrency used `github.ref`, which differs between `refs/heads/<branch>` and `refs/pull/<number>/merge`; therefore the duplicate runs did not cancel one another.
+- Workflow change: add a lightweight `detect-open-pr` preflight. Push events for branches with an open PR skip the expensive build/test job; the pull_request event remains the single full validation. Push validation is preserved for branches without an open PR and for main. If the PR lookup fails, the workflow safely falls back to running push validation. Add read-only pull-request permission.
+- Concurrency now includes event type and normalized source branch, so a skipped push event cannot cancel the active PR run, while newer runs of the same event/branch still supersede older ones.
+- Existing duplicate CI #1223 (push) and #1224 (PR) were in progress on the previous HEAD `45d3658` when this change was prepared. Verify the new exact-HEAD PR run and confirm the push run skips `build-and-test`; do not claim CI PASS before that evidence.
+- No application source changes, APK build/publication, phone test, or game test in this workflow-only change. The previous app-code correction remains separate and minimap navigation/full dungeon completion remain unverified on-device.
+- Next: inspect the new push and PR runs; require the push preflight to detect PR #10 and skip the full suite, and the PR run to pass Kotlin Core Checks plus all Android unit tests.
+
+---
+
 ## Актуальная контрольная точка — 2026-12-18 (separate minimap progress and reveal anchors; exact-head CI pending)
 
 - **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. Neither PR was merged, closed or retargeted.

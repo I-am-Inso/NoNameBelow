@@ -8,14 +8,53 @@ on:
 
 permissions:
   contents: write
+  pull-requests: read
 
+# Keep push and PR runs in separate groups. The push preflight below skips
+# the expensive suite when that branch already has an open PR.
 concurrency:
-  group: android-ci-${{ github.ref }}
+  group: android-ci-${{ github.event_name }}-${{ github.event.pull_request.head.ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
+  detect-open-pr:
+    name: Detect whether push already has an open PR
+    runs-on: ubuntu-latest
+    outputs:
+      has_open_pr: ${{ steps.lookup.outputs.has_open_pr }}
+    steps:
+      - name: Skip duplicate push validation when branch already has an open PR
+        id: lookup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" != "push" ]]; then
+            echo "has_open_pr=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if ! PR_COUNT="$(gh api "repos/$GITHUB_REPOSITORY/pulls" \
+            -f state=open \
+            -f head="$GITHUB_REPOSITORY_OWNER:$GITHUB_REF_NAME" \
+            --jq 'length')"; then
+            echo "::warning::Could not check for an open PR; running push validation as a safe fallback."
+            echo "has_open_pr=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          if [[ "$PR_COUNT" =~ ^[0-9]+$ ]] && (( PR_COUNT > 0 )); then
+            echo "Open PR found for $GITHUB_REF_NAME; full validation will run on pull_request."
+            echo "has_open_pr=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No open PR found for $GITHUB_REF_NAME; running push validation."
+            echo "has_open_pr=false" >> "$GITHUB_OUTPUT"
+          fi
+
   build-and-test:
     name: Unit tests and optional debug APK
+    needs: detect-open-pr
+    if: github.event_name != 'push' || needs.detect-open-pr.outputs.has_open_pr != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
