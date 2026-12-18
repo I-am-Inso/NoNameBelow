@@ -15,6 +15,8 @@ interface SemanticFloorSessionAwareRecognizer {
 
 interface NavigationMemoryAwareRecognizer {
     fun updateNavigationMemory(visitedCells: Set<GridPoint>, failedEdges: Set<NavigationEdge>)
+    /** UNKNOWN minimap terminals that timed out safely on the current floor. */
+    fun updateDeferredMinimapDestinations(destinations: Set<GridPoint>) = Unit
     /** Clear recognizer-local cell/frontier state only after a confirmed new floor or run. */
     fun resetNavigationMemoryForNewFloor() = Unit
 }
@@ -218,10 +220,15 @@ class GameAutomationEngine(
             return AutomationResult(null, command)
         }
 
-        (recognizer as? NavigationMemoryAwareRecognizer)?.updateNavigationMemory(
-            navigationTracker.visitedCells,
-            navigationTracker.failedDirectedEdges,
-        )
+        (recognizer as? NavigationMemoryAwareRecognizer)?.let { memoryAware ->
+            memoryAware.updateNavigationMemory(
+                navigationTracker.visitedCells,
+                navigationTracker.failedDirectedEdges,
+            )
+            memoryAware.updateDeferredMinimapDestinations(
+                navigationTracker.deferredMinimapDestinations,
+            )
+        }
         val observation = recognizer.recognize(frame)
         if (observation.state == GameState.HOME) {
             if (lastObservedState != GameState.HOME) resetSemanticFloorSession()
@@ -726,6 +733,15 @@ class GameAutomationEngine(
                             events.record(AutomationEvent("MOVEMENT_TIMEOUT", reason, now))
                             return AutomationResult(observation, BotCommand.Pause(reason))
                         }
+
+                        navigationTracker.deferMinimapDestination(expectedCell)
+                        events.record(
+                            AutomationEvent(
+                                "MINIMAP_DESTINATION_DEFERRED",
+                                "destination=$expectedCell remains UNKNOWN; excluded from future minimap terminal candidates on this floor",
+                                now,
+                            ),
+                        )
 
                         pendingExpectedState = null
                         pendingPlayerCell = null

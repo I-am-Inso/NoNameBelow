@@ -27,6 +27,7 @@ object FrontierRoutePlanner {
         visited: Set<GridPoint>,
         blockedEdges: Set<NavigationEdge> = emptySet(),
         minimumConfidence: Float = 0.85f,
+        deferredMinimapDestinations: Set<GridPoint> = emptySet(),
     ): NavigationRouteProposal? {
         require(minimumConfidence.isFinite() && minimumConfidence in 0f..1f)
         if (!grid.isTraversable(start, minimumConfidence)) return null
@@ -39,7 +40,12 @@ object FrontierRoutePlanner {
 
         // If the player is already standing on a frontier, infer direction only
         // from one UNKNOWN neighbor and the opposite confirmed WALKABLE anchor.
-        val startContinuation = straightUnknownContinuationAtStart(grid, start, minimumConfidence)
+        val startContinuation = straightUnknownContinuationAtStart(
+            grid,
+            start,
+            minimumConfidence,
+            deferredMinimapDestinations,
+        )
         if (startContinuation != null) {
             best = NavigationRouteProposal(
                 goal = startContinuation.first,
@@ -54,7 +60,7 @@ object FrontierRoutePlanner {
             val current = queue.removeFirst()
             if (current != start && current !in visited && isFrontier(grid, current, minimumConfidence)) {
                 val knownPath = buildPath(previous, current)
-                val destination = straightUnknownContinuation(grid, knownPath)
+                val destination = straightUnknownContinuation(grid, knownPath, deferredMinimapDestinations)
                 val path = if (destination == null) knownPath else knownPath + destination
                 val candidate = NavigationRouteProposal(
                     goal = destination ?: current,
@@ -88,11 +94,13 @@ object FrontierRoutePlanner {
         grid: NavigationGrid,
         start: GridPoint,
         minimumConfidence: Float,
+        deferredMinimapDestinations: Set<GridPoint>,
     ): Pair<GridPoint, GridPoint>? {
         val candidates = offsets.mapNotNull { direction ->
             val destination = GridPoint(start.x + direction.x, start.y + direction.y)
             val anchor = GridPoint(start.x - direction.x, start.y - direction.y)
-            if (grid.classAt(destination) == MinimapCellClass.UNKNOWN &&
+            if (destination !in deferredMinimapDestinations &&
+                grid.classAt(destination) == MinimapCellClass.UNKNOWN &&
                 grid.isTraversable(anchor, minimumConfidence)
             ) destination to anchor else null
         }
@@ -100,7 +108,11 @@ object FrontierRoutePlanner {
     }
 
     /** A single UNKNOWN terminal is allowed only as a straight continuation of a confirmed corridor. */
-    private fun straightUnknownContinuation(grid: NavigationGrid, path: List<GridPoint>): GridPoint? {
+    private fun straightUnknownContinuation(
+        grid: NavigationGrid,
+        path: List<GridPoint>,
+        deferredMinimapDestinations: Set<GridPoint>,
+    ): GridPoint? {
         if (path.size < 2) return null
         val previous = path[path.lastIndex - 1]
         val frontier = path.last()
@@ -108,7 +120,9 @@ object FrontierRoutePlanner {
         val dy = frontier.y - previous.y
         if (kotlin.math.abs(dx) + kotlin.math.abs(dy) != 1) return null
         val destination = GridPoint(frontier.x + dx, frontier.y + dy)
-        return destination.takeIf { grid.classAt(it) == MinimapCellClass.UNKNOWN }
+        return destination.takeIf {
+            it !in deferredMinimapDestinations && grid.classAt(it) == MinimapCellClass.UNKNOWN
+        }
     }
 
     private fun isFrontier(grid: NavigationGrid, point: GridPoint, minimumConfidence: Float): Boolean =

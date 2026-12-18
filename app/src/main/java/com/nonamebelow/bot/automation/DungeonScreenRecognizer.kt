@@ -28,15 +28,21 @@ class DungeonScreenRecognizer(
     }
     private var externalVisitedCells: Set<GridPoint> = emptySet()
     private var externalFailedEdges: Set<NavigationEdge> = emptySet()
+    private var externalDeferredMinimapDestinations: Set<GridPoint> = emptySet()
 
     override fun updateNavigationMemory(visitedCells: Set<GridPoint>, failedEdges: Set<NavigationEdge>) {
         externalVisitedCells = visitedCells.toSet()
         externalFailedEdges = failedEdges.toSet()
     }
 
+    override fun updateDeferredMinimapDestinations(destinations: Set<GridPoint>) {
+        externalDeferredMinimapDestinations = destinations.toSet()
+    }
+
     override fun resetNavigationMemoryForNewFloor() {
         externalVisitedCells = emptySet()
         externalFailedEdges = emptySet()
+        externalDeferredMinimapDestinations = emptySet()
         lastSemanticAnalysisAtMillis = Long.MIN_VALUE
         previousPlayerCell = null
         stablePlayerFrames = 0
@@ -218,7 +224,12 @@ class DungeonScreenRecognizer(
         // preserve visited cells throughout incremental exploration of the same floor.
         val combinedVisited = visitedCells + externalVisitedCells
         val minimap = try {
-            minimapAnalyzer.analyze(frame, combinedVisited, externalFailedEdges)
+            minimapAnalyzer.analyze(
+                frame = frame,
+                visitedCells = combinedVisited,
+                blockedEdges = externalFailedEdges,
+                deferredMinimapDestinations = externalDeferredMinimapDestinations,
+            )
         } catch (_: IllegalArgumentException) { null }
         val cell = minimap?.playerCell
         if (cell == null) {

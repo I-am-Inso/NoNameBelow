@@ -29,6 +29,7 @@ class MinimapFrameAnalyzer(
         frame: ScreenFrame,
         visitedCells: Set<GridPoint> = emptySet(),
         blockedEdges: Set<NavigationEdge> = emptySet(),
+        deferredMinimapDestinations: Set<GridPoint> = emptySet(),
     ): MinimapFrameAnalysis {
         val region = PixelRegion.fromNormalized(
             frameWidth = frame.width,
@@ -91,6 +92,7 @@ class MinimapFrameAnalyzer(
                 visited = visitedCells,
                 blockedEdges = blockedEdges,
                 minimumConfidence = MINIMUM_GRID_CONFIDENCE,
+                deferredMinimapDestinations = deferredMinimapDestinations,
             )
         }
 

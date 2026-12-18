@@ -24,6 +24,7 @@ class NavigationProgressTracker(
     private var pendingEdge: NavigationEdge? = null
     private val failedEdges = mutableSetOf<NavigationEdge>()
     private val visited = linkedSetOf<GridPoint>()
+    private val deferredTerminals = linkedSetOf<GridPoint>()
     private var confirmedCell: GridPoint? = null
     private var noProgressActions = 0
 
@@ -40,6 +41,14 @@ class NavigationProgressTracker(
     /** Immutable snapshot used by the live recognizer and route planner. */
     val failedDirectedEdges: Set<NavigationEdge>
         get() = failedEdges.toSet()
+
+    /** UNKNOWN minimap terminals that timed out safely on this floor; not blocked edges. */
+    val deferredMinimapDestinations: Set<GridPoint>
+        get() = deferredTerminals.toSet()
+
+    fun deferMinimapDestination(destination: GridPoint) {
+        deferredTerminals.add(destination)
+    }
 
     val consecutiveNoProgressActions: Int
         get() = noProgressActions
@@ -137,6 +146,7 @@ class NavigationProgressTracker(
         pendingEdge = null
         failedEdges.clear()
         visited.clear()
+        deferredTerminals.clear()
         confirmedCell = null
         noProgressActions = 0
     }
