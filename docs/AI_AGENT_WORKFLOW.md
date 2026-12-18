@@ -1,14 +1,16 @@
-## Актуальная контрольная точка — 2026-12-18 (remove duplicate CI suite for PR branches)
+## Актуальная контрольная точка — 2026-12-18 (single CI suite per feature PR)
 
 - Repository / branch / PR: `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT stacked on PR #9 OPEN/DRAFT. No PR was merged, closed or retargeted.
-- Root cause: push and pull_request events both ran the full Android suite for the same branch. Workflow concurrency used `github.ref`, which differs between `refs/heads/<branch>` and `refs/pull/<number>/merge`; therefore the duplicate runs did not cancel one another.
-- Workflow change: add a lightweight `detect-open-pr` preflight. Push events for branches with an open PR skip the expensive build/test job; the pull_request event remains the single full validation. Push validation is preserved for branches without an open PR and for main. If the PR lookup fails, the workflow safely falls back to running push validation. Add read-only pull-request permission.
-- Concurrency now includes event type and normalized source branch, so a skipped push event cannot cancel the active PR run, while newer runs of the same event/branch still supersede older ones.
-- Existing duplicate CI #1223 (push) and #1224 (PR) were in progress on the previous HEAD `45d3658` when this change was prepared. Verify the new exact-HEAD PR run and confirm the push run skips `build-and-test`; do not claim CI PASS before that evidence.
-- No application source changes, APK build/publication, phone test, or game test in this workflow-only change. The previous app-code correction remains separate and minimap navigation/full dungeon completion remain unverified on-device.
-- Next: inspect the new push and PR runs; require the push preflight to detect PR #10 and skip the full suite, and the PR run to pass Kotlin Core Checks plus all Android unit tests.
+- Root cause: push and pull_request events both ran the full Android suite for the same feature branch. Workflow concurrency used `github.ref`, which differs between `refs/heads/<branch>` and `refs/pull/<number>/merge`; the duplicate runs therefore did not cancel each other.
+- Final workflow design: automatic push CI now runs only on `main`; feature/fix/work branches are validated by their pull_request event. A branch without a PR can be checked manually with workflow_dispatch. Concurrency keys include event type and the PR source branch, preventing unrelated push/PR cancellation.
+- Investigation note: an initial open-PR preflight was tested, but the Actions token received HTTP 403 `Resource not accessible by integration` from the PR-list API even with read permission. That approach was removed rather than retaining a fragile API dependency. The trigger-level rule is simpler and deterministic.
+- CI runs #1223/#1224 on previous HEAD `45d3658` both completed SUCCESS (Kotlin Core Checks and Android Unit Tests); APK build/publication were skipped. The first workflow experiment on `13f4329` exposed the 403 and is superseded by this trigger-level correction.
+- Verify the new exact-HEAD PR run for this commit. The feature-branch push event must not start another Android CI run; manual workflow_dispatch remains available for standalone branch checks.
+- No application source changes, APK build/publication, phone test, or game test in this workflow-only change. Minimap navigation and full dungeon completion remain unverified on-device.
+- Next: confirm one PR workflow run executes the full suite and passes on the new HEAD.
 
 ---
+
 
 ## Актуальная контрольная точка — 2026-12-18 (separate minimap progress and reveal anchors)
 
