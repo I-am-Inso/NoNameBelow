@@ -239,12 +239,20 @@ class MinimapFrameAnalyzer(
             val localCenterX = (minX + maxX) / 2f
             val topCenterCompass = minY <= region.height * COMPASS_TOP_BAND_RATIO &&
                 kotlin.math.abs(localCenterX - region.width / 2f) <= region.width * COMPASS_CENTER_BAND_RATIO
+            // A real player glow can merge with a nearby minimap outline and become
+            // moderately elongated. Keep this narrow exception separate from solid
+            // short passage bars: those have much smaller area and high fill ratio.
+            val elongatedPlayerGlow =
+                aspectRatio <= MAX_ELONGATED_PLAYER_GLOW_ASPECT_RATIO &&
+                    componentArea >= MIN_ELONGATED_PLAYER_GLOW_AREA &&
+                    minOf(boxWidth, boxHeight) >= MIN_ELONGATED_PLAYER_GLOW_SHORT_EDGE &&
+                    fillRatio in MIN_ELONGATED_PLAYER_GLOW_FILL_RATIO..MAX_ELONGATED_PLAYER_GLOW_FILL_RATIO
             val rejectionReason = when {
                 topCenterCompass -> "top-center-compass"
                 componentArea !in MIN_MARKER_AREA..MAX_MARKER_AREA -> "area"
                 boxWidth > MAX_MARKER_EDGE || boxHeight > MAX_MARKER_EDGE -> "edge"
-                aspectRatio > MAX_MARKER_ASPECT_RATIO -> "aspect"
-                fillRatio < MIN_MARKER_FILL_RATIO -> "fill"
+                aspectRatio > MAX_MARKER_ASPECT_RATIO && !elongatedPlayerGlow -> "aspect"
+                fillRatio < MIN_MARKER_FILL_RATIO && !elongatedPlayerGlow -> "fill"
                 else -> null
             }
             if (rejectionReason != null) {
@@ -337,6 +345,11 @@ class MinimapFrameAnalyzer(
         private const val MAX_MARKER_AREA = 2_000
         private const val MAX_MARKER_EDGE = 100
         private const val MAX_MARKER_ASPECT_RATIO = 2.0f
+        private const val MAX_ELONGATED_PLAYER_GLOW_ASPECT_RATIO = 2.8f
+        private const val MIN_ELONGATED_PLAYER_GLOW_AREA = 250
+        private const val MIN_ELONGATED_PLAYER_GLOW_SHORT_EDGE = 20
+        private const val MIN_ELONGATED_PLAYER_GLOW_FILL_RATIO = 0.10f
+        private const val MAX_ELONGATED_PLAYER_GLOW_FILL_RATIO = 0.20f
         private const val COMPASS_TOP_BAND_RATIO = 0.08f
         private const val COMPASS_CENTER_BAND_RATIO = 0.12f
         private const val MAX_REJECTED_MARKER_DIAGNOSTICS = 12
