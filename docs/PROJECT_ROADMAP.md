@@ -1,3 +1,17 @@
+## Контрольная точка — 2026-12-18 (user-approved APK build for verified current app HEAD)
+
+- **User request:** re-audit current branch and, if correct, build an APK. This authorizes building/publishing an APK for the current app source; it does not authorize merging PRs.
+- **Exact source HEAD before this docs-only checkpoint:** `36287243f406c3ae80e3b8713fa12405ef23e02c`; PR #10 head matched; PR #10 OPEN/DRAFT, base `feature/minimap-navigation-reliability`. PR #9 also remains OPEN. No merge/close/retarget.
+- **CI #1241:** run `50282545752` completed SUCCESS on exact source HEAD `36287243f406c3ae80e3b8713fa12405ef23e02c`. Kotlin Core Checks PASS and Android Unit Tests PASS. APK steps were SKIPPED because that commit message contains `[no-apk]`; this was not a build failure.
+- **Source audit:** `DungeonScreenRecognizer.kt` contains the false-HOME guard and degraded dungeon-entry-menu recognition; `MinimapFrameAnalyzer.kt` still classifies only WALKABLE/UNKNOWN and locates the largest gold/violet component as player; `FrontierRoutePlanner.kt` still permits the existing single straight UNKNOWN terminal. No gold exit-bar detector exists in app code. ADR-012 and the 2026-12-18 passage-marker spec/plan are design/research only; they do not change runtime navigation.
+- **APK scope:** the requested APK is a build of the currently CI-verified application source (including prior HOME/entry fixes). It does **not** include the proposed gold passage-marker detector or any new minimap click behavior. Do not describe it as containing those changes.
+- **Workflow:** `.github/workflows/android-ci.yml` is enabled. For a PR commit whose message does not contain `[no-apk]`, the workflow runs core checks and Android unit tests, then builds and publishes a debug APK release from the exact PR head. A documentation-only checkpoint without `[no-apk]` is being added solely to trigger this exact-head verified APK workflow.
+- **Previous release:** `ci-build-1240-1` targets older source `3d9abfec449318fc3ab93d5b216ad345d6c3ba02`; it is not the requested current-head APK.
+- **Device/game:** no phone installation or in-game verification has been performed for the current source. CI PASS does not establish the «Войти в подземелье» button or minimap movement on the device. Full dungeon completion remains unverified.
+- **Next:** inspect the new exact-head workflow run; require Kotlin Core Checks PASS, Android Unit Tests PASS, Debug APK build PASS and GitHub pre-release publication. Record release tag, direct asset URL and SHA-256. PR #9/#10 remain open pending explicit merge approval.
+
+---
+
 ## Актуальная контрольная точка — 2026-12-18 (gold minimap exit-bar investigation)
 
 - **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 remains OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. Neither PR was merged, closed or retargeted.
