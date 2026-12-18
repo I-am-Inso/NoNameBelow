@@ -1,3 +1,15 @@
+## Актуальная контрольная точка — 2026-12-18 (minimap frontier anchor fix; exact-head CI pending)
+
+- **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. Neither PR was merged, closed or retargeted.
+- **Starting HEAD:** `836595d00720f9474b4f7e96530b515f0e648f7e`. Push CI #1203 and PR CI #1204 both failed the same regression: `GameAutomationEngineTest.minimapFrontierRevealIsConfirmedWhenPlayerStartsOnFrontier`; 242/243 Android tests passed in each run; Kotlin production and test compilation succeeded.
+- **Root cause:** `GameAutomationPolicy.navigationDecision` discarded `proposal.frontierCell` when it equalled `proposal.start`. The engine's exact-terminal reveal postcondition requires the pending progress anchor to equal the current player cell; null made confirmation impossible when the player was already standing on the frontier.
+- **Fix commit:** `bda82011dfe58569aa6314f787954ea58ce1e073` — `fix: retain minimap frontier as progress anchor [no-apk]`. The policy now always preserves the validated frontier as the progress anchor, including when it equals the start cell. Exact destination WALKABLE, fresh frame/snapshot, changed map revision and confidence guards remain unchanged.
+- **Verification:** regression RED reproduced on both CI runs before the fix. Exact-head CI for `bda8201` has been triggered by the push and must pass both Kotlin Core Checks and the full Android unit suite before this correction is called verified.
+- **APK / device / game:** `[no-apk]`; no APK built or published. Not tested on a physical phone or in the game. This correction only addresses the frontier-reveal confirmation bug; minimap timeout/deferred-terminal lifecycle and fail-closed player-marker localization remain planned work.
+- **Next:** inspect exact-head Push and PR CI. If green, continue Task 1 of the minimap reliability plan (timeout cleanup and deferred directed terminal memory); then complete localization hardening and supervised device validation.
+
+---
+
 ## Актуальная контрольная точка — 2026-12-18 (minimap navigation reliability hardening plan)
 
 - **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. Do not merge, close or retarget either PR.
