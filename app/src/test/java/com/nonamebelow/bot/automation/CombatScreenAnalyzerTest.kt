@@ -359,6 +359,10 @@ class CombatScreenAnalyzerTest {
         fillRegion(frame, 78f / 691f, 1400f / 1536f, 616f / 691f, 1420f / 1536f, 0, 0, 0)
 
         val recognition = analyzer.analyze(frame)
+        val panelScore = Regex("entry panel=([0-9.]+)@")
+            .find(requireNotNull(recognition.diagnostics))?.groupValues?.get(1)?.toFloat()
+            ?: error("Panel score missing from diagnostics: ${recognition.diagnostics}")
+        assertTrue(panelScore in 0.76f..0.82f, "Expected live-like degraded panel score, got $panelScore")
         assertEquals(
             CombatVisualState.DUNGEON_ENTRY_MENU,
             recognition.state,
@@ -457,7 +461,7 @@ class CombatScreenAnalyzerTest {
         val frame = canonicalReferenceFrame("Вход в подземелье.jpg")
         // The live capture had panel≈0.788, descend≈0.808 and Back≈0.926.
         // Damage only the panel anchor while preserving the independently aligned controls.
-        fillRegion(frame, 15f / 691f, 250f / 1536f, 676f / 691f, 278f / 1536f, 0, 0, 0)
+        fillRegion(frame, 15f / 691f, 250f / 1536f, 676f / 691f, 285f / 1536f, 0, 0, 0)
 
         val recognition = analyzer.analyze(frame)
         assertEquals(
