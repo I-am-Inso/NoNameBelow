@@ -1721,7 +1721,10 @@ class GameAutomationEngineTest {
                 mapRevision = 1L,
                 targetPoint = NormalizedPoint(0.68f, 0.43f),
                 routeLength = 1,
-                minimapTargetPoint = NormalizedPoint(0.20f, 0.79f),
+                minimapTargetPoint = NormalizedPoint(
+                    0.20f + destination.x * 0.01f,
+                    0.79f + destination.y * 0.01f,
+                ),
                 routeCells = listOf(frontier, destination),
                 routeCellClasses = listOf(MinimapCellClass.WALKABLE, MinimapCellClass.UNKNOWN),
                 routeCellConfidences = listOf(0.90f, 0f),
@@ -1745,11 +1748,12 @@ class GameAutomationEngineTest {
             navigationProposal = proposal(firstDestination, GridPoint(1, 2), now),
         )
         val input = RecordingInput()
+        val recordedEvents = mutableListOf<AutomationEvent>()
         val engine = GameAutomationEngine(
             recognizer = GameScreenRecognizer { current },
             policy = GameAutomationPolicy(),
             input = input,
-            events = AutomationEventSink {},
+            events = AutomationEventSink { recordedEvents += it },
             clockMillis = { now },
             postconditionTimeoutMillis = 1_000L,
         )
@@ -1768,6 +1772,8 @@ class GameAutomationEngineTest {
             engine.process(frame(now)).command,
             "A timed-out minimap request with fresh player/map evidence should be cleared for replanning, not halt on stale state",
         )
+        assertTrue(recordedEvents.any { it.name == "MINIMAP_DESTINATION_TIMEOUT" })
+        assertTrue(recordedEvents.none { it.name == "NAVIGATION_EDGE_FAILED" })
 
         now = 4_000L
         current = current.copy(

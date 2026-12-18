@@ -689,7 +689,66 @@ class GameAutomationEngine(
                 if (now - started >= postconditionTimeoutMillis ||
                     now - actionStarted >= MAXIMUM_PROGRESS_ACTION_DURATION_MILLIS
                 ) {
-                    if (lastTarget == GameTarget.MAP_FRONTIER && currentCell != null) {
+                    if (lastTarget == GameTarget.MINIMAP_DESTINATION) {
+                        // A minimap terminal is UNKNOWN by design. A timeout is not proof
+                        // that the cell is blocked; replan only when a fresh frame confirms
+                        // that the player is still safely at the known corridor frontier.
+                        val canSafelyReplan =
+                            observation.state == GameState.FLOOR_MAP &&
+                                observation.stateConfidence >= 0.90f &&
+                                currentCell != null &&
+                                frontierRevealCell != null &&
+                                currentCell == frontierRevealCell &&
+                                currentProposal != null &&
+                                currentGrid != null &&
+                                currentProposal.sourceFrameTimestampMillis == observation.capturedAtMillis &&
+                                observation.capturedAtMillis > actionStarted &&
+                                currentProposal.mapConfidence >= 0.85f &&
+                                currentProposal.playerConfidence >= 0.80f &&
+                                currentGrid.isTraversable(
+                                    frontierRevealCell,
+                                    MinimapFrameAnalyzer.MINIMUM_GRID_CONFIDENCE,
+                                ) &&
+                                currentGrid.classAt(expectedCell) == MinimapCellClass.UNKNOWN
+                        if (!canSafelyReplan) {
+                            halted = true
+                            val reason = "Цель мини-карты не подтверждена, а безопасная позиция игрока не доказана; бот остановлен"
+                            events.record(AutomationEvent("MOVEMENT_TIMEOUT", reason, now))
+                            return AutomationResult(observation, BotCommand.Pause(reason))
+                        }
+
+                        val confirmedCell = requireNotNull(currentCell)
+                        val revision = requireNotNull(currentMapRevision)
+                        val decision = navigationTracker.observe(confirmedCell, revision)
+                        if (decision == NavigationProgressDecision.PAUSE) {
+                            halted = true
+                            val reason = "После тайм-аута мини-карты не удалось подтвердить безопасную позицию; бот остановлен"
+                            events.record(AutomationEvent("MOVEMENT_TIMEOUT", reason, now))
+                            return AutomationResult(observation, BotCommand.Pause(reason))
+                        }
+
+                        pendingExpectedState = null
+                        pendingPlayerCell = null
+                        pendingProgressAnchorCell = null
+                        pendingFrontierRevealCell = null
+                        pendingSourcePlayerCell = null
+                        pendingSourceMapRevision = null
+                        pendingVerifyIntermediateProgress = false
+                        pendingActionStartedAtMillis = null
+                        pendingSinceMillis = null
+                        pendingSourceState = null
+                        events.record(
+                            AutomationEvent(
+                                "MINIMAP_DESTINATION_TIMEOUT",
+                                "destination=$expectedCell remains UNKNOWN; player confirmed at frontier=$confirmedCell; no blocked edge inferred",
+                                now,
+                            ),
+                        )
+                        return AutomationResult(
+                            observation,
+                            BotCommand.Wait("Путь по мини-карте не подтвердился; ожидаю новый маршрут по свежему кадру"),
+                        )
+                    } else if (lastTarget == GameTarget.MAP_FRONTIER && currentCell != null) {
                         val revision = observation.navigationProposal?.mapRevision ?: 0L
                         val failedSource = pendingSourcePlayerCell
                         val decision = navigationTracker.observe(currentCell, revision)
