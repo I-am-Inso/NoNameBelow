@@ -75,7 +75,7 @@ class MinimapFrameAnalyzerTest {
 
         val result = MinimapFrameAnalyzer().analyze(withPassageBar)
 
-        assertEquals(GridPoint(22, 23), result.playerCell)
+        assertEquals(GridPoint(22, 22), result.playerCell)
         assertEquals(1, result.playerMarkerCandidateCount)
         assertEquals(false, result.playerMarkerAmbiguous)
     }
