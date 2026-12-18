@@ -101,11 +101,11 @@ class CombatScreenAnalyzer(
         // agree on one transform, and the open templates beat their locked counterparts.
         // The locked-menu decision above remains authoritative and never exposes a target.
         val openDegradedAnchorsConfirmed = titleConfirmed &&
-            match.openPanel.score >= MIN_ENTRY_PANEL_OPEN_TEMPLATE_SCORE &&
+            match.openPanel.score >= MIN_ENTRY_PANEL_DEGRADED_TEMPLATE_SCORE &&
             match.openDescend.score >= MIN_ENTRY_DEGRADED_BUTTON_TEMPLATE_SCORE &&
             match.backButton.score >= MIN_ENTRY_BACK_TEMPLATE_SCORE &&
-            match.openPanel.score >= match.lockedPanel.score &&
-            match.openDescend.score >= match.lockedDescend.score &&
+            match.openPanel.score - match.lockedPanel.score >= MIN_OPEN_PANEL_ADVANTAGE &&
+            match.openDescend.score - match.lockedDescend.score >= MIN_OPEN_ACTION_ADVANTAGE &&
             openTransformAgrees
         if (openDegradedAnchorsConfirmed) {
             return CombatScreenRecognition(
@@ -280,6 +280,9 @@ class CombatScreenAnalyzer(
         const val MIN_ENTRY_MENU_TITLE_RATIO = 0.060f
         const val MIN_ENTRY_STRONG_TEMPLATE_SCORE = 0.95f
         const val MIN_ENTRY_PANEL_OPEN_TEMPLATE_SCORE = 0.82f
+        const val MIN_ENTRY_PANEL_DEGRADED_TEMPLATE_SCORE = 0.75f
+        const val MIN_OPEN_PANEL_ADVANTAGE = 0.30f
+        const val MIN_OPEN_ACTION_ADVANTAGE = 0.18f
         const val MIN_ENTRY_PANEL_LOCKED_TEMPLATE_SCORE = 0.90f
         const val MIN_ENTRY_BUTTON_TEMPLATE_SCORE = 0.90f
         const val MIN_ENTRY_DEGRADED_BUTTON_TEMPLATE_SCORE = 0.70f

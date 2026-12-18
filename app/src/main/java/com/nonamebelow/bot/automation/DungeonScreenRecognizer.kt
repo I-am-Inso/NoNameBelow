@@ -189,9 +189,20 @@ class DungeonScreenRecognizer(
         }
 
         val features = extractFeatures(frame)
-        val homeRecognized = features.homeEnterTextGoldRatio >= HOME_ENTER_TEXT_MIN &&
+        val homeCandidate = features.homeEnterTextGoldRatio >= HOME_ENTER_TEXT_MIN &&
             features.homeEnterIconGoldRatio >= HOME_ENTER_ICON_MIN
-        if (homeRecognized) {
+        val recognized = features.floorBadgeTextLikeRatio >= FLOOR_BADGE_TEXT_MIN &&
+            features.minimapGoldRatio >= MINIMAP_GOLD_MIN &&
+            features.hudGoldRatio >= HUD_GOLD_MIN &&
+            features.fieldVariationRatio >= FIELD_VARIATION_MIN
+        // A gold-colored button/decorative patch can occur in a dungeon frame. Any
+        // independent dungeon HUD cue vetoes HOME; ambiguous frames then fail closed.
+        val hasDungeonHudEvidence =
+            features.floorBadgeTextLikeRatio >= FLOOR_BADGE_TEXT_MIN ||
+                features.minimapGoldRatio >= MINIMAP_GOLD_MIN ||
+                features.hudGoldRatio >= HUD_GOLD_MIN
+
+        if (homeCandidate && !recognized && !hasDungeonHudEvidence) {
             resetNavigationMemoryForNewFloor()
             return GameObservation(
                 state = GameState.HOME,
@@ -206,13 +217,9 @@ class DungeonScreenRecognizer(
                 capturedAtMillis = frame.capturedAtMillis,
                 frameWidth = frame.width,
                 frameHeight = frame.height,
+                recognitionDiagnostics = "home-confirmed textGold=${features.homeEnterTextGoldRatio} iconGold=${features.homeEnterIconGoldRatio}",
             )
         }
-
-        val recognized = features.floorBadgeTextLikeRatio >= FLOOR_BADGE_TEXT_MIN &&
-            features.minimapGoldRatio >= MINIMAP_GOLD_MIN &&
-            features.hudGoldRatio >= HUD_GOLD_MIN &&
-            features.fieldVariationRatio >= FIELD_VARIATION_MIN
 
         if (!recognized) {
             previousPlayerCell = null
@@ -314,6 +321,9 @@ class DungeonScreenRecognizer(
             floorCoverageEvidence = floorEvidence,
             semanticObservations = semanticScan.observations,
             semanticAnalysisPerformed = semanticScan.performed,
+            recognitionDiagnostics = if (homeCandidate) {
+                "home-candidate-suppressed badge=${features.floorBadgeTextLikeRatio} minimapGold=${features.minimapGoldRatio} hudGold=${features.hudGoldRatio}"
+            } else null,
         )
     }
 
