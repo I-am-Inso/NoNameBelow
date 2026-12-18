@@ -11,6 +11,8 @@ data class MinimapFrameAnalysis(
     val playerMarkerCandidateCount: Int = 0,
     val playerMarkerAmbiguous: Boolean = false,
     val playerMarkerCandidateDiagnostics: List<String> = emptyList(),
+    val playerMarkerRejectedDiagnostics: List<String> = emptyList(),
+    val playerMarkerPixelCount: Int = 0,
 )
 
 /**
@@ -22,6 +24,7 @@ data class MinimapFrameAnalysis(
 class MinimapFrameAnalyzer(
     private val blockSize: Int = 4,
     private val minimumWalkableRatio: Float = 0.35f,
+    private val collectMarkerDiagnostics: Boolean = false,
 ) {
     private data class MarkerCandidate(
         val centerX: Float,
@@ -38,6 +41,8 @@ class MinimapFrameAnalyzer(
         val candidateCount: Int,
         val ambiguous: Boolean,
         val candidates: List<MarkerCandidate>,
+        val rejectedDiagnostics: List<String>,
+        val pixelCount: Int,
     )
 
     init {
@@ -125,14 +130,16 @@ class MinimapFrameAnalyzer(
             walkableCellCount = walkableCount,
             playerMarkerCandidateCount = markerSearch.candidateCount,
             playerMarkerAmbiguous = markerSearch.ambiguous,
-            playerMarkerCandidateDiagnostics = markerSearch.candidates.map { candidate ->
+            playerMarkerCandidateDiagnostics = if (collectMarkerDiagnostics) markerSearch.candidates.map { candidate ->
                 val gridCell = GridPoint(
                     x = (((candidate.centerX - region.left) / region.width) * gridWidth).toInt(),
                     y = (((candidate.centerY - region.top) / region.height) * gridHeight).toInt(),
                 )
                 val snapped = nearestWalkableCell(grid, gridCell, maximumRadius = 2)
                 "bounds=${candidate.bounds},area=${candidate.area},aspect=${"%.2f".format(candidate.aspectRatio)},fill=${"%.2f".format(candidate.fillRatio)},gold=${"%.2f".format(candidate.goldRatio)},cell=$gridCell,snap=$snapped"
-            },
+            } else emptyList(),
+            playerMarkerRejectedDiagnostics = markerSearch.rejectedDiagnostics,
+            playerMarkerPixelCount = markerSearch.pixelCount,
         )
     }
 
@@ -180,6 +187,8 @@ class MinimapFrameAnalyzer(
         val visited = BooleanArray(area)
         val queue = IntArray(area)
         val candidates = mutableListOf<MarkerCandidate>()
+        val rejectedDiagnostics = mutableListOf<Pair<Int, String>>()
+        var totalMarkerPixels = 0
 
         for (startY in 0 until region.height) for (startX in 0 until region.width) {
             val start = startY * region.width + startX
@@ -222,13 +231,30 @@ class MinimapFrameAnalyzer(
 
             val boxWidth = maxX - minX + 1
             val boxHeight = maxY - minY + 1
-            if (componentArea !in MIN_MARKER_AREA..MAX_MARKER_AREA) continue
-            if (boxWidth > MAX_MARKER_EDGE || boxHeight > MAX_MARKER_EDGE) continue
             // Closed-passage bars are elongated; the player glyph is compact.
             val aspectRatio = maxOf(boxWidth, boxHeight).toFloat() / minOf(boxWidth, boxHeight)
-            if (aspectRatio > MAX_MARKER_ASPECT_RATIO) continue
             val fillRatio = componentArea.toFloat() / (boxWidth * boxHeight)
-            if (fillRatio < MIN_MARKER_FILL_RATIO) continue
+            val goldRatio = goldPixels.toFloat() / componentArea
+            if (collectMarkerDiagnostics) totalMarkerPixels += componentArea
+            val localCenterX = (minX + maxX) / 2f
+            val topCenterCompass = minY <= region.height * COMPASS_TOP_BAND_RATIO &&
+                kotlin.math.abs(localCenterX - region.width / 2f) <= region.width * COMPASS_CENTER_BAND_RATIO
+            val rejectionReason = when {
+                topCenterCompass -> "top-center-compass"
+                componentArea !in MIN_MARKER_AREA..MAX_MARKER_AREA -> "area"
+                boxWidth > MAX_MARKER_EDGE || boxHeight > MAX_MARKER_EDGE -> "edge"
+                aspectRatio > MAX_MARKER_ASPECT_RATIO -> "aspect"
+                fillRatio < MIN_MARKER_FILL_RATIO -> "fill"
+                else -> null
+            }
+            if (rejectionReason != null) {
+                if (collectMarkerDiagnostics && componentArea >= 4) {
+                    rejectedDiagnostics += componentArea to
+                        "reason=$rejectionReason,bounds=$minX,$minY-$maxX,$maxY,area=$componentArea," +
+                        "aspect=${"%.2f".format(aspectRatio)},fill=${"%.2f".format(fillRatio)},gold=${"%.2f".format(goldRatio)}"
+                }
+                continue
+            }
 
             candidates += MarkerCandidate(
                 centerX = region.left + (minX + maxX) / 2f,
@@ -237,16 +263,19 @@ class MinimapFrameAnalyzer(
                 bounds = "$minX,$minY-$maxX,$maxY",
                 aspectRatio = aspectRatio,
                 fillRatio = fillRatio,
-                goldRatio = goldPixels.toFloat() / componentArea,
+                goldRatio = goldRatio,
             )
         }
 
-        if (candidates.isEmpty()) return MarkerSearchResult(null, 0, false, emptyList())
+        val rejected = rejectedDiagnostics.sortedByDescending { it.first }.take(MAX_REJECTED_MARKER_DIAGNOSTICS).map { it.second }
+        if (candidates.isEmpty()) {
+            return MarkerSearchResult(null, 0, false, emptyList(), rejected, totalMarkerPixels)
+        }
         val ranked = candidates.sortedByDescending { it.area }
         val best = ranked.first()
         val ambiguous = ranked.size > 1 &&
             ranked[1].area.toFloat() / best.area >= AMBIGUOUS_MARKER_AREA_RATIO
-        if (ambiguous) return MarkerSearchResult(null, ranked.size, true, ranked)
+        if (ambiguous) return MarkerSearchResult(null, ranked.size, true, ranked, rejected, totalMarkerPixels)
 
         val confidence = (0.82f + best.area / 600f * 0.13f).coerceIn(0.82f, 0.95f)
         return MarkerSearchResult(
@@ -254,6 +283,8 @@ class MinimapFrameAnalyzer(
             candidateCount = ranked.size,
             ambiguous = false,
             candidates = ranked,
+            rejectedDiagnostics = rejected,
+            pixelCount = totalMarkerPixels,
         )
     }
 
@@ -306,6 +337,9 @@ class MinimapFrameAnalyzer(
         private const val MAX_MARKER_AREA = 2_000
         private const val MAX_MARKER_EDGE = 100
         private const val MAX_MARKER_ASPECT_RATIO = 2.0f
+        private const val COMPASS_TOP_BAND_RATIO = 0.08f
+        private const val COMPASS_CENTER_BAND_RATIO = 0.12f
+        private const val MAX_REJECTED_MARKER_DIAGNOSTICS = 12
         private const val MIN_MARKER_FILL_RATIO = 0.12f
         private const val AMBIGUOUS_MARKER_AREA_RATIO = 0.80f
         private const val WALKABLE_CONFIDENCE = 0.90f

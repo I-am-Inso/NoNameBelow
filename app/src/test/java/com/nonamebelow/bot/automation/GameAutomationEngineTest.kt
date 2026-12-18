@@ -1850,7 +1850,10 @@ class GameAutomationEngineTest {
                 mapRevision = revision,
                 targetPoint = NormalizedPoint(0.68f, 0.43f),
                 routeLength = route.size - 1,
-                minimapTargetPoint = NormalizedPoint(0.20f + destination.x * 0.01f, 0.79f + destination.y * 0.01f),
+                minimapTargetPoint = NormalizedPoint(
+                    0.049f + (destination.x + 0.5f) / 60f * (0.246f - 0.049f),
+                    0.734f + (destination.y + 0.5f) / 65f * (0.830f - 0.734f),
+                ),
                 routeCells = route,
                 routeCellClasses = routeClasses,
                 routeCellConfidences = routeConfidences,
@@ -1948,7 +1951,7 @@ class GameAutomationEngineTest {
             navigationProposal = proposal(
                 start = intermediate,
                 frontier = intermediate,
-                anchor = source,
+                anchor = GridPoint(3, 1),
                 destination = alternativeDestination,
                 timestamp = now,
                 revision = 2L,

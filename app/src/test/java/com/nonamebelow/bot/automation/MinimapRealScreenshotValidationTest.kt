@@ -32,7 +32,7 @@ class MinimapRealScreenshotValidationTest {
             ExpectedPlayer("chest-left", 8, GridPoint(13, 29)),
             ExpectedPlayer("chest-right", 9, GridPoint(28, 36)),
         )
-        val analyzer = MinimapFrameAnalyzer()
+        val analyzer = MinimapFrameAnalyzer(collectMarkerDiagnostics = true)
         val report = mutableListOf<String>()
         val failures = mutableListOf<String>()
 
@@ -46,6 +46,8 @@ class MinimapRealScreenshotValidationTest {
                 ", markerCandidates=" + analysis.playerMarkerCandidateCount +
                 ", markerAmbiguous=" + analysis.playerMarkerAmbiguous +
                 ", markerDetails=" + analysis.playerMarkerCandidateDiagnostics.joinToString(";") +
+                ", markerPixels=" + analysis.playerMarkerPixelCount +
+                ", markerRejected=" + analysis.playerMarkerRejectedDiagnostics.joinToString(";") +
                 ", walkable=" + analysis.walkableCellCount +
                 ", routeLength=" + (route?.path?.size ?: 0)
 

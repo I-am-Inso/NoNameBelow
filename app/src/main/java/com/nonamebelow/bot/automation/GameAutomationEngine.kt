@@ -712,21 +712,23 @@ class GameAutomationEngine(
                     if (lastTarget == GameTarget.MINIMAP_DESTINATION) {
                         // A minimap terminal is UNKNOWN by design. A timeout is not proof
                         // that the cell is blocked; replan only when a fresh frame confirms
-                        // that the player is still safely at the known corridor frontier.
+                        // the player remains at the last confirmed WALKABLE position on this route.
+                        val lastConfirmedPlayerCell = pendingSourcePlayerCell
                         val canSafelyReplan =
                             observation.state == GameState.FLOOR_MAP &&
                                 observation.stateConfidence >= 0.90f &&
                                 currentCell != null &&
+                                currentCell == lastConfirmedPlayerCell &&
                                 frontierRevealCell != null &&
-                                currentCell == frontierRevealCell &&
                                 currentProposal != null &&
+                                currentProposal.start == currentCell &&
                                 currentGrid != null &&
                                 currentProposal.sourceFrameTimestampMillis == observation.capturedAtMillis &&
                                 observation.capturedAtMillis > actionStarted &&
                                 currentProposal.mapConfidence >= 0.85f &&
                                 currentProposal.playerConfidence >= 0.80f &&
                                 currentGrid.isTraversable(
-                                    frontierRevealCell,
+                                    currentCell,
                                     MinimapFrameAnalyzer.MINIMUM_GRID_CONFIDENCE,
                                 ) &&
                                 currentGrid.classAt(expectedCell) == MinimapCellClass.UNKNOWN
@@ -754,6 +756,7 @@ class GameAutomationEngine(
                         val revision = requireNotNull(currentMapRevision)
                         val decision = navigationTracker.observe(confirmedCell, revision)
                         if (decision == NavigationProgressDecision.PAUSE) {
+                            clearPendingMovement()
                             halted = true
                             val reason = "После тайм-аута мини-карты не удалось подтвердить безопасную позицию; бот остановлен"
                             events.record(AutomationEvent("MOVEMENT_TIMEOUT", reason, now))
@@ -769,20 +772,11 @@ class GameAutomationEngine(
                             ),
                         )
 
-                        pendingExpectedState = null
-                        pendingPlayerCell = null
-                        pendingProgressAnchorCell = null
-                        pendingFrontierRevealCell = null
-                        pendingSourcePlayerCell = null
-                        pendingSourceMapRevision = null
-                        pendingVerifyIntermediateProgress = false
-                        pendingActionStartedAtMillis = null
-                        pendingSinceMillis = null
-                        pendingSourceState = null
+                        clearPendingMovement()
                         events.record(
                             AutomationEvent(
                                 "MINIMAP_DESTINATION_TIMEOUT",
-                                "destination=$expectedCell remains UNKNOWN; player confirmed at frontier=$confirmedCell; no blocked edge inferred",
+                                "destination=$expectedCell remains UNKNOWN; player confirmed at safe WALKABLE cell=$confirmedCell after last progress; original frontier=$frontierRevealCell; no blocked edge inferred",
                                 now,
                             ),
                         )
