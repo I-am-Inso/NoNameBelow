@@ -351,6 +351,25 @@ class CombatScreenAnalyzerTest {
     }
 
     @Test
+    fun alignedOpenMenuAnchorsRemainRecognizableWithModerateCaptureDegradation() = runBlocking {
+        val frame = canonicalReferenceFrame("Вход в подземелье.jpg")
+        // Reproduce the moderate loss seen in live capture scores while retaining
+        // the independently aligned panel, action and Back anchors.
+        fillRegion(frame, 15f / 691f, 250f / 1536f, 676f / 691f, 270f / 1536f, 0, 0, 0)
+        fillRegion(frame, 78f / 691f, 1400f / 1536f, 616f / 691f, 1420f / 1536f, 0, 0, 0)
+
+        val recognition = analyzer.analyze(frame)
+        assertEquals(
+            CombatVisualState.DUNGEON_ENTRY_MENU,
+            recognition.state,
+            recognition.diagnostics ?: "No entry-menu diagnostics returned",
+        )
+        val observation = DungeonScreenRecognizer().recognize(frame)
+        assertEquals(GameState.DUNGEON_ENTRY_MENU, observation.state)
+        assertTrue(observation.target(GameTarget.DESCEND_DUNGEON, 0.90f) != null)
+    }
+
+    @Test
     fun russianOcrResolvesAmbiguousEntryMenuOnlyWithMatchingGeometry() = runBlocking {
         val frame = canonicalReferenceFrame("Вход в подземелье.jpg")
         makeEntryMenuAmbiguous(frame)
