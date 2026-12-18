@@ -8,11 +8,11 @@ import kotlin.test.assertNull
 
 class FrontierObjectiveTrackerTest {
     @Test
-    fun selectedFrontierIsDiscoveredButNeverClaimsFloorComplete() {
+    fun selectedFrontierIsInProgressButNeverClaimsFloorComplete() {
         val tracker = FrontierObjectiveTracker()
         val evidence = tracker.observe(null, GridPoint(12, 8))
         assertNotNull(evidence)
-        assertEquals(FloorObjectiveStatus.DISCOVERED, evidence.objectives.single().status)
+        assertEquals(FloorObjectiveStatus.IN_PROGRESS, evidence.objectives.single().status)
         assertFalse(evidence.frontierScanComplete)
         assertFalse(evidence.stairsConfirmedReachable)
     }
@@ -29,15 +29,24 @@ class FrontierObjectiveTrackerTest {
     }
 
     @Test
-    fun abandonedFrontierBecomesUncertainWhenPlannerSelectsAnother() {
+    fun replanningKeepsPreviousFrontierActionableAndAllowsRecheck() {
         val tracker = FrontierObjectiveTracker()
         tracker.observe(null, GridPoint(12, 8))
-        val evidence = tracker.observe(null, GridPoint(13, 8))
-        assertNotNull(evidence)
+        val afterReplan = tracker.observe(null, GridPoint(13, 8))
+        assertNotNull(afterReplan)
         assertEquals(
-            listOf(FloorObjectiveStatus.UNCERTAIN, FloorObjectiveStatus.DISCOVERED),
-            evidence.objectives.map { it.status },
+            listOf(FloorObjectiveStatus.IN_PROGRESS, FloorObjectiveStatus.IN_PROGRESS),
+            afterReplan.objectives.map { it.status },
         )
+
+        val selectedAgain = tracker.observe(null, GridPoint(12, 8))
+        assertNotNull(selectedAgain)
+        assertEquals(FloorObjectiveStatus.IN_PROGRESS, selectedAgain.objectives.first { it.cell == GridPoint(12, 8) }.status)
+
+        val reached = tracker.observe(GridPoint(12, 8), null)
+        assertNotNull(reached)
+        assertEquals(FloorObjectiveStatus.COMPLETED, reached.objectives.first { it.cell == GridPoint(12, 8) }.status)
+        assertEquals(FloorObjectiveStatus.IN_PROGRESS, reached.objectives.first { it.cell == GridPoint(13, 8) }.status)
     }
 
     @Test

@@ -1,0 +1,27 @@
+frame_id	source_file	image_index	width	height	role	annotation_id	label	left	top	right	bottom	confidence	notes
+door-reference-0	в подземелье, закрытая дверь (ключ не нужен) сверху.jpg	0	1220	2712	template	closed-north-a	CLOSED_DOOR	548	735	748	980	high	Existing manually selected template ROI; north doorway
+door-reference-0	в подземелье, закрытая дверь (ключ не нужен) сверху.jpg	0	1220	2712	hard_negative	player-top-0	PLAYER_NEGATIVE	560	1170	680	1420	coarse	Approximate player silhouette; negative for doorway classifier
+door-reference-0	в подземелье, закрытая дверь (ключ не нужен) сверху.jpg	0	1220	2712	hard_negative	floor-top-0	FLOOR_NEGATIVE	720	1450	900	1700	coarse	Open stone floor away from doorway
+door-reference-1	в подземелье, закрытая дверь (ключ не нужен) сверху 2.jpg	1	1220	2712	template	closed-north-b	CLOSED_DOOR	520	970	720	1225	high	Existing manually selected template ROI; north doorway
+door-reference-1	в подземелье, закрытая дверь (ключ не нужен) сверху 2.jpg	1	1220	2712	hard_negative	wall-top-1	WALL_NEGATIVE	250	1050	500	1190	coarse	Stone wall adjacent to the doorway
+door-reference-2	в подземелье, закрытая дверь (ключ не нужен) сверху 3.jpg	2	1220	2712	template	closed-north-c	CLOSED_DOOR	640	845	845	1090	high	Existing manually selected template ROI; north doorway
+door-reference-2	в подземелье, закрытая дверь (ключ не нужен) сверху 3.jpg	2	1220	2712	template	open-arch-south-east	OPEN_PASSAGE	895	1580	1115	2090	high	Existing manually selected open passage ROI; must never become a closed-door target
+door-reference-2	в подземелье, закрытая дверь (ключ не нужен) сверху 3.jpg	2	1220	2712	hard_negative	crate-top-2	CRATE_NEGATIVE	565	1380	785	1580	coarse	Wooden crate in the room
+door-reference-3	в подземелье, закрытая дверь (ключ не нужен) снизу.jpg	3	1220	2712	template	closed-south-a	CLOSED_DOOR	735	1220	930	1470	high	Existing manually selected template ROI; south doorway
+door-reference-3	в подземелье, закрытая дверь (ключ не нужен) снизу.jpg	3	1220	2712	hard_negative	torch-bottom-3	TORCH_NEGATIVE	700	520	770	630	coarse	Wall torch above the room
+door-reference-4	в подземелье, закрытая дверь (ключ не нужен) снизу 2.jpg	4	1220	2712	template	closed-south-b	CLOSED_DOOR	520	1215	720	1480	high	Existing manually selected template ROI; south doorway
+door-reference-4	в подземелье, закрытая дверь (ключ не нужен) снизу 2.jpg	4	1220	2712	hard_negative	floor-bottom-4	FLOOR_NEGATIVE	250	900	470	1110	coarse	Stone floor patch away from doorway
+door-reference-5	в подземелье, закрытые двери (ключ не нужен) справа и слева.jpg	5	1220	2712	template	closed-west	CLOSED_DOOR	120	1238	168	1326	high	Existing manually selected template ROI; west side door
+door-reference-5	в подземелье, закрытые двери (ключ не нужен) справа и слева.jpg	5	1220	2712	template	closed-east	CLOSED_DOOR	936	1190	984	1278	high	Existing manually selected template ROI; east side door
+door-reference-5	в подземелье, закрытые двери (ключ не нужен) справа и слева.jpg	5	1220	2712	hard_negative	torch-side-5	TORCH_NEGATIVE	500	850	560	930	coarse	Wall torch; visually bright and warm
+door-reference-6	в подземелье, закрытая дверь (нужен ключ) снизу.jpg	6	1220	2712	template	locked-south	KEY_LOCKED_DOOR	568	1510	680	1694	high	Existing manually selected template ROI; key emblem takes priority
+door-reference-6	в подземелье, закрытая дверь (нужен ключ) снизу.jpg	6	1220	2712	hard_negative	lock-emblem-6	LOCK_EMBLEM	590	1550	660	1650	medium	Subregion containing the gold lock emblem; mandatory ordinary-door veto
+door-reference-7	в подземелье, закрытая дверь (ключ не нужен) справа ярко.jpg	7	1220	2712	template	closed-east-lit	CLOSED_DOOR	752	1302	800	1366	high	Existing manually selected bright east-side door ROI
+door-reference-7	в подземелье, закрытая дверь (ключ не нужен) справа ярко.jpg	7	1220	2712	hard_negative	warm-wall-7	WARM_WALL_NEGATIVE	820	1160	940	1430	coarse	Warmly illuminated wall adjacent to the bright door
+door-reference-7	в подземелье, закрытая дверь (ключ не нужен) справа ярко.jpg	7	1220	2712	hard_negative	torch-7	TORCH_NEGATIVE	680	1230	735	1295	coarse	Warm wall torch beside the door
+chest-reference-0	в подземелье, сундук сверху.jpg	7	1220	2712	hard_negative	chest-top	CHEST_NEGATIVE	568	982	664	1062	high	Existing manually selected world-chest ROI; must not be a door
+chest-reference-1	в подземелье, сундук слева.jpg	8	1220	2712	hard_negative	chest-left	CHEST_NEGATIVE	328	1350	416	1430	high	Existing manually selected world-chest ROI; must not be a door
+chest-reference-2	в подземелье, сундук справа.jpg	9	1220	2712	hard_negative	chest-right	CHEST_NEGATIVE	824	1350	912	1430	high	Existing manually selected world-chest ROI; must not be a door
+reward-reference-0	Окно сундука (сокровище) с 1 вещью.jpg	10	1220	2712	hard_negative	reward-ui-one	REWARD_UI_NEGATIVE	24	407	1195	2170	medium	Reward modal and underlying field; screen-level UI negative, not a door fixture
+reward-reference-1	окно сундука (сокровище) с 2 вещами.jpg	11	1220	2712	hard_negative	reward-ui-two	REWARD_UI_NEGATIVE	24	407	1195	2170	medium	Reward modal and underlying field; screen-level UI negative, not a door fixture
+reward-reference-2	Окно сундука (сокровище) с 3 вещами.jpg	12	1220	2712	hard_negative	reward-ui-three	REWARD_UI_NEGATIVE	24	407	1195	2170	medium	Reward modal and underlying field; screen-level UI negative, not a door fixture

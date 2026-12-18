@@ -64,6 +64,48 @@ class DungeonScreenRecognizerTest {
         assertEquals(expected, result.floorHudReading)
     }
 
+    @Test
+    fun liveDungeonRecognizerDoesNotRunOrdinaryDoorInteractionDetection() = runBlocking {
+        val result = DungeonScreenRecognizer().recognize(dungeonAnchorFrame(includeFloorBadge = true))
+        assertTrue(result.semanticObservations.none { it.kind == SemanticNodeKind.DOOR })
+    }
+
+
+    @Test
+    fun homeColoredDecorationsCannotOverrideRecognizedDungeonAnchors() = runBlocking {
+        val frame = dungeonAnchorFrame(includeFloorBadge = true)
+        paintRegion(frame, 0.22f, 0.24f, 0.75f, 0.30f, 200, 140, 50)
+        paintRegion(frame, 0.76f, 0.27f, 0.95f, 0.37f, 200, 140, 50)
+
+        val result = DungeonScreenRecognizer().recognize(frame)
+
+        assertEquals(GameState.FLOOR_MAP, result.state)
+        assertTrue(result.targets.isEmpty())
+    }
+
+    private fun paintRegion(
+        frame: ScreenFrame,
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+        red: Int,
+        green: Int,
+        blue: Int,
+    ) {
+        val x0 = (frame.width * left).toInt().coerceIn(0, frame.width - 1)
+        val y0 = (frame.height * top).toInt().coerceIn(0, frame.height - 1)
+        val x1 = (frame.width * right).toInt().coerceIn(x0 + 1, frame.width)
+        val y1 = (frame.height * bottom).toInt().coerceIn(y0 + 1, frame.height)
+        for (y in y0 until y1) for (x in x0 until x1) {
+            val offset = (y * frame.width + x) * ScreenFrame.BYTES_PER_PIXEL
+            frame.pixels[offset] = red.toByte()
+            frame.pixels[offset + 1] = green.toByte()
+            frame.pixels[offset + 2] = blue.toByte()
+            frame.pixels[offset + 3] = 0xFF.toByte()
+        }
+    }
+
     private fun dungeonAnchorFrame(includeFloorBadge: Boolean, includeTitle: Boolean = true) = frameWith { x, y ->
         when {
             includeFloorBadge && inRoi(x, y, 0.015f, 0.015f, 0.19f, 0.13f) -> Triple(220, 220, 220)

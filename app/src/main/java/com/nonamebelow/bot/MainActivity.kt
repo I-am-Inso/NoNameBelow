@@ -34,13 +34,19 @@ import com.nonamebelow.bot.platform.FloatingBotOverlayService
 import com.nonamebelow.bot.platform.CaptureLifecycleState
 import com.nonamebelow.bot.platform.CaptureServiceRuntime
 import com.nonamebelow.bot.platform.MediaProjectionScreenCapture
+import com.nonamebelow.bot.platform.RunEventLogExporter
+import com.nonamebelow.bot.platform.GitHubDiagnosticsUploadScheduler
+import com.nonamebelow.bot.platform.GitHubTokenStore
 import com.nonamebelow.bot.platform.android.AccessibilityInputController
 import com.nonamebelow.bot.platform.android.BotAccessibilityService
 import com.nonamebelow.bot.validation.PlatformValidationViewModel
 import com.nonamebelow.bot.validation.ValidationUiState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 
 /** Live game diagnostics over the existing user-authorized capture/input layer. */
 class MainActivity : ComponentActivity() {
@@ -66,6 +72,36 @@ class MainActivity : ComponentActivity() {
     private var emergencyButtonClickSeen = false
     private var lastPreviewUpdateMillis = 0L
     private var lastBitmap: android.graphics.Bitmap? = null
+    private var startFlowPending = false
+    private var pendingSettingsStep: StartSettingsStep? = null
+
+    private enum class StartSettingsStep { ACCESSIBILITY, OVERLAY }
+
+    private val logExportLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain"),
+    ) { uri ->
+        if (uri == null) {
+            lastActionStatus.text = "Экспорт журнала отменён"
+            return@registerForActivityResult
+        }
+        lifecycleScope.launch {
+            val failure = withContext(Dispatchers.IO) {
+                runCatching {
+                    val exporter = RunEventLogExporter(File(filesDir, "diagnostics/runs"))
+                    val output = contentResolver.openOutputStream(uri)
+                        ?: throw IllegalStateException("Не удалось открыть выбранный файл")
+                    output.use {
+                        check(exporter.exportTo(it)) { "Журнал пуст" }
+                    }
+                }.exceptionOrNull()
+            }
+            lastActionStatus.text = if (failure == null) {
+                "Журнал событий сохранён"
+            } else {
+                "Не удалось экспортировать журнал: ${failure.message ?: failure.javaClass.simpleName}"
+            }
+        }
+    }
 
     private val capturePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -84,10 +120,11 @@ class MainActivity : ComponentActivity() {
             when (startResult) {
                 com.nonamebelow.bot.platform.CaptureStartResult.Started -> {
                     viewModel.onCaptureState(CaptureServiceRuntime.state.value)
-                    BotControlRuntime.start()
+                    BotControlRuntime.stop()
+                    BotControlRuntime.publishDiagnostic("Захват готов; ожидаю ручного запуска из плавающего окна")
                     if (Settings.canDrawOverlays(this@MainActivity)) {
-                        startFloatingOverlay(FloatingBotOverlayService.ACTION_START)
-                        lastActionStatus.text = "Захват и плавающее управление запущены"
+                        startFloatingOverlay(FloatingBotOverlayService.ACTION_SHOW)
+                        lastActionStatus.text = "Захват готов. Нажми «Старт» в плавающем окне, чтобы определить экран и запустить бота"
                     } else {
                         lastActionStatus.text = "Захват запущен. Разреши отображение поверх окон для плавающего управления."
                     }
@@ -118,11 +155,13 @@ class MainActivity : ComponentActivity() {
         ViewCompat.requestApplyInsets(content)
         observeRuntime()
         observeViewModel()
+        GitHubDiagnosticsUploadScheduler.enqueuePending(this)
     }
 
     override fun onResume() {
         super.onResume()
         viewModel.setInputReady(BotAccessibilityService.isEnabled)
+        resumeStartFlowAfterSettings()
         if (CaptureServiceRuntime.state.value == CaptureLifecycleState.CAPTURING &&
             Settings.canDrawOverlays(this)
         ) startFloatingOverlay(FloatingBotOverlayService.ACTION_SHOW)
@@ -163,45 +202,36 @@ class MainActivity : ComponentActivity() {
         root.addView(inputResultStatus)
         root.addView(touchDiagnosticsStatus)
         root.addView(diagnosticStatus)
-
         root.addView(Button(this).apply {
-            text = "1. Разрешить захват экрана"
-            setOnClickListener {
-                val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-                capturePermissionLauncher.launch(manager.createScreenCaptureIntent())
-            }
+            text = "ЭКСПОРТИРОВАТЬ ЖУРНАЛ СОБЫТИЙ"
+            setOnClickListener { exportRunLogs() }
+        }, matchWidth())
+        root.addView(Button(this).apply {
+            text = "НАСТРОИТЬ АВТОЗАГРУЗКУ GITHUB"
+            setOnClickListener { showGitHubUploadSettings() }
         }, matchWidth())
 
         root.addView(Button(this).apply {
-            text = "Разрешить / показать плавающее окно"
-            setOnClickListener {
-                if (!Settings.canDrawOverlays(this@MainActivity)) {
-                    val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
-                    startActivity(intent)
-                } else if (CaptureServiceRuntime.state.value == CaptureLifecycleState.CAPTURING) {
-                    startFloatingOverlay(FloatingBotOverlayService.ACTION_START)
-                } else {
-                    lastActionStatus.text = "Сначала запусти захват экрана — затем появится плавающее окно."
-                }
-            }
+            text = "ПОДГОТОВИТЬ ЗАХВАТ"
+            textSize = 18f
+            setOnClickListener { beginStartFlow() }
         }, matchWidth())
 
-        root.addView(Button(this).apply {
-            text = "2. Включить службу касаний"
-            setOnClickListener {
-                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-            }
-        }, matchWidth())
+        root.addView(TextView(this).apply {
+            text = "Подготовка включает разрешения Android и захват экрана. Сам бот не запускается автоматически: после готовности нажми «Старт» в маленьком плавающем окне. Подтверждение захвата Android может запрашивать при каждом новом сеансе."
+            textSize = 12f
+            setPadding(0, dp(6), 0, dp(10))
+        })
 
         testTapButton = Button(this).apply {
-            text = "3. Выполнить одно тестовое касание"
+            text = "Диагностика: одно тестовое касание"
             isEnabled = false
             setOnClickListener { showTestTapDialog() }
         }
         root.addView(testTapButton, matchWidth())
 
         delayedGameTapButton = Button(this).apply {
-            text = "4. Отправить касание в игру (через 5 секунд)"
+            text = "Диагностика: касание в игру через 5 секунд"
             isEnabled = false
             setOnClickListener { showDelayedGameTapDialog() }
         }
@@ -233,7 +263,7 @@ class MainActivity : ComponentActivity() {
         root.addView(emergencyStopButton, matchWidth())
 
         coordinateTestButton = Button(this).apply {
-            text = "4. Проверить касание аварийной кнопки автоматически"
+            text = "Диагностика: проверить координаты аварийной кнопки"
             isEnabled = false
             setOnClickListener { runEmergencyButtonCoordinateTest() }
         }
@@ -251,7 +281,7 @@ class MainActivity : ComponentActivity() {
         ).apply { topMargin = dp(12) })
 
         root.addView(TextView(this).apply {
-            text = "Анализ выполняется отдельным сервисом и продолжает работать при сворачивании приложения. Для плавающего окна разреши отображение поверх других приложений. Навигация пока только наблюдает и строит диагностический маршрут; игровые движения отключены."
+            text = "Бот анализирует кадры локально, нажимает только подтверждённые элементы и перемещается по карте. При неизвестном экране он безопасно ждёт, а при длительном отсутствии прогресса останавливается. Пауза и остановка доступны в плавающем окне."
             textSize = 13f
             setPadding(0, dp(12), 0, 0)
         })
@@ -298,6 +328,68 @@ class MainActivity : ComponentActivity() {
                 viewModel.state.collect(::renderState)
             }
         }
+    }
+
+    private fun beginStartFlow() {
+        startFlowPending = true
+        pendingSettingsStep = null
+        continueStartFlow()
+    }
+
+    private fun continueStartFlow() {
+        if (!BotAccessibilityService.isEnabled) {
+            pendingSettingsStep = StartSettingsStep.ACCESSIBILITY
+            lastActionStatus.text = "Включи службу No Name Below Bot в настройках специальных возможностей, затем вернись сюда."
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            return
+        }
+        if (!Settings.canDrawOverlays(this)) {
+            pendingSettingsStep = StartSettingsStep.OVERLAY
+            lastActionStatus.text = "Разреши отображение No Name Below Bot поверх других окон, затем вернись сюда."
+            val intent = Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+            startActivity(intent)
+            return
+        }
+
+        startFlowPending = false
+        pendingSettingsStep = null
+        if (CaptureServiceRuntime.state.value == CaptureLifecycleState.CAPTURING) {
+            startFloatingOverlay(FloatingBotOverlayService.ACTION_SHOW)
+            if (BotControlRuntime.state.value == BotRunState.STOPPED) {
+                BotControlRuntime.publishDiagnostic("Захват активен; ожидаю ручного запуска из плавающего окна")
+            }
+            lastActionStatus.text = "Захват уже активен. Бот не запущен — нажми «Старт» в плавающем окне."
+            return
+        }
+
+        val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+        lastActionStatus.text = "Подтверди системный запрос Android на захват экрана."
+        capturePermissionLauncher.launch(manager.createScreenCaptureIntent())
+    }
+
+    private fun resumeStartFlowAfterSettings() {
+        if (!startFlowPending || pendingSettingsStep == null) return
+        when (pendingSettingsStep) {
+            StartSettingsStep.ACCESSIBILITY -> {
+                if (!BotAccessibilityService.isEnabled) {
+                    startFlowPending = false
+                    pendingSettingsStep = null
+                    lastActionStatus.text = "Служба касаний не включена. Нажми «ПОДГОТОВИТЬ ЗАХВАТ» после её включения."
+                    return
+                }
+            }
+            StartSettingsStep.OVERLAY -> {
+                if (!Settings.canDrawOverlays(this)) {
+                    startFlowPending = false
+                    pendingSettingsStep = null
+                    lastActionStatus.text = "Разрешение плавающего окна не выдано. Нажми «ПОДГОТОВИТЬ ЗАХВАТ» после разрешения."
+                    return
+                }
+            }
+            null -> return
+        }
+        pendingSettingsStep = null
+        continueStartFlow()
     }
 
     private fun startFloatingOverlay(action: String) {
@@ -533,6 +625,50 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun showGitHubUploadSettings() {
+        val tokenStore = GitHubTokenStore(this)
+        val tokenInput = EditText(this).apply {
+            hint = "github_pat_..."
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        val builder = AlertDialog.Builder(this)
+            .setTitle("Автозагрузка логов в GitHub")
+            .setMessage(
+                "Репозиторий I-am-Inso/NoNameBelow публичный: загруженные журналы будут доступны всем. " +
+                    "Создай fine-grained token только для этого репозитория с Contents: Read and write. " +
+                    "Токен будет зашифрован Android Keystore и не попадёт в журнал или чат."
+            )
+            .setView(tokenInput)
+            .setPositiveButton("Сохранить токен") { _, _ ->
+                runCatching { tokenStore.saveToken(tokenInput.text.toString()) }
+                    .onSuccess {
+                        GitHubDiagnosticsUploadScheduler.enqueuePending(this)
+                        lastActionStatus.text = "GitHub: токен сохранён; неотправленные логи поставлены в очередь"
+                    }
+                    .onFailure { error ->
+                        lastActionStatus.text = "GitHub: токен не сохранён — " + (error.message ?: error.javaClass.simpleName)
+                    }
+            }
+            .setNegativeButton("Закрыть", null)
+        if (tokenStore.hasToken()) {
+            builder.setNeutralButton("Удалить токен") { _, _ ->
+                tokenStore.clear()
+                lastActionStatus.text = "GitHub: токен удалён; локальные журналы сохранены"
+            }
+        }
+        builder.show()
+    }
+
+    private fun exportRunLogs() {
+        val exporter = RunEventLogExporter(File(filesDir, "diagnostics/runs"))
+        if (!exporter.hasLogs()) {
+            lastActionStatus.text = "Журнал пока пуст — сначала запусти бота"
+            return
+        }
+        logExportLauncher.launch("no-name-below-run-events.txt")
     }
 
     private fun emergencyStop() {

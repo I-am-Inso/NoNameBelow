@@ -38,4 +38,19 @@ class FloorHudOcrInterpreterTest {
             HudOcrLine("/10", 130, 150),
         )))
     }
+
+    @Test
+    fun preservesCyrillicDescriptorAndPropagatesLowestLineConfidence() {
+        val result = FloorHudOcrInterpreter.interpret(
+            listOf(
+                HudOcrLine("КРЫСИНЫЕ ТУННЕЛИ", 8, 24, 0.98f),
+                HudOcrLine("I", 72, 118, 0.84f),
+                HudOcrLine("/10", 142, 164, 0.96f),
+            ),
+        )
+
+        assertEquals(DungeonFloorIdentity("КРЫСИНЫЕ ТУННЕЛИ", 1, 10), result?.identity)
+        assertEquals(0.84f, result?.confidence)
+    }
+
 }

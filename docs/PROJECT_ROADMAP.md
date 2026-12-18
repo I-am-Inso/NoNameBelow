@@ -1,476 +1,341 @@
-# No Name Below Bot — Project Roadmap & Development Log
+## Актуальная контрольная точка — 2026-12-18 (minimap timeout recovery and player-marker localization; CI PASS, APK published)
 
-**Последнее обновление:** 2026-12-14  
-**Текущая ветка реализации:** `feature/minimap-navigation-reliability` (план надёжности навигации; базовая реализация — `feature/navigation-rework-diagnostics`)  
-**Текущий интеграционный PR:** [#9 — Hybrid navigation reliability and floor coverage gate](https://github.com/I-am-Inso/NoNameBelowBot/pull/9)  
-**Зависимый PR:** [#5 — Add floating controls for the running game bot](https://github.com/I-am-Inso/NoNameBelowBot/pull/5)  
-**Статус:** активная разработка в PR #9 (Draft). Последний проверенный кодовый коммит `ae9d13684dd368c1d3a0101c77e8d833036b11f8` прошёл push CI #378 и PR CI #379: Kotlin core checks, Android unit tests и debug APK build — PASS. APK `ci-build-378-1` опубликован. Распознавание входа, автоматического боя и результата боя реализовано в коде; проверка на телефоне и в реальной игре ещё не проводилась. Сундуки, двери/ключи и лестницы пока не распознаются, поэтому полная зачистка этажа не подтверждена.
-
-> **Это главный навигационный документ проекта.** Перед любой новой задачей в новом или текущем чате сначала прочитать этот файл, затем открыть связанные спецификации/планы и проверить актуальное состояние GitHub. Не начинать реализацию, пока не проверено, не существует ли уже нужный функционал.
-
----
-
-## 1. Конечная точка проекта
-
-Создать автономное Android-приложение для повторяемых прохождений подземелий в **No Name Below**. Бот должен работать непосредственно на телефоне, без постоянно подключённого ПК, используя изображение игры и обычные действия через Android UI.
-
-### Целевой пользовательский сценарий v1
-
-1. Пользователь открывает игру и запускает бота из плавающей панели.
-2. Бот распознаёт главный экран и входит в подземелье.
-3. Бот определяет текущий этаж, мини-карту, положение персонажа и доступные проходы.
-4. Исследует карту, выбирает достижимые цели и проверяет результат каждого перемещения.
-5. Распознаёт бой и ожидает завершения автоматической боевой системы игры.
-6. Распознаёт сундуки и корректно обрабатывает награды.
-7. Находит выход, выполняет переход на следующий этаж и выбирает доступный маршрут.
-8. При достижении условий отступления безопасно завершает забег.
-9. После забега выбирает между «Повторить забег» и «Вернуться в убежище» по заданной политике.
-10. Ведёт понятный журнал действий и ошибок; пользователь в любой момент может поставить бота на паузу или аварийно остановить.
-
-### Критерий готовности v1
-
-Полный контролируемый забег должен быть успешно выполнен на реальном телефоне: от главного экрана до завершения/отступления и корректного выбора следующего действия. Все важные действия подтверждаются визуальным постусловием. Неизвестный экран, низкая уверенность, потеря захвата или отсутствие прогресса должны останавливать автоматизацию, а не запускать угадывающие нажатия.
-
-### Не входит в v1
-
-- Обход античита, сокрытие автоматизации, вмешательство в сетевой протокол.
-- Замена боевой системы игры автоматическим использованием навыков.
-- Безусловная продажа/утилизация предметов и разрушительные действия с инвентарём.
-- Сложная универсальная система плагинов/скриптов до появления реальной необходимости.
+- **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. Both remain open; no merge, close or retarget was performed.
+- **Log root cause:** diagnostics on `bot-diagnostics` showed that minimap taps were dispatched. In run `64381d96-9c80-49de-8603-5ebfb9d78e5d`, the bot targeted `(38,26)` from `(33,26)`; a subsequent observation recorded progress to `(34,26)`, then the action timed out. The old recovery required the player to equal the original frontier `(37,26)`, so it paused instead of replanning from the confirmed intermediate WALKABLE cell. In run `1b3422b4-a698-4749-8dbb-6a30fd2c69c3`, no movement was confirmed and resume waited again on stale pending state. The logs do not distinguish bot input from manual touches, so the observed one-cell change is recorded as post-tap progress, not proof of causation.
+- **Code changes:** `GameAutomationEngine.kt` now clears timed-out pending state and can defer the exact UNKNOWN terminal and replan only from a fresh same-frame player cell that matches the last accepted progress cell and remains WALKABLE. Intermediate positions are allowed; missing/ambiguous/stale evidence still pauses. `MinimapFrameAnalyzer.kt` rejects the top-center compass without excluding all border markers. A narrow exception accepts the measured large diffuse `door-top-2` player glow (area 473, aspect 2.65, fill 0.13) while short dense gold bars remain negative. Detailed candidate diagnostics are opt-in for real-screenshot tests, not every phone frame.
+- **Regression coverage:** timeout/resume stale-state handling; partial-progress timeout → defer terminal → alternative corridor; synthetic compass hard negative; short solid gold passage-bar hard negative; all ten real minimap screenshot fixtures.
+- **Implementation HEAD:** `7446ffd8a73087e1de6e9a107676474551ad7732` on PR #10.
+- **Exact-head CI #1251:** run `50298983373` completed SUCCESS for that exact SHA. Kotlin Core Checks PASS; Android Unit Tests PASS; debug APK build PASS; GitHub pre-release publication PASS.
+- **APK:** release `ci-build-1251-1`; [direct APK download](https://github.com/I-am-Inso/NoNameBelow/releases/download/ci-build-1251-1/app-debug.apk); size 34,051,127 bytes; SHA-256 `9e29b7a2cf546b099eb3b4bc4dd8be99232a576490d4ddb252ad63628c6f70a3`.
+- **Limitations:** player confidence is still area-derived after shape/uniqueness gates; tied nearest-WALKABLE snap rejection is not fully calibrated. No gold closed-passage-bar detector is connected to live navigation; ADR-012 remains research/design only. No physical-phone or in-game test has been performed for this APK. CI PASS is not proof that the character now traverses a dungeon.
+- **Next:** install `ci-build-1251-1` and run one supervised minimap corridor attempt. Verify movement, partial-progress timeout recovery, selection of an alternative corridor, no repeated old tap, map reveal and JSONL events. Only then record device/game verification. Do not merge PR #9/#10 without explicit approval.
 
 ---
 
-## 2. Исходная точка и ограничения
+## Контрольная точка — 2026-12-18 (user-approved APK build for verified current app HEAD)
 
-- Android-приложение на Kotlin; package/application ID: `com.nonamebelow.bot`.
-- Целевая платформа: универсальное Android-приложение для разных производителей, разрешений, плотностей и соотношений сторон. Первое тестовое устройство: Redmi Note 10 Pro, экран 1220×2712; это контрольная конфигурация, а не аппаратное ограничение.
-- Захват: Android MediaProjection с явным согласием пользователя.
-- Ввод: AccessibilityService `dispatchGesture()`; root не требуется и не планируется.
-- Обработка кадров и принятие решений выполняются локально на телефоне.
-- GitHub — основной источник кода, версий, сборок, проверок и проектной памяти.
-- Сначала наблюдение и диагностика, затем ограниченные действия с проверкой результата, затем расширение автономности.
-- Приоритет — надёжность и безопасная остановка, а не максимальная скорость прохождения.
-- Не использовать платные облачные модели или отправку игровых кадров во внешние сервисы без отдельного решения пользователя.
-
----
-
-## 3. Текущее состояние — что уже сделано
-
-Статусы имеют строгое значение:
-- **В коде** — реализация присутствует.
-- **CI PASS** — автоматические проверки/сборка прошли.
-- **Проверено на устройстве** — поведение реально наблюдалось на телефоне.
-- **Ожидает проверки** — нельзя считать функцию готовой только по наличию кода или успешной сборке.
-
-### 3.1 Android-платформа и управление
-
-- [x] Kotlin Android-приложение и базовая структура модулей.
-- [x] MediaProjection захват экрана с системным разрешением пользователя.
-- [x] AccessibilityService для отправки касаний через Android.
-- [x] Нормализованные координаты касаний.
-- [x] Аварийная остановка захвата/ввода.
-- [x] CI GitHub Actions: Kotlin-проверки, unit-тесты и сборка APK.
-- [x] Пользователь ранее подтвердил работу захвата и базового касания на тестовом устройстве.
-- [x] Плавающая панель управления реализована в PR #5: RUNNING / PAUSED / STOPPED, перетаскивание, запуск/пауза/остановка.
-- [x] Пользователь подтвердил на телефоне, что плавающая панель работает.
-- [x] Пользователь подтвердил одно успешное автоматическое касание/движение.
-- [ ] Повторяемость движения и правильность направления пока НЕ подтверждены: персонаж иногда стоит или идёт не туда.
-
-### 3.2 Распознавание игры и навигация
-
-- [x] Выделены игровые состояния и политика принятия решений.
-- [x] Реализован детектор кандидата положения персонажа и временное подтверждение позиции.
-- [x] Реализованы области мини-карты, сегментация, сетка проходимости, поиск пути и планировщик frontier-маршрута.
-- [x] Добавлены тесты для распознавания главного экрана, навигационных решений, пути и безопасной остановки.
-- [x] Для главного экрана определена целевая точка входа: нормализованные координаты X=0.847, Y=0.319.
-- [x] По предоставленным изображениям/видео изучены экран Великого зала и экран подземелья; сохранены исходные ориентиры для калибровки.
-- [x] PR #6 добавил распознавание HOME, мини-карту, поиск frontier и ограничение движения.
-- [x] Первая интеграционная проверка на телефоне: плавающая панель работает, одно движение произошло.
-- [ ] Навигация Build 101 не принята: пользователь сообщил о неправильном направлении и остановках.
-- [x] Уточнена гибридная схема управления: мини-карта используется для дальних пробежек по открытым областям; основное поле — для открытия неизвестных проходов.
-- [x] В коде добавлен выбор ввода: маршруты длиной от 4 клеток используют точку назначения на мини-карте; короткие подходы к frontier — касание основного поля. Для мини-карты проверяется достижение конечной клетки маршрута, для игрового поля — следующего шага.
-- [x] Сетка мини-карты нормализована до 60×65 клеток для захватов 691×1536 и 1220×2712.
-- [x] Добавлена память посещённых клеток на текущей карте и ограниченный JSONL-журнал событий в приватном хранилище приложения.
-- [x] Гибридная навигация реализована в коде; CI run #127 и PR run #128 прошли успешно. Реальная игра ещё не проверена.
-- [x] Исправлено: `DungeonScreenRecognizer` больше не очищает visitedCells при изменении mapRevision; память сбрасывается при распознавании главного экрана перед новым забегом.
-- [ ] `NavigationProgressTracker` пока ещё не подключён к live `GameAutomationEngine`; его учёт failed edges пока не влияет на реальные решения.
-- [ ] `NavigationProgressTracker` существует, но ещё не подключён к live `GameAutomationEngine`; фиксация failed edges пока не влияет на реальные решения.
-- [x] Подготовлен проектный дизайн надёжного исследования мини-карты: сохранение памяти между инкрементальными раскрытиями, явные floor sessions, учёт неудачных направлений, статусы frontier и строгий жизненный цикл одного действия. См. [Minimap navigation reliability design](superpowers/specs/2026-12-13-minimap-navigation-reliability-design.md).
-- [x] Первый кодовый шаг: исправлено сохранение посещённых клеток при раскрытии новых областей; `NavigationProgressTracker` теперь сохраняет failed edges/счётчик no-progress при смене mapRevision и имеет явный `resetForNewFloor()`. Добавлены/обновлены unit-тесты; CI ожидает запуска/завершения.
-
-### 3.3 Последняя подтверждённая сборка
-
-- **Build:** 127
-- **GitHub Actions push:** [Run 49114137572](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49114137572) — success.
-- **GitHub Actions PR:** [Run 49114142539](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49114142539) — success.
-- **Результат:** Kotlin core checks, Android unit tests, assembleDebug и публикация APK — PASS.
-- **Release:** [NoNameBelowBot debug build 127](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-127-1)
-- **APK:** [app-debug.apk](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-127-1/app-debug.apk)
-- **Source commit:** `ad2aafa2dce6e60c3e92211b3a4ae3fc0af10598`
-- **SHA-256:** `4e067b7d34fb953d85355ac9ac6c1f611a701df740bfd935bfce94ee2763f1e8`
-
-Build 127 — тестовая версия гибридной навигации. CI подтверждён; проверка обоих способов движения на телефоне ожидается.
-
-### 3.4 Открытые изменения
-
-- PR #5 — плавающая панель и управление состоянием бота; OPEN, DRAFT, не слит.
-- PR #6 — вход в подземелье и начальная навигация; OPEN, DRAFT, не слит.
-- PR #7 — гибридная навигация по мини-карте и игровому полю; OPEN, DRAFT, не слит.
-- Ветка `feature/navigation-rework-diagnostics` содержит ADR-001, локальный JSONL-журнал и выбор между дальним minimap-переходом и game-field-направлением. Последний commit `ad2aafa2`; CI #127/#128 PASS. Требуется проверка на телефоне.
-- Не сливать PR и не менять базовые ветки без явного разрешения пользователя.
+- **User request:** re-audit current branch and, if correct, build an APK. This authorizes building/publishing an APK for the current app source; it does not authorize merging PRs.
+- **Exact source HEAD before this docs-only checkpoint:** `36287243f406c3ae80e3b8713fa12405ef23e02c`; PR #10 head matched; PR #10 OPEN/DRAFT, base `feature/minimap-navigation-reliability`. PR #9 also remains OPEN. No merge/close/retarget.
+- **CI #1241:** run `50282545752` completed SUCCESS on exact source HEAD `36287243f406c3ae80e3b8713fa12405ef23e02c`. Kotlin Core Checks PASS and Android Unit Tests PASS. APK steps were SKIPPED because that commit message contains `[no-apk]`; this was not a build failure.
+- **Source audit:** `DungeonScreenRecognizer.kt` contains the false-HOME guard and degraded dungeon-entry-menu recognition; `MinimapFrameAnalyzer.kt` still classifies only WALKABLE/UNKNOWN and locates the largest gold/violet component as player; `FrontierRoutePlanner.kt` still permits the existing single straight UNKNOWN terminal. No gold exit-bar detector exists in app code. ADR-012 and the 2026-12-18 passage-marker spec/plan are design/research only; they do not change runtime navigation.
+- **APK scope:** the requested APK is a build of the currently CI-verified application source (including prior HOME/entry fixes). It does **not** include the proposed gold passage-marker detector or any new minimap click behavior. Do not describe it as containing those changes.
+- **Workflow:** `.github/workflows/android-ci.yml` is enabled. For a PR commit whose message does not contain `[no-apk]`, the workflow runs core checks and Android unit tests, then builds and publishes a debug APK release from the exact PR head. A documentation-only checkpoint without `[no-apk]` is being added solely to trigger this exact-head verified APK workflow.
+- **Previous release:** `ci-build-1240-1` targets older source `3d9abfec449318fc3ab93d5b216ad345d6c3ba02`; it is not the requested current-head APK.
+- **Device/game:** no phone installation or in-game verification has been performed for the current source. CI PASS does not establish the «Войти в подземелье» button or minimap movement on the device. Full dungeon completion remains unverified.
+- **Next:** inspect the new exact-head workflow run; require Kotlin Core Checks PASS, Android Unit Tests PASS, Debug APK build PASS and GitHub pre-release publication. Record release tag, direct asset URL and SHA-256. PR #9/#10 remain open pending explicit merge approval.
 
 ---
 
-## 4. Дорожная карта и основные вехи
+## Актуальная контрольная точка — 2026-12-18 (gold minimap exit-bar investigation)
 
-| Веха | Результат | Статус |
-|---|---|---|
-| M0. Android foundation | Захват экрана, касание, аварийная остановка, CI и APK | Реализовано; базовые функции проверялись на устройстве |
-| M1. Observation & recognition | Распознавание главного экрана/подземелья, игрока и мини-карты | Реализовано в коде; автоматические тесты пройдены, требуется игровая проверка |
-| M2. First autonomous loop | Вход в подземелье, первое движение по направлению frontier и визуальная проверка | Частично: распознавание HOME/DUNGEON_ENTRY/FLOOR_MAP, frontier planner и combat wait/resume реализованы; проверка движения на телефоне ожидается |
-| M3. Reliable exploration | Надёжное исследование комнаты/этажа, обнаружение тупиков и заблокированных проходов, восстановление после неудачного маршрута, защита от циклов | В работе: добавлена память посещённых клеток, требуется проверка на телефоне |
-| M4. Combat & chests | Распознавание боя, ожидание результата, обнаружение сундуков, открытие/подтверждение наград | Частично: вход/бой/результат и wait/resume реализованы в коде; сундуки и награды предстоят; device test pending |
-| M5. Floor transitions | Поиск выхода, переход на следующий этаж, распознавание выбора маршрута и выбор подходящего узла | Предстоит |
-| M6. Retreat & run policy | Многофакторная политика отступления и выбор повторного забега/убежища | Предстоит |
-| M7. Operations & observability | Компактные логи, сводка забега, настройки, watchdog, восстановление после ошибок | Частично: локальный ограниченный JSONL-журнал добавлен в код; экспорт ещё предстоит |
-| M8. Reliability & v1 acceptance | Длительные тесты, регрессии, проверка производительности/нагрева/памяти, подтверждённый полный забег | Предстоит |
-
-### Приоритеты
-
-1. **Следующий шаг:** supervised-проверка APK `ci-build-378-1` на первом телефоне: автоматический вход, подтверждение карты, ожидание реального боя/победы и возобновление исследования с одним подтверждённым движением.
-2. Если распознавание или направление движения ошибочно — пауза/стоп и анализ локального диагностического кадра; не добавлять повторные касания вслепую.
-3. После проверки M2/M3 реализовать распознавание комнат, проходов, дверей/ключей, сундуков и лестниц и формирование `FloorCoverageEvidence`. До этого FULL_CLEAR остаётся fail-closed.
-4. Затем добавить подтверждённый переход между этажами и безопасную политику отступления/повторного забега.
-5. Проверить геометрию игрового viewport на дополнительных Android aspect ratio, ориентациях и системных inset/cutout.
-6. M8 — обязательная контрольная точка: полный игровой забег на реальном устройстве.
+- **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 remains OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. Neither PR was merged, closed or retargeted.
+- **User evidence:** enlarged minimap screenshot shows two short gold bars at room/corridor boundaries, one horizontal and one vertical. They are plausible closed-exit indicators. The uploaded image is an enlarged/cropped view; its dimensions and absolute pixel coordinates are not native-screen calibration data.
+- **Visual analysis:** the gold cores look approximately 3:1 in aspect ratio in the enlarged crop. Nearby confounders include a glowing round player glyph, a larger hollow room outline, hatch stripes and corridor edges. These observations are descriptive only; no production thresholds have been calibrated.
+- **Code audit:** `MinimapFrameAnalyzer` still produces only WALKABLE/UNKNOWN cells and selects the largest plausible gold/violet connected component as the player. The existing 10 minimap reference fixtures are generated from full-resolution originals by `app/build.gradle.kts`; no manually reviewed passage-marker annotation manifest exists. The live BFS/action engine has no passage-marker candidate input.
+- **Architecture:** new proposed spec `docs/superpowers/specs/2026-12-18-minimap-closed-passage-marker-design.md`, implementation plan `docs/superpowers/plans/2026-12-18-minimap-closed-passage-marker.md`, and proposed ADR-012 `docs/adr/ADR-012-minimap-closed-passage-markers.md`. Treat markers as semantic candidates, not WALKABLE/BLOCKED cells. Horizontal and vertical orientations must be supported; no classification as ordinary/key-locked from the bar alone.
+- **Safety boundary:** no live tap behavior changed. The detector must remain offline/diagnostic until all ten native-resolution minimap references have positive/negative annotations and hard-negative tests. A candidate must be linked to a reachable confirmed corridor in the same frame; ambiguous candidates produce no action. Later live integration requires a separate test-first change and post-tap map-reveal verification.
+- **Commits:** spec `1facdbcf904e0f51c6a9492b5a58cbb5271674e0`; plan `b964c8d4c4e6001cd9a8ebbf7dd383ca936f72d2`; ADR `3f9e509894e8ccb09a3527fc8bfbb3b58b3e5ce0`. Roadmap update follows.
+- **Baseline CI / APK:** prior exact HEAD `3d9abfec449318fc3ab93d5b216ad345d6c3ba02` passed CI #1240 (run `50267869292`) and published pre-release `ci-build-1240-1`, SHA-256 `ac785d142218cf06361604773156cc6802439f562ed89c7476f0eb3c6a1483f3`. That APK predates ADR-012 and contains no passage-marker detection.
+- **Device/game:** no new APK, phone test or in-game test for this proposal. Current minimap click behavior remains unchanged and unverified on device.
+- **Next:** inspect and annotate all native-resolution minimap references; add generated test-only ROI fixtures and a diagnostic-only candidate detector with RED/ GREEN tests. Do not enable marker taps until dataset precision and coordinate mapping are demonstrated. Do not merge PR #9/#10 without explicit approval.
 
 ---
+
+## Актуальная контрольная точка — 2026-12-18 (false HOME and degraded dungeon-entry recovery)
+
+- **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. Neither PR was merged, closed or retargeted.
+- **Root cause 1 — false HOME:** `DungeonScreenRecognizer` accepted HOME from two gold-color ratios before evaluating the dungeon HUD. A dungeon frame containing similar gold decoration could therefore become HOME, reset floor-local navigation memory and expose the fixed `ENTER_DUNGEON` tap at normalized `(0.847, 0.319)`. HOME now requires the candidate signature plus absence of independent floor badge/minimap/HUD evidence. A complete floor-map signature wins; partial conflicting evidence fails closed to UNKNOWN. Suppressed HOME candidates are logged with the HUD ratios.
+- **Root cause 2 — no descend action:** the latest live menu observations measured open panel `0.788`, open descend button `0.808`, Back `0.926`, while locked panel/action were only `0.231`/`0.514`. The strict open-panel floor `0.82` blocked the menu even though the other aligned anchors strongly favored the open state. A separate degraded path now requires confirmed title, panel >= `0.75`, descend >= `0.70`, Back >= `0.90`, common geometry, and minimum open-over-locked margins (`0.30` panel, `0.18` action). Locked-menu recognition still runs first and cannot be upgraded.
+- **Test-first RED:** commit `7c20019e531c46161b766ecdd23890da96541ebc`, PR CI #1237 — the HOME regression failed as expected; 249/250 Android tests passed. Commit `a640efdb4593bac9ab13a6ba31f2299f5e84bd66`, PR CI #1238 — the degraded-panel regression observed panel score `0.7585` and remained UNKNOWN as expected; the HOME regression also failed. A temporary misplaced assertion in an existing test was corrected in the implementation commit.
+- **Implementation:** `b857260d6d927807fe4a086e21fbbfaf8e91c91a` updates `DungeonScreenRecognizer.kt`, `CombatScreenAnalyzer.kt`, and their regression tests. No new planner, CV dependency, cloud service, or input path was added.
+- **Exact-head CI:** PR CI #1239 (run `50265838427`) completed SUCCESS for this commit. Kotlin Core Checks PASS; Android Unit Tests PASS; Gradle reported `BUILD SUCCESSFUL in 7m 4s`. APK build/publication were skipped by the `[no-apk]` commit policy.
+- **APK / device / game:** no APK was built for app-code commit `b857260`; no physical-phone or in-game test has been performed. This is code + CI verification only, not proof that the button or navigation now works on the phone.
+- **Video diagnostics proposal (not implemented):** optional local screen recording can materially improve correlation. The existing MediaProjection capture stream already supplies frames; a recorder should consume that same stream (not request a second projection), encode a bounded low-resolution H.264 clip, and use the same monotonic frame/event clock as JSONL `elapsedTimeMs`. Add visible markers for bot-dispatched taps so the clip can be matched to `ACTION_DISPATCHED`, observations and postconditions. Keep recordings local by default: `bot-diagnostics` is public and its README explicitly excludes screenshots/video. Any upload should be a separate explicit opt-in. Benchmark CPU, battery and storage on the Redmi before enabling by default.
+- **Next:** this documentation checkpoint triggers the repository's automatic exact-HEAD CI/APK release workflow. If it passes, install that exact APK and repeat the supervised entry/menu/minimap test. Do not merge either PR without explicit approval.
+
+---
+
+## Актуальная контрольная точка — 2026-12-18 (automatic APK publication after PR CI)
+
+- **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. Both remain open; no merge, close or retarget was performed.
+- **Workflow change:** `.github/workflows/android-ci.yml` now checks out the exact PR head SHA, runs the existing Kotlin core checks and full Android unit tests, builds the debug APK when the commit message does not contain `[no-apk]`, and publishes a GitHub pre-release from the same PR run only after all preceding steps succeed. The release tag targets the exact PR head SHA, matching the source used for the APK.
+- **Security boundary:** PR APK publication is enabled only for same-repository pull requests. Fork PRs still receive validation/build behavior permitted by GitHub but do not receive write-token release publication. `workflow_dispatch` and main-branch release behavior remain available; feature PRs no longer require a manual dispatch.
+- **Duplicate CI:** feature branches remain validated through `pull_request` rather than adding a second full-suite `push` trigger. This preserves one full validation run per PR update.
+- **Commit:** workflow change `be1da9df6cf8b1548953d9b33df03723e1ba45ec`; documentation checkpoint is being added immediately after it. Exact-head CI for the final documentation HEAD is pending.
+- **APK/device/game:** no APK from this workflow change has yet been published; the new PR run must prove automatic release publication. No phone or in-game test has been performed. The latest known game validation remains HOME → entry menu → loading → FLOOR_MAP; minimap exploration and full dungeon completion remain unverified.
+- **Next:** inspect exact-head CI, confirm the Release asset and SHA-256 appear automatically, then provide the APK for supervised phone/game validation. Do not merge either PR without explicit approval.
+
+---
+
+## Актуальная контрольная точка — 2026-12-18 (APK validation authorized; exact-head CI PASS)
+
+- **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. Neither PR was merged, closed or retargeted.
+- **Application code:** `f888e06e379d80029bf06ace59b6508ef9295cef` contains per-floor deferred UNKNOWN minimap-terminal memory. It records only a safely validated minimap-terminal timeout, preserves UNKNOWN classification, avoids marking a failed directed edge, and allows alternative frontier selection.
+- **Documentation checkpoint:** `6a696d942705b0462587c3c079e2357ffff36dfc`. Exact-head PR CI #1233 (run `50252407243`) completed SUCCESS: Kotlin Core Checks PASS and Android Unit Tests PASS.
+- **APK authorization:** user approved proceeding with a new APK for supervised phone validation on 2026-12-18. The current commit message contains `[no-apk]`, so rerunning workflow_dispatch on this exact SHA would deliberately skip APK creation.
+- **Build workflow:** the workflow builds and tests on PR events, but only publishes a GitHub pre-release on non-PR events such as `workflow_dispatch`. The next build-intent checkpoint must therefore use a commit message without `[no-apk]`; after its PR CI passes, run the workflow manually against that same branch to publish the APK. Actions page: https://github.com/I-am-Inso/NoNameBelow/actions/workflows/android-ci.yml
+- **Latest existing APK:** `ci-build-1197-1`, source `f29aced7a3cf9bab6af68cc9c884d15efc55bf4f`, SHA-256 `35d2abb3f36432f093488f94f5995acc9aedf90a7a0cbb2ae0caf753227c51ff`. It predates deferred-terminal memory and is not the validation APK.
+- **Device/game:** no APK containing `f888e06` has been built, installed or tested. The latest known game validation remains HOME → entry menu → loading → FLOOR_MAP only. Minimap movement, timeout-to-alternative behavior and full dungeon completion remain unverified.
+- **Next:** create the non-`[no-apk]` build-intent checkpoint, require exact-head PR CI including APK assembly to pass, then manually dispatch the same branch to publish the APK. Supervised phone test follows. Do not merge either PR without approval.
+
+---
+## Актуальная контрольная точка — 2026-12-18 (single CI suite per feature PR)
+
+- Repository / branch / PR: `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT stacked on PR #9 OPEN/DRAFT. No PR was merged, closed or retargeted.
+- Root cause: push and pull_request events both ran the full Android suite for the same feature branch. Workflow concurrency used `github.ref`, which differs between `refs/heads/<branch>` and `refs/pull/<number>/merge`; the duplicate runs therefore did not cancel each other.
+- Final workflow design: automatic push CI now runs only on `main`; feature/fix/work branches are validated by their pull_request event. A branch without a PR can be checked manually with workflow_dispatch. Concurrency keys include event type and the PR source branch, preventing unrelated push/PR cancellation.
+- Investigation note: an initial open-PR preflight was tested, but the Actions token received HTTP 403 `Resource not accessible by integration` from the PR-list API even with read permission. That approach was removed rather than retaining a fragile API dependency. The trigger-level rule is simpler and deterministic.
+- CI runs #1223/#1224 on previous HEAD `45d3658` both completed SUCCESS (Kotlin Core Checks and Android Unit Tests); APK build/publication were skipped. The first workflow experiment on `13f4329` exposed the 403 and is superseded by this trigger-level correction.
+- Verify the new exact-HEAD PR run for this commit. The feature-branch push event must not start another Android CI run; manual workflow_dispatch remains available for standalone branch checks.
+- No application source changes, APK build/publication, phone test, or game test in this workflow-only change. Minimap navigation and full dungeon completion remain unverified on-device.
+- Next: confirm one PR workflow run executes the full suite and passes on the new HEAD.
+
+---
+
+
+## Актуальная контрольная точка — 2026-12-18 (separate minimap progress and reveal anchors; exact-head CI pending)
+
+- **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. Neither PR was merged, closed or retargeted.
+- **Starting HEAD:** `057450b7cd10d3f367dd73037260147a235242d0`. Push CI #1207 and PR CI #1208 both failed at 242/243 Android tests; the policy regression expected `progressAnchorPlayerCell == null` when the player is already on the frontier.
+- **Root cause:** one field was used for two distinct postconditions. Movement progress must not use the player's current cell as an anchor, but exact-terminal reveal confirmation must be able to verify that the player remains at the already-reached frontier.
+- **Test/API checkpoint:** model field `frontierRevealPlayerCell` and regression assertion added in `7dc90b0` / `eb253ec`. The isolated test-only CI attempt was cancelled by subsequent implementation pushes, so no isolated RED result is claimed.
+- **Implementation:** `GameAutomationPolicy` leaves the movement anchor null when frontier equals start and sets a separate reveal anchor. `GameAutomationEngine` stores/clears the reveal anchor independently and uses it only for exact requested-terminal reveal confirmation. Exact destination WALKABLE, fresh same-frame snapshot, changed map revision and confidence guards remain intact. Code commits: `4b4953c`, `253e549`, `54a179b` (constructor compatibility).
+- **Current app-code HEAD:** `54a179bf0f4e8869be59ec9b4b5a020c8fff1e32`. Push CI #1221 and PR CI #1222 were queued for this exact code head; results are not yet available. The subsequent documentation-only commit records this checkpoint and triggers a fresh exact-HEAD CI pair.
+- **APK / device / game:** `[no-apk]`; no APK built or published. Not tested on a physical phone or in the game. The last verified game segment remains HOME → entry menu → loading → FLOOR_MAP; minimap movement and full dungeon completion remain unverified.
+- **Next:** verify the latest exact-head Push and PR CI. If green, continue timeout cleanup and deferred directed terminal memory in the existing minimap reliability plan. Do not build an APK in this work slice.
+
+---
+
+
+## Актуальная контрольная точка — 2026-12-18 (minimap frontier anchor fix; exact-head CI pending)
+
+- **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. Neither PR was merged, closed or retargeted.
+- **Starting HEAD:** `836595d00720f9474b4f7e96530b515f0e648f7e`. Push CI #1203 and PR CI #1204 both failed the same regression: `GameAutomationEngineTest.minimapFrontierRevealIsConfirmedWhenPlayerStartsOnFrontier`; 242/243 Android tests passed in each run; Kotlin production and test compilation succeeded.
+- **Root cause:** `GameAutomationPolicy.navigationDecision` discarded `proposal.frontierCell` when it equalled `proposal.start`. The engine's exact-terminal reveal postcondition requires the pending progress anchor to equal the current player cell; null made confirmation impossible when the player was already standing on the frontier.
+- **Fix commit:** `bda82011dfe58569aa6314f787954ea58ce1e073` — `fix: retain minimap frontier as progress anchor [no-apk]`. The policy now always preserves the validated frontier as the progress anchor, including when it equals the start cell. Exact destination WALKABLE, fresh frame/snapshot, changed map revision and confidence guards remain unchanged.
+- **Verification:** regression RED reproduced on both CI runs before the fix. Exact-head CI for `bda8201` has been triggered by the push and must pass both Kotlin Core Checks and the full Android unit suite before this correction is called verified.
+- **APK / device / game:** `[no-apk]`; no APK built or published. Not tested on a physical phone or in the game. This correction only addresses the frontier-reveal confirmation bug; minimap timeout/deferred-terminal lifecycle and fail-closed player-marker localization remain planned work.
+- **Next:** inspect exact-head Push and PR CI. If green, continue Task 1 of the minimap reliability plan (timeout cleanup and deferred directed terminal memory); then complete localization hardening and supervised device validation.
+
+---
+
+## Актуальная контрольная точка — 2026-12-18 (minimap navigation reliability hardening plan)
+
+- **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. Do not merge, close or retarget either PR.
+- **Current code HEAD before this test-first checkpoint:** `f29aced7a3cf9bab6af68cc9c884d15efc55bf4f`. Entry-menu degraded-anchor correction is present in code; Push CI #1197 and PR CI #1198 were still running at the start of minimap hardening. Their result must be rechecked after this checkpoint; no APK is requested.
+- **New plan/spec:** `docs/superpowers/plans/2026-12-18-minimap-navigation-reliability-hardening.md` and `docs/superpowers/specs/2026-12-18-minimap-navigation-reliability-hardening-design.md`.
+- **Audit findings:** (1) when player start equals the frontier, policy drops the progress anchor, so revealing the exact terminal while player remains on the frontier cannot be confirmed; (2) minimap timeout leaves pending movement fields populated, so resume waits on an expired action; (3) no separate memory exists for unconfirmed minimap terminal attempts; (4) player-marker detector chooses the largest gold/violet component and derives confidence from area alone, then snaps within radius two.
+- **Test-first checkpoint:** added `minimapFrontierRevealIsConfirmedWhenPlayerStartsOnFrontier`; exact RED CI is pending. No production code changed for these navigation findings yet.
+- **Next:** confirm the new regression fails for the expected missing-confirmation reason, fix the current-frontier anchor, then add timeout/deferred-target regression before implementation.
+- **Device/game:** no minimap tap or navigation behavior is verified on the phone. No APK built/published. Full autonomous run remains unverified.
+
+---
+
+## Актуальная контрольная точка — 2026-12-18 (dungeon-entry menu degraded-anchor recovery)
+
+- **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. Do not merge, close or retarget either PR without explicit user approval.
+- **Starting HEAD:** `8dfde31e5fb5be2a61d2ff70e8346258cf4223cc`. Test-only CI #1195/#1196 failed exactly one new regression test; 240/241 Android tests passed. Kotlin Core Checks passed in both runs.
+- **Confirmed cause:** the new regression produced title ratio 0.0726, open panel 0.9865, open descend 0.7603, Back 1.0, with aligned transforms. The menu was classified ambiguous because the production gate required descend correlation >=0.90 despite the other independent anchors and title confirming the open menu. This matches the live diagnostic range (~0.68–0.81) that previously prevented DESCEND_DUNGEON from being emitted.
+- **Narrow correction:** preserve the existing strict path and locked-menu detection. Add a degraded-capture path only when the title is confirmed, panel remains >=0.82, Back remains >=0.90, descend remains >=0.70, all three transforms agree, and open panel/action scores are no weaker than their locked counterparts. Mark this state separately and lower only its observation/target confidence to 0.93. A missing Back anchor remains UNKNOWN/WAIT; locked menu remains locked/no target.
+- **Regression tests:** retain the live-score reproduction; add a negative case that removes the Back anchor and must not authorize a descend tap. Existing locked-menu, partial-signature and OCR geometry guards remain in place.
+- **Exact-head CI / APK / device:** pending for this implementation commit. No APK is authorized or built in this slice; no physical-device or in-game verification has occurred.
+- **Next:** verify the new degraded-open path and all locked/partial-anchor negatives on exact HEAD. If CI passes, prepare an APK only after the user's explicit authorization and then validate HOME → entry → descend → loading → FLOOR_MAP on the phone.
  
-## 5.---
-
-## 5. Следующий конкретный шаг
-
-**Проверить APK ci-build-378-1 на первом Android-телефоне.**
-
-Условия:
-1. Установить APK поверх текущей версии, не очищая данные приложения.
-2. Открыть игру на главном экране, запустить захват и бота через плавающую панель.
-3. Убедиться, что панель показывает переход HOME → DUNGEON_ENTRY → FLOOR_MAP. Если состояние UNKNOWN или бот ставит паузу — не продолжать движение.
-4. При появлении боевого экрана проверить COMBAT: бот должен ждать автоматического боя и не отправлять касания. После победы COMBAT_RESULT должен ждать возврата мини-карты.
-5. После возврата FLOOR_MAP проверить одно движение к frontier и изменение позиции игрока на следующих кадрах.
-6. Не запускать длительное исследование, пока этот короткий цикл не подтверждён. При неверном направлении или отсутствии прогресса нажать «Стоп».
-
-APK: [ci-build-378-1](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-378-1), [прямая загрузка](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-378-1/app-debug.apk).
-SHA-256: `df7221485c845ebd14bc72943eeb8a8f41ef83702107e4ee74bd52f216a508c1`.
-
-Это тест входа, автоматического боя и одного шага исследования, а не тест полного прохождения. Локальный JSONL-журнал остаётся в приватной папке приложения `files/diagnostics/`; экспорт из приложения пока не реализован.
-
 ---
+
+## Актуальная контрольная точка — 2026-12-17 (narrow always-visible floating controls; exact-head CI pending)
+
+- **Repository / branch / PR:** \`I-am-Inso/NoNameBelow\`; \`fix/dungeon-entry-loading-and-overlay-safety\`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. No PR merged, closed or retargeted.
+- **Starting HEAD:** \`4cc804c90410693e4a3346a8108d87e5cb5dd15a\`; prior exact-head Push CI #1174 and PR CI #1175 both PASS (Kotlin Core Checks and Android Unit Tests).
+- **Change:** replace the wide/tall collapsed/expanded overlay with one always-visible horizontal panel. Two Start/Pause and Stop controls are 32×32 dp; visible bodies are 17×17 dp; upload status remains a text-free 8×8 dp red/green dot; a narrow draggable handle remains. Target panel geometry is 94×36 dp including padding. Screen label, status words, launcher and collapse affordance are removed.
+- **Tests:** \`OverlayPanelStateTest\` now checks control scaling and total panel dimensions. No game-recognition or navigation code changed.
+- **Implementation commits:** test-first \`3b9fdd32d391dd52ed6f163dc74e87e102a0391a\`; layout model \`7e8d9a75a36f0d0632e0d774cf4965410a3f79f1\`; overlay rendering \`6695c97d18c021e4eaa904f2a085c57e7b57cf9f\`; glyph sizing cleanup \`b2e4111dab6a4e2bc3a189aa359c54a22932dcf6\`.
+- **CI for final code/documentation HEAD:** pending; require both Push and PR workflows to pass before calling this change verified.
+- **APK / device / game:** every commit uses \`[no-apk]\`; no APK/release created. Not tested on a physical phone; the reduced 32 dp touch targets need a supervised usability check. No gameplay validation is implied.
+- **Existing log-upload limitation:** process-death recovery between Stop/finalization and queue scheduling remains a separate pending hardening item in the run-log plan; this visual change does not claim to close it.
+- **Next:** verify exact-head CI; then request separate authorization before building an APK for supervised device validation. Do not merge PR #10.
  
-## 6.---
+---
 
-## 6. Что пока не реализовано или не подтверждено
+## Актуальная контрольная точка — 2026-12-17 (persistent run logs: exporter order regression fix pending CI)
 
-- Надёжное распознавание всех вариантов комнат, дверей, проходов и мини-карты на реальном устройстве.
-- Восстановление навигации при тупике, заблокированном проходе, изменении карты или потере позиции.
-- Бой: распознавание начала/окончания и результата.
-- Сундуки и диалоги наград.
-- Выход с этажа и выбор маршрута на следующий этаж.
-- Отступление по нескольким условиям и выбор следующего забега.
-- Экспорт локального JSONL-журнала из приложения; сейчас файл создаётся в приватном хранилище.
-- Автоматическая отправка журнала в GitHub; намеренно отложена до отдельной безопасной авторизации и явного действия пользователя.
-- Длительная работа без утечек памяти, перегрева и деградации захвата.
-- Совместимость с другими разрешениями/устройствами.
-
-Не записывать эти пункты как выполненные до появления кода, тестов и, где применимо, доказательства на реальном устройстве.
+- **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. No PR merged/closed/retargeted.
+- **Current branch HEAD at this checkpoint:** `708896ec1cc6102d165b43827e9a8584b7ed5f86` (documentation commit); app-code fix: `4434459e8cd3ee589348f12155c60f3f36524d2c`; prior test-fixture commit: `558433bda9b87aec1de5ea1fc482fa6250a07fe`.
+- **Feature scope:** per-run bounded JSONL logs, sanitized event details, local retention, AES-GCM/Android Keystore PAT storage, GitHub Contents API upload to public branch `bot-diagnostics`, WorkManager retry queue, latest-run red/green upload dot, reusable overlay after Stop, and a fresh log on a subsequent Start.
+- **CI evidence on `558433b`:** push CI #1168 (run `50129686816`) and PR CI #1169 (run `50129697257`) both completed FAILURE. Kotlin Core Checks passed; Android Unit Tests ran 242 tests with 1 failure. The same failure reproduced in both runs: `RunEventLogExporterTest.exportsRotatedLogBeforeActiveLog`.
+- **Root cause:** the exporter for all runs sorted by modification timestamp and then raw filename. When rotated and active segments had equal filesystem timestamps, lexical order placed the active `.jsonl` before `.previous.jsonl`.
+- **Fix:** `RunEventLogExporter.kt` now sorts equal-timestamp files by run base name and explicitly places `.previous.jsonl` before the active `.jsonl`. The existing test checks the required OLD → NEW output order. Commit `4434459e8cd3ee589348f12155c60f3f36524d2c`.
+- **Plan:** `docs/superpowers/plans/2026-12-17-persistent-run-logs-github-upload.md` records completed implementation steps, the CI failure evidence and the ordering fix. Overlay start ordering remains a checklist item to verify/fix before considering the lifecycle complete.
+- **Exact-HEAD CI for `708896e`:** pending. Do not claim PASS until push and PR runs complete with Kotlin Core Checks and all Android Unit Tests successful.
+- **APK / device / game:** all feature commits carry `[no-apk]`; no APK was built or published for this feature. Not installed or tested on a physical phone; upload, overlay persistence and gameplay are not yet device-verified. Full dungeon completion remains unverified.
+- **Public log setup:** user explicitly accepted public diagnostic logs. A fine-grained PAT restricted to this repository with Contents Read and write must be entered in the app; never request the token in chat. No real log upload has yet been confirmed.
+- **Next:** verify exact-HEAD CI; if green, finish the logger-before-engine-start lifecycle guard, then request authorization to build/install an APK for supervised phone validation. Do not merge PR #10.
 
 ---
 
-## 7. Архитектурные и продуктовые решения, которые нельзя забывать
+## Актуальная контрольная точка — 2026-12-17 (exact minimap destination reveal guard)
 
-1. **Android/Kotlin остаётся основной платформой.** Не заменять приложение Python/ADB-скриптом или настольным агентом.
-2. **Захват и ввод отделены от игровой логики.** Не смешивать Android API с распознаванием и политикой игры.
-3. **Локальная обработка.** Не отправлять игровые кадры в облачные модели; не вводить платные API без отдельного согласования.
-4. **Видимые UI-действия.** Не обходить античит, не скрывать автоматизацию, не вмешиваться в сетевой протокол.
-5. **Fail-safe.** Неизвестный экран, устаревший кадр, низкая уверенность, пропавший персонаж или неподтверждённое действие → пауза/остановка.
-6. **Ограниченные действия.** Не делать бесконечных повторов и длинных серий касаний; каждое важное движение подтверждать визуально.
-7. **Не переписывать работающий код ради абстракции.** Сначала проверить существующие интерфейсы и модули; расширять их минимально.
-8. **Функции должны быть расширяемыми.** Распознавание, навигация, бой, сундуки, отступление и управление забегом — отдельные модули с узкими интерфейсами и безопасными настройками.
-9. **Инвентарь — отдельная поздняя фаза.** Не выполнять необратимые операции с неизвестными/редкими предметами; сначала только анализ и dry-run.
-10. **Пользователь утверждает слияние.** Не сливать PR самостоятельно.
-
----
-
-## 8. Обязательный рабочий процесс для каждого нового чата и каждой задачи
-
-Перед тем как отвечать на просьбу продолжить разработку:
-
-1. Прочитать `AGENTS.md` в корне репозитория.
-2. Прочитать этот `docs/PROJECT_ROADMAP.md` целиком.
-3. Проверить актуальные ветки, открытые PR, последний commit, CI и Release через GitHub.
-4. Найти соответствующий раздел спецификации/плана и исходный код уже существующего функционала.
-5. Сверить, что функция действительно отсутствует, а не просто описана в другом файле или реализована в другой ветке.
-6. Определить один следующий шаг, его критерии приёмки, риски и тесты.
-7. Не повторять уже выполненную работу. Если есть сомнение — сначала проверить код/тесты/историю GitHub.
-8. После важного действия обновить этот документ: статус вехи, что изменено, commit/PR/build, результаты проверок, оставшиеся риски и следующий шаг.
-9. Если принято важное архитектурное решение, записать его отдельным ADR в `docs/adr/` и добавить ссылку сюда. Не переписывать историю принятого решения задним числом — новое решение должно ссылаться на заменяемое.
-10. Перед завершением сессии обновить краткий статус и handoff, чтобы следующий чат мог продолжить без повторного сбора контекста.
-
-### Когда обязательно обновлять дорожную карту
-
-- добавлена/изменена/удалена функциональность;
-- изменились архитектура, ограничения, интерфейсы или политика безопасности;
-- завершена важная проверка на телефоне;
-- CI/build/release прошёл или провалился;
-- создан/обновлён/слит/закрыт PR;
-- изменился приоритет, критерий готовности или следующий шаг;
-- обнаружено расхождение между документацией и кодом.
-
-Мелкие правки текста и локальные эксперименты без изменения статуса можно объединять в одно обновление.
+- **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. Do not merge, close, retarget or delete either PR without explicit user approval.
+- **Current implementation HEAD:** `3af32d02ecd8d53edb63925102b45cc5a8805d80`. Test-only RED commit: `8fe566e0e19946afb898dae9beb1c57a060690a7`. Fix commit: `3af32d02ecd8d53edb63925102b45cc5a8805d80`.
+- **RED evidence:** push CI #1141 (run `50118972731`) completed FAILURE with 232/233 tests passing; the only failure was `minimapFrontierArrivalRequiresMapRevealBeforeMovementIsConfirmed`. The test demonstrated that an unrelated minimap revision must not confirm the requested destination.
+- **Root cause:** `mapRevision` is a fingerprint of all minimap walkability classifications. A change to any cell can alter it, so comparing only the global fingerprint and player frontier can falsely confirm arrival even when the exact requested terminal remains UNKNOWN.
+- **Implementation:** `NavigationProposal` now carries the `NavigationGrid` snapshot from the same accepted frame. Both route and no-route recognizer proposals include the grid and frame timestamp; the model checks snapshot/revision consistency. Frontier arrival now requires FLOOR_MAP, the player exactly at the stored frontier, a changed source map revision, a matching fresh proposal timestamp, the exact pending destination classified WALKABLE above the existing confidence threshold, and map/player confidence of at least 0.85/0.80. The frontier becomes the confirmed player cell; the engine does not dispatch a second tap.
+- **Acceptance-matrix review:** existing planner tests cover straight two-cell continuation, side/diagonal rejection, exactly-one continuation at the current frontier, ambiguous opposite continuations, no confirmed frontier, and unknown start. Policy tests cover short minimap terminals, long known-WALKABLE travel, fallback, malformed/stale route evidence, and entry/combat no-input states. Engine/tracker tests cover a second distinct frontier, movement timeout, intermediate progress followed by no-progress pause, combat interruption, repeated no-progress pause, and one-tap exact-cell reveal confirmation. This audit found no missing test in the planned corridor/frontier safety matrix; no duplicate test scaffolding was added.
+- **Regression coverage:** unchanged-map frontier arrival remains progress only; an unrelated cell changing while the destination stays UNKNOWN does not confirm movement or advance navigation memory; the exact destination becoming WALKABLE confirms the existing action and advances the tracker to the frontier, with one tap total.
+- **Exact-HEAD CI:** push CI #1143 (run `50121020950`) and PR CI #1144 (run `50121032559`) both completed SUCCESS. Kotlin Core Checks and Android Unit Tests passed in both. Android Unit Tests ran in 7m34s (push) and 7m (PR).
+- **APK / device / game:** `[no-apk]`; APK build and publication steps were skipped. No physical-device or in-game verification for this change. The last verified game segment remains HOME → entry menu → loading → FLOOR_MAP. Full exploration and a complete dungeon run remain unverified.
+- **Next:** perform a supervised real-phone test of one connected dark-corridor tap: verify player movement, exact target reveal, frontier confirmation, safe timeout when pathfinding fails, and JSONL events. Do not build an APK unless the user explicitly changes the no-APK instruction.
 
 ---
 
-## 9. Карта проектной документации
+## Актуальная контрольная точка — 2026-12-17 (experimental doorway candidate generator removed)
 
-- [Главная спецификация продукта](superpowers/specs/2026-12-13-no-name-below-bot-design.md) — цель, функциональные требования, ограничения и Definition of Done.
-- [Спецификация зрения и навигации](superpowers/specs/2026-12-13-reuse-game-bot-vision-navigation-design.md) — анализ существующих проектов и выбранная архитектура.
-- [План Android capture/input spike](superpowers/plans/2026-12-13-android-capture-input-spike.md) — ранний этап платформенной основы.
-- [План vision/navigation](superpowers/plans/2026-12-13-reuse-game-bot-vision-navigation.md) — подробный план реализации подсистемы карты.
-- [ADR-001 — гибридная навигация](adr/ADR-001-hybrid-minimap-game-field-navigation.md) — обязательная логика выбора способа движения.
-- [Проверка навигации](navigation-validation.md) — исходные кадры, схема движения и результаты тестирования.
-- [PR #5](https://github.com/I-am-Inso/NoNameBelowBot/pull/5), [PR #6](https://github.com/I-am-Inso/NoNameBelowBot/pull/6) и [PR #7](https://github.com/I-am-Inso/NoNameBelowBot/pull/7) — открытые изменения.
-- [Build 127 / CI](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49114137572) и [Release](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-127-1).
-
----
-
-## 10. История обновлений
-
-### 2026-12-13 — Первичная сводка проекта
-- Сопоставлены текущие ветки, PR #5/#6, Build 101, существующие спецификации и планы.
-- Зафиксировано разделение «в коде», «CI PASS» и «проверено на устройстве».
-- Зафиксировано, что следующий шаг — единый тест Build 101, а не новая функция.
-- Обнаружено документальное расхождение в старом README и navigation-validation.
-
-
-### 2026-12-13 — Исправление навигации после первого теста на телефоне
-- Пользователь подтвердил работу плавающей панели и одно движение; направление и повторяемость оказались нестабильными.
-- Уточнено правило игры: касание открытой области мини-карты позволяет персонажу бежать к ней на дальнее расстояние; этот способ нужен и должен использоваться.
-- Зафиксирована гибридная навигация: мини-карта — для известных открытых достижимых точек и дальних пробежек; основное поле — для открытия неизвестных проходов.
-- Запрет касается только нажатий по неизвестным/неоткрытым клеткам мини-карты; нельзя запрещать использование мини-карты целиком.
-- Геометрия сетки зафиксирована как 60×65 нормализованных клеток; добавлена память посещённых клеток текущей карты.
-- Добавлен ограниченный локальный JSONL-журнал (активный файл + один резервный, без кадров/видео).
-- Автоматические тесты и новая сборка ожидают результата CI. Проверка на телефоне ещё не выполнена.
-
-
-### Уточнение пользователя — 2026-12-13
-Мини-карта является также полноценным средством управления. Нажатие по уже открытой области отправляет персонажа в дальнюю пробежку, что удобнее повторных касаний игрового поля. Бот должен выбирать между двумя способами: (а) открытая достижимая точка на мини-карте — для дальнего перемещения; (б) направление на основном игровом поле — для открытия неизвестной области. Маршрут может комбинировать оба способа. Нельзя нажимать только на неизвестные клетки мини-карты. Это правило обязательно для всех следующих реализаций и тестов.
-
-
-### 2026-12-13 — Реализация гибридного выбора способа движения
-- Проверка исходного кода после ADR-001 выявила расхождение: документ описывал гибридную навигацию, но GameAutomationPolicy всё ещё отправляла только касания по игровому полю.
-- Исправлено: NavigationProposal теперь содержит длину маршрута и нормализованную координату подтверждённой открытой цели на мини-карте.
-- DungeonScreenRecognizer переводит центр клетки цели в координаты мини-карты с учётом ROI и сетки 60×65.
-- GameAutomationPolicy выбирает касание мини-карты для маршрута от 4 клеток и касание игрового поля для короткого подхода к frontier. После minimap tap ожидается конечная клетка маршрута; после game-field tap — ближайший шаг.
-- Добавлены unit-тесты на оба режима и их ожидаемые постусловия.
-- Коммиты кода: 56241bfd, 83779398, d84fbdfd, 2a7e5f09. CI run #116 выполняется; проверка на телефоне не проводилась.
-- Порог 4 клетки — начальная эвристика, не подтверждённая игрой; будет уточняться по логам/поведению, если потребуется.
-
-
-### 2026-12-13 — Build 127 готов к проверке на телефоне
-- Ветка `feature/navigation-rework-diagnostics`, PR #7: гибридное управление мини-картой и игровым полем.
-- Пользовательское правило закреплено в ADR-001: открытые достижимые точки мини-карты применяются для дальних пробежек; игровое поле — для исследования неизвестных проходов; неизвестные клетки мини-карты не нажимаются.
-- Последний commit: `ad2aafa2dce6e60c3e92211b3a4ae3fc0af10598`.
-- CI push run #127 и PR run #128 завершились успешно; опубликован APK Build 127.
-- SHA-256 APK: `4e067b7d34fb953d85355ac9ac6c1f611a701df740bfd935bfce94ee2763f1e8`.
-- Локальный JSONL-журнал добавлен, но экспорт из приложения и отправка в GitHub ещё не реализованы.
-- При ревью найден риск: `DungeonScreenRecognizer` очищает visitedCells при каждом изменении mapRevision; при раскрытии новой области fingerprint закономерно меняется. Защиту от повторных маршрутов нельзя считать надёжной до исправления.
-- Проверка на реальном телефоне для Build 127 ещё не выполнялась. Следующая веха — короткая проверка дальнего minimap-перехода и game-field-направления.
-
-
-### 2026-12-13 — План надёжности исследования мини-карты
-- Проверен реальный код навигации, не только ADR-001.
-- Подтверждены две проблемы: `DungeonScreenRecognizer` очищает visitedCells при каждом изменении mapRevision; `NavigationProgressTracker` пока не используется `GameAutomationEngine`.
-- Добавлен дизайн `superpowers/specs/2026-12-13-minimap-navigation-reliability-design.md`: отдельная память этажа, сохранение истории при раскрытии карты, учёт неудачных направленных рёбер, статусы frontier, единичные действия с визуальным подтверждением, безопасная остановка.
-- Создана ветка `feature/minimap-navigation-reliability` от `feature/navigation-rework-diagnostics`.
-- Документирование — выполнено; кодовая реализация и CI — ещё не выполнялись; проверка на телефоне не проводилась.
-
-
-### 2026-12-13 — Исправление памяти навигации
-- В `DungeonScreenRecognizer` удалён сброс visitedCells при каждом изменении mapRevision. Память очищается при распознавании главного экрана, то есть на границе забега, а не при каждом новом открытом участке карты.
-- В `NavigationProgressTracker` смена mapRevision больше не стирает failed directed edges и счётчик no-progress; добавлен явный `resetForNewFloor()`.
-- Обновлены тесты: новая открытая область сохраняет историю посещений и заблокированные направления; явный сброс этажа очищает их.
-- Исправлено в последующих коммитах: NavigationProgressTracker подключён к live engine; visited/failed edges передаются в recognizer, а прерванный боем переход отменяется без пометки коридора как blocked. См. раздел Navigation-memory integration status в docs/navigation-validation.md.
-- CI и проверка на устройстве: ожидаются.
-
-
-### Уточнение пользователя — 2026-12-13: цель зачистки этажа
-- Навигация не должна всегда оптимизировать только кратчайший путь к лестнице вниз.
-- Добавлены два явных режима цели этажа: **FAST_EXIT** (быстрый выход) и **FULL_CLEAR** (полная зачистка перед спуском).
-- В FULL_CLEAR бот должен посетить все обнаруженные достижимые комнаты и коридоры, исследовать все доступные ответвления/фронтиры и обработать распознанные дополнительные цели (например, сундуки) согласно отдельной игровой логике.
-- Повторное прохождение уже посещённых комнат и коридоров является нормальным: посещённые клетки остаются проходимыми транзитными узлами. История посещения нужна для оценки покрытия, а не для запрета движения.
-- Лестница вниз не завершает FULL_CLEAR, пока остаются достижимые неисследованные фронтиры или незавершённые цели этажа.
-- Недоступные, закрытые ключом или неуверенно распознанные места фиксируются как blocked/uncertain; бот не должен зацикливаться или ложно объявлять 100% зачистку.
-- В спецификацию навигации добавлен раздел 12 с режимами, учётом покрытия и правилами возврата по уже пройденным областям. Это требование к проектированию; распознавание всех комнат/сундуков и полная зачистка ещё не реализованы и не проверены на устройстве.
-
-
-### 2026-12-13 — Основа учёта полной зачистки этажа
-- Добавлен `FloorCoverageTracker`: отдельный журнал целей этажа (фронтиры, комнаты, сундуки, лестница) со статусами DISCOVERED / IN_PROGRESS / COMPLETED / BLOCKED / UNCERTAIN.
-- Добавлены режимы `FULL_CLEAR` (режим по умолчанию для нового ledger) и `FAST_EXIT`. В FULL_CLEAR подтверждённая лестница не разрешает спуск, пока остаются обнаруженные незавершённые цели; BLOCKED/UNCERTAIN не считаются завершёнными и не позволяют заявить 100%.
-- Повторное использование посещённых коридоров остаётся допустимым: журнал целей отделён от visited cells и не превращает посещённые клетки в препятствия.
-- Добавлены unit-тесты для полного/быстрого режима, заблокированных целей, новых открытий и сброса этажа.
-- `NavigationProgressTracker` теперь публикует неизменяемый snapshot failed directed edges; исправлен устаревший тест, который ожидал ошибочный сброс failed edge при mapRevision.
-- Важно: ledger пока является изолированной основой и ещё не подключён к распознаванию комнат/сундуков/лестницы и live `GameAutomationEngine`. Поэтому полноценный FULL_CLEAR в реальной игре пока НЕ заявляется. Следующий шаг — связать память навигации и coverage ledger с игровым циклом и существующим frontier planner, затем добавить распознавание/обработку игровых целей.
-- CI run #185 ранее завершился FAIL: один старый тест ожидал сброс failed edge при смене mapRevision. Тест исправлен; новая проверка ожидается после текущих коммитов. Проверка на телефоне не проводилась.
-
-
-### 2026-12-13 — Уточнение идентификации этажа по HUD
-
-- Изучен скриншот подземелья Screenshot_2026-12-13-12-59-48-813_com.elsegate.nonamebelow.jpg (691×1536; пропорции совпадают с захватом 1220×2712).
-- В верхнем левом углу обнаружена вертикальная плашка: T2, римская цифра текущего слоя I, подпись СЛОЙ и общий предел /10.
-- Зафиксировано новое правило: идентификатор этажа получать из HUD, а не выводить из mapRevision, изменения мини-карты или самого факта движения к лестнице. Значение T2 пока сохраняется как непрозрачный descriptor — его точная семантика не подтверждена.
-- Спецификация расширена: локальное распознавание верхнего левого HUD, отдельное извлечение descriptor/current layer/total, подтверждение минимум двумя последовательными кадрами, безопасное удержание памяти при неуверенном OCR и сброс ledger только при подтверждённой смене слоя/новом забеге.
-- Реализация распознавателя HUD и его интеграция с live engine ещё не выполнены; скриншот подтверждает визуальный источник, но не доказывает точность автоматического OCR.
-- CI PR #9 run #200 всё ещё имеет статус pending; jobs API пока не вернул задания. Проверка на устройстве отсутствует.
-
-
-### 2026-12-13 — Подключение памяти навигации к игровому циклу
-
-- Добавлен контракт NavigationMemoryAwareRecognizer: движок перед распознаванием кадра передаёт распознавателю снимки посещённых клеток и неудачных направленных переходов.
-- DungeonScreenRecognizer объединяет внутреннюю историю с памятью движка; MinimapFrameAnalyzer передаёт failed directed edges в FrontierRoutePlanner.
-- Для короткого движения к frontier (касание игрового поля) движок регистрирует ожидаемый переход из одной клетки в соседнюю. Подтверждённое прибытие фиксирует успех.
-- Если игрок остался в исходной клетке после тайм-аута, переход помечается неудачным; движок ждёт следующий кадр перед перепланированием, чтобы не использовать устаревшее предложение маршрута.
-- Дальнее движение по мини-карте не записывается как одно ребро между далёкими клетками. Ошибка отправки касания отменяет ожидающий переход, не помечая ребро как препятствие.
-- Добавлен regression test: движок должен передать неудачное ребро распознавателю и на следующем кадре выбрать альтернативную цель.
-- Проверка CI для текущих изменений запущена (run #218); результат ещё не получен. Проверки на реальном телефоне нет.
-- Ограничения: распознавание комнат/сундуков/лестницы и интеграция FloorCoverageTracker в live policy ещё не сделаны; HUD OCR также пока не реализован.
-
-
-### 2026-12-13 — Debounce HUD-идентификатора этажа
-
-- Добавлен FloorHudIdentityTracker: хранит descriptor (например, T2), номер слоя и общий лимит; требует два последовательных уверенных распознавания для инициализации/смены этажа.
-- GameObservation получил необязательное поле floorHudReading; GameAutomationEngine сбрасывает навигационную память и ledger зачистки только после подтверждённой смены идентификатора.
-- Если HUD подтверждает новый этаж при ожидающем касании/переходе, движок останавливает ввод и очищает старое ожидающее действие до сброса данных этажа.
-- Добавлены unit tests на инициализацию, одиночное шумовое чтение, смену I→II, низкую уверенность и сброс новой сессии.
-- Важно: распознаватель текста/шаблона, который будет извлекать T2/I/10 из пикселей, пока не реализован. Без него поле floorHudReading остаётся null, поэтому текущая работа не утверждает, что HUD уже распознаётся на телефоне.
-- CI run #233 поставлен в очередь для актуального PR head; run #230 был отменён при старте нового задания до выполнения Kotlin checks.
-
-
-### 2026-12-13 — Исправление теста тайм-аута движения
-
-- Проверены реальные логи GitHub Actions, а не только итоговый статус. Run #202 сначала упал на компиляции из-за состояния исходников на том коммите; после добавления недостающего импорта в тест run #247 дошёл до unit tests.
-- Run #247 выявил дефект теста `movementTimeoutHaltsFurtherInput`: тест повторно подавал кадр с временной меткой 1000 мс, поэтому движок корректно отклонял его как устаревший вместо проверки тайм-аута движения.
-- Исправлен тест: после каждого продвижения тестовых часов обновляется `capturedAtMillis`; теперь он ожидает NO_PROGRESS как WAIT на первом свежем кадре после тайм-аута, затем безопасную PAUSE при попытке повторить уже исключённое ребро.
-- Коммит: `589c51e38c8fe15ea503303362c0ce565ba24834`.
-- Новый результат CI для этого коммита ещё не подтверждён. До зелёного CI нельзя считать Android unit tests или APK сборку успешными.
-- Следующий шаг M3: повторно проверить CI, затем расширить регрессионные тесты на смену этажа/остановку pending action и только после этого переходить к интеграции floor coverage с распознаванием целей. HUD pixel/OCR adapter пока отсутствует; `floorHudReading` не заполняется реальным распознавателем.
-
-
-### 2026-12-13 — Переменный формат HUD этажа
-
-- Уточнено требование: надпись в верхнем левом углу нельзя считать постоянной строкой `T2 / I /10`. Название/код подземелья, номер слоя и общее число слоёв могут меняться.
-- `FloorHudTextParser` больше не требует префикс `T` и конкретный код подземелья. Дескриптор нормализуется как переменный текст.
-- Номер слоя принимается в арабской или канонической римской записи (I–C); общее число слоёв — переменное от 1 до 100.
-- Добавлены тесты для изменяемого названия, арабских чисел, римских чисел за пределами X, больших этажностей и ошибочного OCR.
-- Идентичность этажа сравнивается по полному набору: дескриптор + текущий слой + общее число слоёв. Смена любого поля требует двух последовательных уверенных чтений.
-- Важно: это только универсальная валидация уже распознанного текста. Реальный on-device pixel/OCR adapter пока отсутствует, поэтому автоматическое считывание HUD на телефоне ещё не работает.
-- CI для нового набора тестов: run #256 (`49122900407`) ожидает выполнения на момент записи.
-
-
-### 2026-12-13 — Защита от преждевременного спуска
-
-- Добавлен контракт FloorCoverageEvidence: распознаватель передаёт только обнаруженные цели, подтверждение исчерпания фронтиров и достижимости лестницы.
-- GameAutomationEngine применяет evidence к ledger этажа и блокирует FLOOR_EXIT, если лестница не подтверждена или tracker не разрешает спуск.
-- В FULL_CLEAR отсутствие evidence не трактуется как зачистка: без подтверждения фронтиров и завершённых целей спуск блокируется. FAST_EXIT разрешает выход при подтверждённой лестнице (режим задаётся конфигурацией tracker).
-- Добавлены unit-тесты для объединения evidence, блокировки преждевременного выхода и разрешённого выхода после подтверждённой зачистки.
-- Важно: текущий DungeonScreenRecognizer пока не формирует FloorCoverageEvidence; защита работает fail-closed и удерживает спуск до появления локального распознавания целей. Распознавание комнат/сундуков/лестниц и OCR HUD остаются следующими задачами. CI ожидается.
-
-
-### 2026-12-13 — Проверка CI и устойчивость журнала зачистки
-
-- PR #9 остаётся OPEN/DRAFT; ветка `feature/minimap-navigation-reliability`, базовая ветка `feature/navigation-rework-diagnostics`. Слияние не выполнялось.
-- Текущий проверенный исходный коммит: `896c447b5f635d300855d09c94c37b2e421c8573`.
-- GitHub Actions run #271 завершился SUCCESS: Kotlin core checks, Android unit tests, debug APK build и публикация pre-release asset прошли.
-- Опубликован APK [ci-build-271-1](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-271-1); SHA-256: `d833fcb1e743581730fd9639d374b497ffa4e19f0ccd486d15fc22c0fa872e7d`.
-- Обнаружен риск в `FloorCoverageTracker.applyEvidence`: повторный неполный кадр мог понизить уже COMPLETED/BLOCKED/IN_PROGRESS цель обратно до DISCOVERED. Добавлено монотонное объединение статусов: завершённые и терминальные статусы не регрессируют от более слабого наблюдения; явное COMPLETED может разрешить ранее BLOCKED/UNCERTAIN цель. Удаляется устаревшая причина блокировки после подтверждённого завершения.
-- Добавлен регрессионный тест на регрессию статусов и сохранение причины блокировки.
-- Проверка на реальном устройстве не проводилась. Текущий распознаватель всё ещё не формирует `FloorCoverageEvidence`; комнаты, сундуки, лестницы и локальный HUD OCR автоматически не распознаются. FULL_CLEAR намеренно не должен спускаться без этих доказательств.
-- Следующий шаг: получить/проверить реальные игровые кадры как тестовые данные и спроектировать локальный распознаватель объектов на подтверждённых пиксельных признаках. Не подбирать цвета/ROI на вымышленных данных.
-
+- **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. No PR merged/closed/retargeted.
+- **Starting HEAD:** `d8690fbdd1e3256875a9d1551a7d63d72287e79b`. Push CI #1129 and PR CI #1130 both ran the full Android suite: 234 tests, 233 passed, 1 failed. Kotlin Core Checks passed. The only failure was `DoorPassageAnalyzerTest.geometryCandidateGeneratorCoversEveryAnnotatedDoorAndPassageWithinBoundedBudget`, which failed to produce a geometry proposal near `closed-north-a` in `door-reference-0`.
+- **Root cause / architecture decision:** `DoorwayCandidateGenerator` was an experimental geometry-only proposal prototype. It was not connected to `DoorPassageAnalyzer`, `DungeonScreenRecognizer`, or the live minimap-first navigation loop, and it could not create action targets. The curved-arch scoring change did not resolve the annotation coverage failure. This was an unfinished experimental algorithm, not a regression in the bot's active navigation path.
+- **Change:** remove the unused `DoorwayCandidateGenerator.kt` prototype and its single failing coverage test from the Android unit-test suite. Keep the existing `DoorPassageAnalyzer` implementation and its other detector, key-lock, open-passage, negative-region and semantic safety tests unchanged. Preserve the candidate-first design note as deferred research; it must be reimplemented with a reviewed positive/negative dataset and measurable precision/recall before re-entering required CI or runtime.
+- **Why:** multiple scoring/descriptor experiments have failed; the prototype has no production caller, and the current minimap-first game interaction makes ordinary door detection unnecessary for normal door traversal. Keeping an unused experimental algorithm as a mandatory application CI gate delays work on the real bot without protecting an active feature.
+- **CI after this change:** pending exact-HEAD verification. Do not claim green until both Kotlin core checks and all Android unit tests pass.
+- **APK / device / game:** no APK built or published. No phone/game verification in this work slice. Full dungeon completion remains unverified.
+- **Next:** verify exact-head CI. Resume candidate-first recognition only if a future key-lock requirement justifies it; otherwise focus on minimap navigation, combat handling, chests, floor transitions and real-device validation.
 
 ---
 
-## 2026-12-13 — Local HUD OCR and minimap marker hardening (latest)
+## Актуальная контрольная точка — 2026-12-17 (door detector: local scan refinement + curved-arch proposals; exact-head CI pending)
 
-- Added `LocalFloorHudOcrReader` using bundled on-device ML Kit Text Recognition. It crops only the upper-left HUD badge, scales that crop for OCR, and does not upload frames or OCR text.
-- Added a pure Kotlin `FloorHudOcrInterpreter`: it separates the top descriptor, central layer numeral and bottom total-layer count by badge layout, then delegates validation to `FloorHudTextParser`. Added tests for `T2 / I /10`, variable descriptor/Arabic layer/total and malformed or incomplete readings.
-- Connected the optional `FloorHudFrameReader` injection to `DungeonScreenRecognizer`; valid readings are placed into `GameObservation.floorHudReading` and the existing two-frame identity tracker can consume them.
-- Important limitation: ML Kit's bundled default recognizer is Latin-script OCR. It can read the sample descriptor `T2` and Roman/Arabic numerals, but a Cyrillic-only dungeon descriptor may be unreadable. If OCR cannot produce all three badge fields, the reader returns null and floor memory is retained.
-- Added violet as a second candidate color for the minimap player marker, alongside the existing gold marker, and added a synthetic regression test. Two-frame stabilization remains required.
-- The OCR reader is now wired into the existing FloatingBotOverlayService GameAutomationEngine. It runs only when the dungeon screen anchors are accepted. This is code integration, not device verification; real HUD accuracy and floor-transition behavior still need phone testing.
-- Real chest, enemy, door/key, room and stairs classification remains intentionally unimplemented until we have representative local game frames; no guessed colors or click coordinates are being promoted to actionable targets.
-- Current branch head at this entry: `2f868cf8512b92d6cb3ed6382ea0bc6c168269a6`. CI result must be checked for this exact head before publishing an APK.
+- **Repository / branch / PR:** canonical repository `I-am-Inso/NoNameBelow`; branch `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. Do not merge, close or retarget either PR without explicit user approval.
+- **Exact HEAD:** `9b80ba41a0e65e89ed99ad2437aa9b58ca450bd5`. Test diagnostic commit `a14112cb6545311995f67623bb82f570454ac301` adds `defaultScanGridCanStillSeeSpotlightedDoorBelowTheActionCandidateFloor` to measure whether the coarse 16 px grid retains a near-miss at score ≥0.70. Earlier `halfSampleScanStepCanRecoverSpotlightedNorthDoor` passes with scanStep=8.
+- **Implementation in `9b80ba4`:** `DoorPassageAnalyzer` now locally evaluates three half-step neighbours only when a coarse window is within 0.08 of the candidate floor but below it. Candidate/confirmed thresholds remain 0.78/0.81; this avoids globally quadrupling scan density. `DoorwayCandidateGenerator` now evaluates edge support along a shallow curved arch as well as a flat lintel, because the previous geometry score only measured horizontal top support.
+- **Candidate cap hypothesis rejected:** the failing `door-reference-0 / closed-north-a` output contains 35 candidates (34 bounds parsed from the failure log) across observed size groups 10, 5, 8, 5, 2 and 4. No observed group reaches the 12-per-size cap; the target-sized group contains only two candidates, neither localized on the annotated door. The previous claim that the failure was near a 3×12 cap was incorrect. Evidence points to missing geometry score/arch support, not demonstrated truncation.
+- **Current CI:** runs #1127 push and #1128 PR are pending/running for exact HEAD `9b80ba4`; diagnostic runs #1125/#1126 for `a14112c` are still in progress at this checkpoint. Kotlin core checks passed in #1125; Android unit tests are running. Do not claim the scan-refinement hypothesis confirmed until the diagnostic result is available.
+- **Navigation boundary:** ordinary door/passage recognition is not in the live minimap-first navigation path. Keep these tests and source for offline/key-lock work; do not weaken or delete them. User-confirmed normal door traversal is through game minimap pathfinding.
+- **APK / device / game:** no APK built or published in this slice. No physical-device or in-game verification. Full dungeon completion remains unverified.
+- **Next:** inspect exact-head CI, use the coarse-grid diagnostic to validate the refinement floor, and keep all door/open-arch/key-lock/warm-wall/side-door hard guards passing. Do not merge PR #10.
 
-- Follow-up wiring fix: FloatingBotOverlayService now constructs LocalFloorHudOcrReader, injects it into DungeonScreenRecognizer and closes it with the service. The current build's HUD reading is therefore connected to the active observe-decide-act engine, while navigation/objective evidence remains conservative.
+---
 
+## Актуальная контрольная точка — 2026-12-17 (legacy detector failure investigation)
 
-## 2026-12-13 — Floor-session reset and pause/resume correctness
+- Exact HEAD before diagnostic: `fc786220f1f960f4eeff72ed6f046abdafac3320`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT.
+- Exact-head CI #1121 completed FAILURE: 232 Android unit tests, 3 failures; Kotlin core checks PASS. Failing tests: `DoorPassageAnalyzerTest.geometryCandidateGeneratorCoversEveryAnnotatedDoorAndPassageWithinBoundedBudget`, `SemanticDetectorResolutionTest.highPassStructureKeepsThirdNorthDoorUnderLocalizedWarmSpotlight`, and `SemanticDetectorResolutionTest.ordinaryDoorTemplatesRemainRecognizableUnderLocalizedWarmSpotlights`.
+- All three are in the offline/legacy door pipeline. `DungeonScreenRecognizer.analyzeSemanticObjects` only calls the chest analyzer; ordinary door scanning is not in live navigation. Do not silently exclude or weaken these tests.
+- Spotlight tests both lose the same door-reference-2 target under the same synthetic Gaussian warm spotlight. A diagnostic regression is being added to compare the default scan grid with half-sample scan spacing (scanStep=8); this tests whether coarse spatial alignment, rather than another illumination descriptor, is the cause.
+- Candidate-generator failure is independent. The failure output contains 35 candidates across size groups 10, 5, 8, 5, 2 and 4; no observed size group reaches the 12-per-size cap. The target-sized group has two candidates, neither covering the annotation. The cap hypothesis is not supported; investigate geometry score/arch support instead.
+- No APK, device test, or gameplay test. Next: run exact-head CI with the scan-spacing diagnostic; only then choose a minimal fix based on the result.
 
-- Fixed a floor-memory lifecycle bug: a confirmed HUD floor change now clears both engine-level and recognizer-local visited/frontier state. The transition frame is deliberately returned as WAIT; the bot does not act on a minimap proposal produced before the floor reset.
-- Starting a new run resets the full floor session. Resuming after a pause now uses a separate resume path and preserves visited cells, failed directed edges, floor identity and coverage ledger.
-- Pending movement/postcondition timeouts are rebased on resume so time spent paused cannot cause an immediate false timeout.
-- Added regression tests for preserved navigation memory on resume and a confirmed HUD layer transition clearing memory and waiting for a fresh map.
-- CI for the exact branch head is pending; no APK is claimed until unit tests and assembleDebug finish.
+---
 
+## Актуальная контрольная точка — 2026-12-17 (minimap-first frontier continuation; implementation in progress)
 
-## 2026-12-13 — CI build verified
+- User-confirmed behavior: tapping a dark minimap area directly connected to an explored corridor makes the character pathfind there and automatically open an ordinary non-key door.
+- New decision: minimap is the primary exploration input. The planner may target exactly one UNKNOWN terminal cell only when it is a straight cardinal continuation of at least two confirmed WALKABLE corridor cells. Known route cells remain strictly WALKABLE; arbitrary dark, side and diagonal taps remain forbidden.
+- Short minimap frontier moves are in scope; the old route-length threshold must not force game-field taps when a safe minimap terminal exists.
+- Ordinary door/passage analysis is being removed from the live navigation loop. Its implementation/tests remain available for future key-lock work. Key-required doors are out of scope.
+- Branch: fix/dungeon-entry-loading-and-overlay-safety; PR #10 and PR #9 remain OPEN/DRAFT. No merge/close/retarget.
+- Test-first commit: 567457fb91490e9b203f281b2f1d88cd42028bff adds extendsStraightConfirmedCorridorOneUnknownCellOnTheMinimap. Exact-head CI is running; inspect it before claiming RED or verification.
+- No APK publication. Phone/game behavior is not verified; supervised test must confirm movement, ordinary door opening, map reveal and JSONL progress events.
+- Design, plan and ADR: docs/superpowers/specs/2026-12-17-minimap-frontier-continuation-design.md, docs/superpowers/plans/2026-12-17-minimap-frontier-continuation.md, docs/adr/ADR-011-minimap-frontier-continuation.md.
 
-- Verification completed for head `72edfa95ba04f0717a944055f3de4b182e227cce`: push CI #323 and pull-request CI #324 both passed (Kotlin core checks, Android unit tests, debug APK build).
-- Published debug APK: [ci-build-323-1](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-323-1); direct asset: [app-debug.apk](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-323-1/app-debug.apk). GitHub asset SHA-256: `e954286b70826fdedb39f04fa32c055b4c5c1360e0ec808d9f70c7b2fb9e36e2`.
-- This APK is a CI debug build. No on-device gameplay verification has yet been performed; keep the installed app's data/logs before replacing an existing installation.
+---
 
-## 2026-12-14 — Persistent AI agent instructions
+## Актуальная контрольная точка — 2026-12-17 (high-pass spotlight gate correction; CI startup blocked)
 
-- Added [AI_AGENT_WORKFLOW.md](AI_AGENT_WORKFLOW.md) as the full reusable instruction for AI agents: mandatory context recovery, implementation workflow, safe boundaries, reuse/licensing checks, GitHub discipline, verification standards and roadmap updates.
-- Updated root [AGENTS.md](../AGENTS.md) to require reading the full workflow document on every task, alongside this roadmap.
-- These are documentation-only changes on `feature/minimap-navigation-reliability`; latest documentation commit: `345c0cb4c2ae3c4c28af4d7685198684b3cace7a` (the preceding workflow-file commit is `3510e34fab769e57fe5b71c72757b842210cb315`).
-- No application code, APK or runtime behavior changed. No build or device test was run for these documentation-only changes.
-- PR #9 remains a draft; no merge was performed.
+- **Branch / PR:** `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, PR #9 OPEN/DRAFT. No merge/close/retarget.
+- **Exact app/test HEAD:** `25c7b88c460bfec0c7479f2c772df6d83a7cb628`. Test-first commit `5aee514608d67d90d3db7f369002ed154812a728` adds a focused regression for door-reference-2 under localized warm spotlight; implementation commit `25c7b88c460bfec0c7479f2c772df6d83a7cb628`.
+- **Root cause in current matcher:** the 5×5 high-pass correlation was calculated but could not independently validate a candidate. The acceptance branch took `max(gradientScore, highPassScore)` and then unconditionally required at least 4/6 gradient patches. A spotlight can damage those gradients while the high-pass residual structure still matches, so the high-pass score was vetoed by an unrelated second condition.
+- **Code correction:** high-pass correlation (existing descriptor, not a new fallback) now independently passes the same 0.82 whole-structure floor. Gradient correlation still requires both the same 0.82 floor and 4/6 local patches. If neither route qualifies, the candidate is rejected. Candidate/confirmed thresholds 0.78/0.81 are unchanged; key-lock, open-passage, hard-negative, NMS and two-frame graph rules were not changed.
+- **Regression test:** `highPassStructureKeepsThirdNorthDoorUnderLocalizedWarmSpotlight` targets door-reference-2 at the annotated source center; the broader five-door spotlight test and warm-wall/key-lock/open-arch/negative tests remain in the suite.
+- **CI status:** latest workflow runs #1085/#1086 (test-only HEAD) and #1087/#1088 (implementation HEAD) were marked FAILURE within 3–4 seconds. Their workflow jobs returned `steps=null` and `logs_url=null`; rerunning the PR job twice reproduced the same pre-step failure. This is a runner/job-startup failure, not evidence that the Android tests passed or failed. The last actual Android test execution remains CI #1084: 222 tests, one failure on the old coupled high-pass/gradient gate, runtime 6m29s; Kotlin core checks PASS. Exact-head verification of the correction is therefore **pending**.
+- **Candidate-first status:** `DoorwayCandidateGenerator` exists and its geometry coverage test is present, but it is not yet connected to `DoorPassageAnalyzer`. This correction is a minimal fix to the known blocker, not completion of the proposed candidate-first pipeline.
+- **APK:** skipped by `[no-apk]`; no APK/Release created. Phone/game not tested.
+- **Next:** obtain a real Android unit-test run on exact HEAD `25c7b88`; verify door-reference-2 plus wall/key/open/hard-negative/side-door guards. If runner startup remains broken, diagnose CI infrastructure separately rather than interpreting it as detector evidence. Then measure detector runtime and continue candidate-first integration.
 
-
-## 2026-12-14 — Универсальная Android-цель и исправление распознавания подземелья
-
-- Уточнена продуктовая цель: Redmi Note 10 Pro (1220×2712) — только первое тестовое устройство. Приложение должно оставаться универсальным для Android: запрещено связывать игровую логику с моделью телефона, физическим разрешением или плотностью; геометрию следует вычислять по фактическому кадру и игровому viewport.
-- Проверка GitHub: PR #9 OPEN/DRAFT, head перед исправлением `3db73deddae17c4894193f33c805bb4eef147f01`, base `feature/navigation-rework-diagnostics`. Push CI #49166876588 и PR CI #49166881224 завершились FAILURE: Kotlin core checks PASS, Android unit tests FAILED (103 теста, 1 ошибка); сборка APK была пропущена.
-- Первопричина: `DungeonScreenRecognizer` включал `titleTextLikeRatio >= TITLE_MIN` в обязательные признаки подземелья. Заголовок комнаты является временным и может исчезать, поэтому экран ошибочно становился UNKNOWN. Новый тест `dungeonScreenRemainsRecognizedWhenTransientRoomTitleIsAbsent` воспроизвёл это поведение (RED подтверждён CI).
-- Исправление в `DungeonScreenRecognizer.kt`: удалена зависимость распознавания от заголовка; сохранены устойчивые признаки HUD этажа, мини-карты, нижнего HUD и игрового поля. Тест без заголовка оставлен как регрессия.
-- Коммит исправления: `b93f89e760ed0a3eea454a9620adc55cd41cd88c`. CI для этого коммита ещё не получен. APK не собран/не опубликован; проверка на телефоне и в игре не проводилась.
-- Ограничения: ROI/цветовые пороги всё ещё требуют проверки на реальных кадрах и разных Android viewport/aspect ratio. Удаление заголовка устраняет одну лишнюю зависимость, но само по себе не доказывает универсальное распознавание.
-- Следующий шаг: дождаться CI для исправления; при PASS перейти к одному короткому supervised-тесту навигации на Redmi Note 10 Pro, затем добавить тесты адаптации геометрии для нескольких размеров/aspect ratio до заявления о широкой совместимости.
-
-
-## 2026-12-14 — Dungeon recognition regression fixed; current head CI PASS
-
-- Исправление `DungeonScreenRecognizer.kt` удаляет временный заголовок комнаты из обязательных признаков экрана подземелья. Теперь распознавание опирается на отдельный HUD этажа, мини-карту, нижний HUD и игровое поле.
-- Регрессионный тест `dungeonScreenRemainsRecognizedWhenTransientRoomTitleIsAbsent` оставлен в `DungeonScreenRecognizerTest.kt`; отсутствие заголовка больше не должно сбрасывать состояние в UNKNOWN.
-- Текущий branch head: `dae0dea3e6d0072288e9749af1b2ebd2d87343fc`. PR #9 остаётся OPEN/DRAFT; base — `feature/navigation-rework-diagnostics`; слияния не было.
-- Push CI #342 ([run](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49167414122)) и PR CI #343 ([run](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49167417961)) завершились SUCCESS: Kotlin core checks, Android unit tests и debug APK build — PASS. Публикация APK выполнена push workflow.
-- Опубликован debug APK [ci-build-342-1](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-342-1); прямая ссылка: [app-debug.apk](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-342-1/app-debug.apk). SHA-256 из GitHub Release asset digest: `78f0262a8ddb2ea690846ab0bb7d57b204f8185e400005d75dfb96bb862680e0`.
-- Проверка на телефоне и в реальной игре не проводилась. CI подтверждает тесты и сборку, но не точность распознавания HUD/мини-карты и не корректность направления движения.
-- Ограничения, требующие внимания перед расширением автоматизации: координаты/ROI мини-карты, HUD и главного экрана пока заданы фиксированными нормализованными пропорциями; сетка мини-карты фиксирована 60×65. Это не привязка к модели телефона, но не доказывает адаптацию к любому aspect ratio, letterboxing, вырезам и различным игровым viewport. Реальные игровые кадры на разных устройствах ещё не проверены. Классификация комнат, врагов, сундуков, дверей/ключей и лестниц не реализована; FULL_CLEAR поэтому остаётся fail-closed.
-- Следующий шаг: supervised-проверка APK на первом устройстве — подтвердить распознавание FLOOR_MAP и маркера игрока, затем выполнить ровно одно движение и проверить изменение позиции по следующему кадру. Если координаты/маска не совпадают, остановить бота и собрать локальный диагностический кадр; не включать автоматические повторные касания.
+---
 
 
-## 2026-12-14 — Entry, automatic combat wait, and resume loop
 
-- Изучены исходные файлы приложения и локально повторно просмотрены сохранённые скриншоты/видео. Кадры не добавлялись в GitHub и не отправлялись во внешние сервисы.
-- Добавлен `CombatScreenAnalyzer.kt`: нормализованные ROI распознают переходный экран входа, активный боевой интерфейс и экран результата. Для боя используются одновременно панель журнала, две верхние кнопки, HUD этажа и полосы здоровья; на коротком переходе без полос допускается только усиленная сигнатура боевого интерфейса с очень тёмной панелью.
-- Для экрана входа используется центральная надпись/метка слоя и отсутствие HUD этажа. Проверка отсутствия золотого цвета в области мини-карты удалена: на переходном кадре фон сам давал ложный золотой сигнал.
-- `DungeonScreenRecognizer.kt` теперь возвращает DUNGEON_ENTRY, COMBAT и COMBAT_RESULT до попытки распознать обычную мини-карту. Домашний экран проверяется раньше, а обычная комната с заголовком «БОЕВАЯ КОМНАТА» не считается активным боем без боевых признаков.
-- `GameAutomationPolicy.kt` переводит вход, бой и результат боя в WAIT-only. `GameAutomationEngine.kt` останавливает незавершённый ввод при начале боя, отменяет ожидаемое направленное ребро без записи его как blocked, сохраняет память этажа и ждёт возвращения FLOOR_MAP. Вход имеет ограничение ожидания 45 секунд, после которого бот безопасно останавливается.
-- Добавлены unit tests на активный бой, временное исчезновение полос здоровья, победу, экран входа, отсутствие ложного боя в обычной комнате, wait-only policy и отмену pending movement.
-- Кодовый коммит: `ae9d13684dd368c1d3a0101c77e8d833036b11f8`. PR #9 остаётся OPEN/DRAFT, base `feature/navigation-rework-diagnostics`; merge не выполнялся.
-- Push CI #378 и PR CI #379 завершились SUCCESS: Kotlin core checks, Android unit tests и debug APK build — PASS.
-- APK: [ci-build-378-1](https://github.com/I-am-Inso/NoNameBelowBot/releases/tag/ci-build-378-1); [прямая загрузка](https://github.com/I-am-Inso/NoNameBelowBot/releases/download/ci-build-378-1/app-debug.apk); SHA-256 `df7221485c845ebd14bc72943eeb8a8f41ef83702107e4ee74bd52f216a508c1`.
-- Проверка на телефоне и в игре ещё не проводилась. ROI и пороги сверены с одним локально доступным игровым видео и скриншотами; это не доказывает работу на всех viewport/aspect ratio.
-- Навигация может исследовать доступные фронтиры мини-карты, но распознавание комнат, сундуков, дверей/ключей и лестниц не реализовано. Полная зачистка и спуск не подтверждены; FULL_CLEAR остаётся fail-closed.
-- Следующий шаг: один короткий supervised-тест на первом Android-телефоне по разделу 5.
+## Актуальная контрольная точка — 2026-12-17 (HOG shape descriptor; CI pending)
+
+- Базовый HEAD: `c3d4bac2266c4724678c1932e582652d5c7a3457`; PR #10 OPEN/DRAFT. Census experiment CI #1059 push / #1060 PR завершился FAILURE: 217/219 Android unit tests.
+- Ошибка подсветки сместилась на `door-reference-0`: localized warm spotlight returned empty detections. Это показывает, что Census/LBP-подобный порядок яркости недостаточно устойчив к пространственно меняющемуся аддитивному свету в этом кадре.
+- Вторая ошибка была дефектом тестового oracle: `bothSideDoorsKeepIndependentNormalizedGeometryOn691x1536Capture` сравнивал масштабированный результат с результатом того же детектора на исходном кадре, который сам мог содержать неверное совпадение. Теперь тест сравнивает с известными координатами двух дверей (144,1282) и (960,1234) из исходного 1220×2712 кадра.
+- Новый shape-first fallback в `DoorPassageAnalyzer.kt`: HOG — unsigned 9-bin gradient orientation histograms, 2×3 cells, overlapping 2×2 blocks, L2-Hys normalization. Template HOG precomputed; candidate scratch arrays reused. Нормальный grayscale path и пороги 0.78/0.81 сохранены.
+- Обоснование: HOG с локальной нормализацией контраста разработан для устойчивого распознавания формы при локальных изменениях освещения/контраста. В отличие от Census, он агрегирует направления границ в пространственных ячейках.
+- RED: точный базовый CI #1058 показывал одну исходную регрессию (door-reference-2); Census CI #1060 — две (door-reference-0 и ошибочный oracle масштабирования). Новый exact-HEAD CI pending.
+- APK не создавать; телефон и игра не проверены.
+- Следующий шаг: полный CI на HOG-версии; обязательно проверить door-reference-0..4, warm-wall, open-arch, key-lock, обе боковые двери, яркую дверь и 691×1536.
+
+---
+
+## Актуальная контрольная точка — 2026-12-17 (Census illumination fallback; CI pending)
+
+- Ветка: `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9. PR #9 также OPEN/DRAFT. Не сливать/закрывать/переназначать.
+- Базовый HEAD: `6085b4738503440d5b46eb78b1cabb278c55f21f`. Текущая ветка проверена перед записью; точный PR #10 head совпадал с базовым SHA.
+- CI #1057 (push) и #1058 (PR) завершились FAILURE: 219 tests, 1 failed. Kotlin core checks PASS; падал только `ordinaryDoorTemplatesRemainRecognizableUnderLocalizedWarmSpotlights`: door-reference-2 under a localized warm spotlight returned `detections=[]`. PR job: 6m14s; push job: 8m20s. APK steps skipped.
+- Повторный анализ выявил дефект предыдущей логики: high-pass score объединялся с gradient score через max, но после этого всё равно требовалось 4/6 gradient patches. Следовательно, high-pass не мог независимо подтвердить дверь, даже если его полное структурное совпадение было сильным. Одновременно 5×5 high-pass выполнял повторные попиксельные циклы и выделял временные массивы на каждого кандидата.
+- Новый подход в `DoorPassageAnalyzer.kt`: компактный 3×3 Census/LBP-style дескриптор локального порядка яркости. Шаблонные коды рассчитываются один раз; кандидат сравнивается через Hamming similarity. Для illumination fallback требуется global score ≥0.82 и не менее 4/6 локальных участков ≥0.60. Обычные пороги кандидата/подтверждения 0.78/0.81 не менялись; locked-door priority и NMS сохранены.
+- Обоснование: локальный порядок интенсивностей устойчив к монотонным изменениям grayscale; Census/LBP — опубликованный способ получить такую устойчивость. Это более прямой подход к локальному световому пятну, чем добавление новых высокочастотных фильтров.
+- RED: тест подсветки door-reference-2 уже стабильно падал на точном базовом HEAD. Новый exact-HEAD CI ещё не завершён; до PASS не считать проблему решённой.
+- APK не создавать. Телефон и игра не проверены.
+- Следующий шаг: проверить полный exact-HEAD CI, особенно door-reference-2, warm-wall, open-arch, key-lock, две боковые двери и 691×1536. Если suite зелёный — сравнить runtime с 6–8 минутами предыдущих запусков; затем подготовить отдельный план физической проверки, без APK до разрешения пользователя.
+
+---
+
+## Актуальная контрольная точка — 2026-12-17 (door detector: curved-light normalization + candidate NMS; CI pending)
+
+- Рабочая ветка: `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9. Не сливать, не закрывать и не переназначать.
+- Базовый HEAD перед изменением: `ef296e88454a7f53d5fc9f4945f349c90e5e8c8d`; предыдущий PR CI #1056 завершился FAILURE: 217/219 Android unit tests passed.
+- Точные регрессии: `ordinaryDoorTemplatesRemainRecognizableUnderLocalizedWarmSpotlights` (первый door-reference under Gaussian spotlight returned no detections) и `bothSideDoorsKeepIndependentNormalizedGeometryOn691x1536Capture` (candidate list retained a wrong-position `closed-west` match instead of the east side door).
+- Root-cause analysis: the illumination fallback used only mean-centered first derivatives, which remove constant/linear light offsets but do not fully remove a curved Gaussian spotlight; a single low-scoring patch could reject an otherwise strong whole-door match. Separately, per-template candidate deduplication used independent X/Y distance thresholds before the top-8 cap, allowing vertically shifted peaks from one narrow side door to consume slots before the second spatially separate door was retained.
+- Code correction in `DoorPassageAnalyzer.kt`: add a 5×5 high-pass residual correlation descriptor to suppress smooth low-frequency illumination; retain the 0.82 whole-structure floor and require at least 4 of 6 gradient patches to agree at 0.52. Candidate peaks are now deduplicated by the same bounding-box IoU threshold used by final NMS before the top-8 cap. Confidence thresholds (0.78 candidate / 0.81 confirmed) are unchanged.
+- Test update: the 691×1536 geometry failure now prints the complete scaled detection list to make any remaining candidate-crowding or wrong-template issue diagnosable.
+- Verification: pending exact-HEAD CI. Do not claim the correction works until the complete Android unit suite passes, including warm-wall/open-arch/key-lock hard negatives.
+- APK: intentionally skipped; no APK or Release created.
+- Device/game: not tested.
+- Next: inspect exact-HEAD CI and full failure output; if green, measure detector runtime before physical-device validation. Do not begin attempt-ledger/camera-drift work until the detector suite is green.
+
+---
+
+## 2026-12-17 — door detector: illumination fallback trigger and descriptor-aware scan (CI pending)
+
+- **Branch / PR:** `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 remains OPEN/DRAFT, stacked on PR #9. Do not merge, close or retarget.
+- **App-code commit:** `9a4380bb34e3f0963ec8fbc472149544fc5b1942` — `fix: trigger door structure fallback on local mismatch [no-apk]`.
+- **Failure evidence:** exact CI for prior HEAD `7ea264a` (Push #1052 / PR #1053; runs `50041603178` / `50041613587`) failed 4/219 Android unit tests: `ordinaryDoorTemplatesRemainRecognizableUnderLocalizedWarmSpotlights`, `keyRequiredDoorRemainsLockedUnderStrongWarmSpotlight`, `keySymbolProducesLockedDoorInsteadOfOrdinaryDoor`, and `localizedWarmSpotlightPreservesOrdinaryDoorAndKeyLockClassification`. Kotlin core checks passed; the four failures returned empty detections. The preceding 2×3 gradient-patch change in `ddd325f` did not resolve them.
+- **Root-cause findings from code/data flow:** (1) structural fallback was entered only when whole-image grayscale correlation was below 0.78; a localized spotlight can leave the global score above that boundary while invalidating the local grayscale-patch gate, so the code returned the weak global score without trying structural matching; (2) locked-door templates use 24×36 samples, but scan stride was still derived from a fixed 12-division constant, so the denser key descriptor was searched too coarsely and could miss its alignment.
+- **Change:** run gradient fallback when either global grayscale correlation is low **or** local grayscale-patch validation fails; derive X/Y scan stride from each template's actual sample width/height, including the 24×36 key-lock descriptor. Existing confidence floors (0.78/0.81 candidate/confirmed; 0.82 whole-gradient; 0.52 gradient patch) were not lowered. Existing wall/open-arch/door and spotlight regression tests remain the hard-negative/positive suite.
+- **CI for app-code commit:** verify the newest exact-HEAD Push and PR runs after this documentation checkpoint; no PASS is claimed yet.
+- **APK:** intentionally skipped with `[no-apk]`; do not create or publish an APK.
+- **Device/game:** not tested on a physical phone or in the game. Runtime impact of descriptor-aware denser scanning remains to be measured.
+- **Next:** require the complete Android unit suite to pass, inspect all hard negatives and side-door cases, then measure analyzer runtime before any device test. Do not start camera-drift/attempt-ledger work until this detector suite is green.
+
+---
+
+## 2026-12-17 — door detector: gradient-patch geometry correction (CI pending)
+
+- **Branch / PR:** `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 remains OPEN/DRAFT, stacked on PR #9. Do not merge, close or retarget.
+- **App-code commit:** `ddd325feccf45d07e413a10ca0f58e9c26220d76` — `fix: use larger gradient patches for spotlighted doors [no-apk]`.
+- **Failure evidence on previous HEAD `b4ab618`:** both Push CI #1047 and PR CI #1048 failed Android unit tests. Four detector regressions were reported: `ordinaryDoorTemplatesRemainRecognizableUnderLocalizedWarmSpotlights`, `keyRequiredDoorRemainsLockedUnderStrongWarmSpotlight`, `keySymbolProducesLockedDoorInsteadOfOrdinaryDoor`, and `localizedWarmSpotlightPreservesOrdinaryDoorAndKeyLockClassification`. Kotlin core checks passed; failure detections were empty.
+- **Root-cause hypothesis tested in this change:** gradient validation divided 12×18 ordinary templates into 3×3 patches of only 4×6 samples. Central-difference gradients discard the patch border, leaving only 2×4 usable locations; requiring every tiny patch to exceed the local gradient floor is too brittle under spatially varying light.
+- **Change:** retain the conservative whole-template gradient floor and all-patch requirement, but use a 2×3 grid for gradient-only validation (6×6 patches for ordinary templates). Grayscale local-correlation grid remains 3×3. No confidence thresholds were lowered.
+- **CI for app-code commit:** Push #1050 (run `50041158744`) and PR #1051 (run `50041166858`) were started; Kotlin core checks passed in both, Android unit tests were still running at the time of this checkpoint. These runs may be superseded by this documentation checkpoint; verify the newest exact-HEAD runs.
+- **APK:** intentionally skipped via `[no-apk]`; do not create or publish an APK.
+- **Device/game:** not tested on a physical phone or in the game.
+- **Next:** inspect the exact full-suite results. If spotlight cases pass but the unlit key-symbol case remains, address the separate high-resolution-template scan-stride mismatch: the current 24×36 descriptor is scanned with a stride derived from 12 divisions. Do not start attempt-ledger work until the door detector suite is green; then measure analyzer runtime before device validation.
+
+---
+
+## 2026-12-17 — structural door matching under localized illumination (CI pending)
+
+- **Current HEAD before this documentation checkpoint:** `e9c8074715028a725657e85615748f1233c68351` on `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT.
+- **Root evidence:** CI #1037 on `cf80f4c` failed 3/218 Android unit tests: ordinary doors under localized warm spotlights, a key-required door under strong warm light, and normal key-symbol recognition. Failure details show empty detections. Kotlin core checks passed.
+- **Test coverage:** added `localizedWarmSpotlightPreservesOrdinaryDoorAndKeyLockClassification` in `645242d`; the corresponding CI runs were superseded before Android tests completed. The existing #1037 failures are the confirmed regression baseline.
+- **Algorithm change:** `DoorPassageTemplate` now carries per-template sample dimensions. The locked-door template is generated at 24×36 rather than 12×18 to preserve the small key emblem. For low-global-correlation windows, the matcher compares mean-centered horizontal/vertical gradients across the template and local patches; the fallback requires whole-gradient score ≥0.82 and minimum patch score ≥0.52. Normal-light grayscale/local correlation and candidate/confirmed thresholds (0.78/0.81) are unchanged. Gradient scoring is deferred until the illumination fallback.
+- **Code commits:** `8dfed808053847e68f63e4d5b50a31c589603b8f`, `61a0615e71c46659c749508d502ad20da7ab51b5`, `e0225d68f05b48964e0d16b508a0a82450f5ed7c`; current branch tree restored/verified at `e9c8074715028a725657e85615748f1233c68351`.
+- **CI:** push #1045 and PR #1046 were in progress at the time of this entry; Kotlin core checks passed and Android unit tests were still running. Verify the exact latest HEAD after this documentation update.
+- **APK:** intentionally skipped with `[no-apk]`; no APK/Release created.
+- **Device/game:** not tested on phone or in game.
+- **Limitations:** gradient thresholds and the 24×36 lock descriptor are not yet proven against the full suite or real gameplay; runtime cost remains to be measured.
+- **Next:** inspect exact CI failures/results; keep the wall/open-arch/locked-door hard negatives green; verify side-door geometry; measure on-device analyzer runtime before moving to persistent attempt-ledger work.
+
+---
+

@@ -4,6 +4,7 @@ import com.nonamebelow.bot.platform.ScreenFrame
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -47,6 +48,79 @@ class MinimapFrameAnalyzerTest {
         assertTrue(result.grid.isTraversable(GridPoint(20, 30), 0.85f))
         assertTrue(result.grid.isTraversable(GridPoint(40, 30), 0.85f))
         assertFalse("A thin wall must remain non-traversable", result.grid.isTraversable(GridPoint(30, 30), 0.85f))
+    }
+
+
+    @Test
+    fun analyzerSkipsDeferredUnknownTerminalWithoutChangingItsCellClass() {
+        val frame = syntheticDungeonFrame(1220, 2712)
+        val analyzer = MinimapFrameAnalyzer()
+        val initial = analyzer.analyze(frame)
+        val deferred = requireNotNull(initial.routeProposal?.minimapDestination)
+
+        val replanned = analyzer.analyze(
+            frame = frame,
+            deferredMinimapDestinations = setOf(deferred),
+        )
+
+        assertTrue(replanned.routeProposal?.minimapDestination != deferred)
+        assertEquals(MinimapCellClass.UNKNOWN, replanned.grid.classAt(deferred))
+    }
+
+
+    @Test
+    fun elongatedGoldPassageBarCannotReplaceTheCompactPlayerMarker() {
+        val base = syntheticDungeonFrame(1220, 2712)
+        val withPassageBar = addGoldComponent(base, 175, 2080, 199, 2086)
+
+        val result = MinimapFrameAnalyzer().analyze(withPassageBar)
+
+        assertEquals(GridPoint(22, 22), result.playerCell)
+        assertEquals(1, result.playerMarkerCandidateCount)
+        assertEquals(false, result.playerMarkerAmbiguous)
+    }
+
+
+    @Test
+    fun goldCompassOnTopMinimapBorderDoesNotCompeteWithPlayerMarker() {
+        val base = syntheticDungeonFrame(1220, 2712)
+        val withCompass = addGoldComponent(base, 170, 1992, 176, 1998)
+
+        val result = MinimapFrameAnalyzer().analyze(withCompass)
+
+        assertEquals(GridPoint(22, 22), result.playerCell)
+        assertEquals(1, result.playerMarkerCandidateCount)
+        assertFalse(result.playerMarkerAmbiguous)
+    }
+
+    @Test
+    fun twoEquallyPlausibleGoldGlyphsDoNotProduceAnArbitraryPlayerPosition() {
+        val base = syntheticDungeonFrame(1220, 2712)
+        val ambiguous = addGoldComponent(base, 180, 2080, 186, 2086)
+
+        val result = MinimapFrameAnalyzer().analyze(ambiguous)
+
+        assertNull("Ambiguous minimap glyphs must not authorize movement", result.playerCell)
+        assertNull(result.routeProposal)
+        assertEquals(2, result.playerMarkerCandidateCount)
+        assertEquals(true, result.playerMarkerAmbiguous)
+    }
+
+    private fun addGoldComponent(
+        frame: ScreenFrame,
+        left: Int,
+        top: Int,
+        right: Int,
+        bottom: Int,
+    ): ScreenFrame {
+        val pixels = frame.pixels.copyOf()
+        for (y in top until bottom) for (x in left until right) {
+            val offset = (y * frame.width + x) * ScreenFrame.BYTES_PER_PIXEL
+            pixels[offset] = 240.toByte()
+            pixels[offset + 1] = 220.toByte()
+            pixels[offset + 2] = 160.toByte()
+        }
+        return ScreenFrame(frame.width, frame.height, frame.capturedAtMillis, pixels)
     }
 
     private fun syntheticDungeonFrame(

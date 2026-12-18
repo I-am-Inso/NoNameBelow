@@ -8,6 +8,8 @@ import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import com.nonamebelow.bot.platform.DisplayCoordinateMapper
+import com.nonamebelow.bot.platform.ForegroundAppRuntime
+import com.nonamebelow.bot.platform.FramePixelPoint
 import com.nonamebelow.bot.platform.InputController
 import com.nonamebelow.bot.platform.InputResult
 import com.nonamebelow.bot.platform.NormalizedPoint
@@ -25,17 +27,26 @@ class BotAccessibilityService : AccessibilityService() {
         activeService = this
     }
 
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) = Unit
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event?.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        ForegroundAppRuntime.onWindowPackageChanged(event.packageName?.toString())
+    }
 
     override fun onInterrupt() = Unit
 
     override fun onUnbind(intent: android.content.Intent?): Boolean {
-        if (activeService === this) activeService = null
+        if (activeService === this) {
+            activeService = null
+            ForegroundAppRuntime.resetObservation()
+        }
         return super.onUnbind(intent)
     }
 
     override fun onDestroy() {
-        if (activeService === this) activeService = null
+        if (activeService === this) {
+            activeService = null
+            ForegroundAppRuntime.resetObservation()
+        }
         super.onDestroy()
     }
 
@@ -46,25 +57,54 @@ class BotAccessibilityService : AccessibilityService() {
         return size
     }
 
-    internal suspend fun dispatchTapForController(point: NormalizedPoint): InputResult = withContext(Dispatchers.Main.immediate) {
-        val size = try {
-            displaySize()
-        } catch (error: Exception) {
-            return@withContext InputResult.Failed("Unable to read display dimensions: ${error.message}")
-        }
-        val pixel = try {
-            DisplayCoordinateMapper.toPixels(point, size.x, size.y)
-        } catch (error: IllegalArgumentException) {
-            return@withContext InputResult.Failed(error.message ?: "Invalid display dimensions")
+    internal suspend fun dispatchTapForController(point: NormalizedPoint): InputResult =
+        withContext(Dispatchers.Main.immediate) {
+            val size = try {
+                displaySize()
+            } catch (error: Exception) {
+                return@withContext InputResult.Failed("Unable to read display dimensions: ${error.message}")
+            }
+            val pixel = try {
+                DisplayCoordinateMapper.toPixels(point, size.x, size.y)
+            } catch (error: IllegalArgumentException) {
+                return@withContext InputResult.Failed(error.message ?: "Invalid display dimensions")
+            }
+            dispatchPixelTap(pixel)
         }
 
-        val path = Path().apply { moveTo(pixel.x.toFloat(), pixel.y.toFloat()) }
+    internal suspend fun dispatchTapForController(point: FramePixelPoint): InputResult =
+        withContext(Dispatchers.Main.immediate) {
+            val size = try {
+                displaySize()
+            } catch (error: Exception) {
+                return@withContext InputResult.Failed("Unable to read display dimensions: ${error.message}")
+            }
+            val pixel = try {
+                DisplayCoordinateMapper.toDisplayPixels(point, size.x, size.y)
+            } catch (error: IllegalArgumentException) {
+                return@withContext InputResult.Failed(error.message ?: "Invalid captured-frame geometry")
+            }
+            dispatchPixelTap(pixel)
+        }
+
+    private suspend fun dispatchPixelTap(pixel: com.nonamebelow.bot.platform.PixelPoint): InputResult {
         val duration = ViewConfiguration.getTapTimeout().toLong().coerceAtLeast(1L)
+        return dispatchPixelGesture(pixel, duration, "tap")
+    }
+
+    private suspend fun dispatchPixelGesture(
+        pixel: com.nonamebelow.bot.platform.PixelPoint,
+        durationMillis: Long,
+        label: String,
+    ): InputResult {
+        val path = Path().apply { moveTo(pixel.x.toFloat(), pixel.y.toFloat()) }
         val gesture = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(path, 0L, duration))
+            .addStroke(GestureDescription.StrokeDescription(path, 0L, durationMillis))
             .build()
 
-        val result = withTimeoutOrNull(GESTURE_TIMEOUT_MS) {
+        // AccessibilityService completes the stroke with ACTION_UP even when the
+        // coroutine is cancelled. Navigation actions use this short tap, never a hold.
+        val result = withTimeoutOrNull((durationMillis + GESTURE_CALLBACK_GRACE_MS).coerceAtMost(GESTURE_TIMEOUT_MS)) {
             suspendCancellableCoroutine { continuation ->
                 val accepted = dispatchGesture(
                     gesture,
@@ -75,23 +115,23 @@ class BotAccessibilityService : AccessibilityService() {
 
                         override fun onCancelled(gestureDescription: GestureDescription?) {
                             if (continuation.isActive) {
-                                continuation.resume(InputResult.Failed("Android cancelled the test gesture"))
+                                continuation.resume(InputResult.Failed("Android cancelled the $label gesture"))
                             }
                         }
                     },
                     null,
                 )
                 if (!accepted && continuation.isActive) {
-                    continuation.resume(InputResult.Failed("Android rejected the test gesture"))
+                    continuation.resume(InputResult.Failed("Android rejected the $label gesture"))
                 }
             }
         }
-        result ?: InputResult.Failed("Timed out waiting for Android gesture result")
+        return result ?: InputResult.Failed("Timed out waiting for Android $label result")
     }
 
     companion object {
         private const val GESTURE_TIMEOUT_MS = 2_000L
-
+        private const val GESTURE_CALLBACK_GRACE_MS = 1_000L
         @Volatile
         private var activeService: BotAccessibilityService? = null
 
@@ -112,6 +152,12 @@ class AccessibilityInputController : InputController {
         } catch (error: IllegalArgumentException) {
             return InputResult.Failed(error.message ?: "Invalid normalized coordinates")
         }
+        val service = BotAccessibilityService.current() ?: return InputResult.NotEnabled
+        return service.dispatchTapForController(point)
+    }
+
+    override suspend fun tapFramePixel(point: FramePixelPoint): InputResult {
+        if (emergencyStopped.get()) return InputResult.Failed("Emergency stop is active")
         val service = BotAccessibilityService.current() ?: return InputResult.NotEnabled
         return service.dispatchTapForController(point)
     }

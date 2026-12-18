@@ -115,4 +115,26 @@ class NavigationProgressTrackerTest {
         assertFalse(tracker.isEdgeBlocked(start, blocked, 3L))
         assertEquals(0, tracker.consecutiveNoProgressActions)
     }
+
+    @Test
+    fun deferredMinimapDestinationsPersistAcrossMapRevisionsAndClearOnNewFloor() {
+        val tracker = NavigationProgressTracker()
+        val player = GridPoint(2, 2)
+        val destination = GridPoint(3, 2)
+
+        tracker.observe(player, 10L)
+        tracker.deferMinimapDestination(destination)
+
+        assertEquals(setOf(destination), tracker.deferredMinimapDestinations)
+        assertFalse(tracker.isEdgeBlocked(player, destination, 10L))
+
+        tracker.observe(player, 11L)
+        assertTrue(
+            tracker.deferredMinimapDestinations == setOf(destination),
+            "A map reveal is not a floor transition and must not erase deferred terminals",
+        )
+
+        tracker.resetForNewFloor()
+        assertTrue(tracker.deferredMinimapDestinations.isEmpty())
+    }
 }
