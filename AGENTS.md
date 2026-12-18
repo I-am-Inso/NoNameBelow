@@ -1,15 +1,14 @@
 # Agent instructions — No Name Below Bot
 
-## Актуальная контрольная точка — 2026-12-18 (dungeon-entry menu degraded-anchor recovery)
+## Актуальная контрольная точка — 2026-12-18 (separate minimap progress and reveal anchors)
 
-- **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. Do not merge, close or retarget either PR without explicit user approval.
-- **Starting HEAD:** `8dfde31e5fb5be2a61d2ff70e8346258cf4223cc`. Test-only CI #1195/#1196 failed exactly one new regression test; 240/241 Android tests passed. Kotlin Core Checks passed in both runs.
-- **Confirmed cause:** the new regression produced title ratio 0.0726, open panel 0.9865, open descend 0.7603, Back 1.0, with aligned transforms. The menu was classified ambiguous because the production gate required descend correlation >=0.90 despite the other independent anchors and title confirming the open menu. This matches the live diagnostic range (~0.68–0.81) that previously prevented DESCEND_DUNGEON from being emitted.
-- **Narrow correction:** preserve the existing strict path and locked-menu detection. Add a degraded-capture path only when the title is confirmed, panel remains >=0.82, Back remains >=0.90, descend remains >=0.70, all three transforms agree, and open panel/action scores are no weaker than their locked counterparts. Mark this state separately and lower only its observation/target confidence to 0.93. A missing Back anchor remains UNKNOWN/WAIT; locked menu remains locked/no target.
-- **Regression tests:** retain the live-score reproduction; add a negative case that removes the Back anchor and must not authorize a descend tap. Existing locked-menu, partial-signature and OCR geometry guards remain in place.
-- **Exact-head CI / APK / device:** pending for this implementation commit. No APK is authorized or built in this slice; no physical-device or in-game verification has occurred.
-- **Next:** verify the new degraded-open path and all locked/partial-anchor negatives on exact HEAD. If CI passes, prepare an APK only after the user's explicit authorization and then validate HOME → entry → descend → loading → FLOOR_MAP on the phone.
- 
+- Repository / branch / PR: `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT stacked on PR #9 OPEN/DRAFT. Never merge/close/retarget without explicit user approval.
+- Current HEAD: `253e549a51b672c39666da3383be31b0aada16d9`; code commits `4b4953c` and `253e549`, model/test checkpoint `7dc90b0` / `eb253ec`.
+- Root cause fixed in code but pending verification: movement-progress anchor and exact-frontier-reveal anchor were incorrectly conflated. Movement anchor stays null when player start equals frontier; separate reveal anchor permits confirmation only when the exact requested terminal becomes WALKABLE in a fresh changed-revision snapshot.
+- Exact-head Push CI #1213 and PR CI #1214 are pending/running. Previous HEAD #1207/#1208 failed 242/243 Android tests on the policy assertion. Do not claim PASS until both current runs pass.
+- No APK built/published; no phone/game test. No minimap movement or complete dungeon run is verified.
+- Next: inspect exact-head CI; if green, continue timeout cleanup and deferred terminal memory in the existing minimap reliability plan.
+
 ---
 
 ## Актуальная контрольная точка — 2026-12-17 (exact minimap destination reveal guard)
