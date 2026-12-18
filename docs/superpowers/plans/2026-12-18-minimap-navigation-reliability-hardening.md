@@ -50,12 +50,12 @@
 
 - [ ] **Step 1: RED — already-at-frontier reveal test**
   - Added in this test-only checkpoint: `minimapFrontierRevealIsConfirmedWhenPlayerStartsOnFrontier`.
-  - Expected current failure: no `MOVEMENT_CONFIRMED` event because policy currently sets the progress anchor to null when `frontierCell == start`.
+  - Expected current failure: no `MOVEMENT_CONFIRMED` event because the engine currently reuses the movement-progress anchor for reveal confirmation, while the policy correctly leaves that anchor null when `frontierCell == start`.
   - Run exact test and confirm the failure is the missing confirmation, not a compile/setup error.
 
 - [ ] **Step 2: GREEN — preserve the current frontier as the progress anchor**
-  - Set the minimap frontier progress anchor to `proposal.frontierCell` even when it equals `proposal.start`.
-  - Keep the existing exact-destination WALKABLE, same-frame snapshot, map-revision and confidence checks unchanged.
+  - Keep `progressAnchorPlayerCell = proposal.frontierCell?.takeIf { it != proposal.start }` so the current player cell is never treated as movement progress.
+  - Add a distinct `frontierRevealPlayerCell = proposal.frontierCell` and have the engine use it only for exact-terminal reveal confirmation. Keep exact-destination WALKABLE, same-frame snapshot, map-revision and confidence checks unchanged.
   - Run the focused test and the full Android unit suite.
 
 - [ ] **Step 3: RED — timeout/resume regression**
@@ -113,4 +113,5 @@
 
 ## Progress ledger
 
-- 2026-12-18 audit: confirmed the current-frontier progress-anchor omission and the minimap-timeout stale-pending branch by tracing policy→engine→tracker. Confirmed player-marker candidate selection is largest-component/area-only with a radius-two WALKABLE snap. No production changes in this checkpoint.
+- 2026-12-18 audit: confirmed the current-frontier reveal check was incorrectly coupled to the movement-progress anchor, plus the minimap-timeout stale-pending branch. Player-marker candidate selection is largest-component/area-only with a radius-two WALKABLE snap.
+- 2026-12-18 correction: separate `progressAnchorPlayerCell` from `frontierRevealPlayerCell`. Test commit `eb253ec` asserts the current player cell is not a movement anchor while still being a valid reveal anchor. Implementation commits `4b4953c` and `253e549` update policy/model/engine. Exact-head CI #1213/#1214 pending; APK/device/game not tested.
