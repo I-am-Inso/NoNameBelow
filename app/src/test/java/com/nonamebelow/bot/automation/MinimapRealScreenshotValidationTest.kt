@@ -45,6 +45,7 @@ class MinimapRealScreenshotValidationTest {
                 ", confidence=" + analysis.playerConfidence +
                 ", markerCandidates=" + analysis.playerMarkerCandidateCount +
                 ", markerAmbiguous=" + analysis.playerMarkerAmbiguous +
+                ", markerDetails=" + analysis.playerMarkerCandidateDiagnostics.joinToString(";") +
                 ", walkable=" + analysis.walkableCellCount +
                 ", routeLength=" + (route?.path?.size ?: 0)
 
