@@ -1691,4 +1691,93 @@ class GameAutomationEngineTest {
         assertTrue(events.none { it.name == "POSTCONDITION_RETRY" })
     }
 
+
+    @Test
+    fun minimapTimeoutClearsPendingActionAndAllowsFreshReplanWithoutResume() = runBlocking {
+        var now = 1_000L
+        val frontier = GridPoint(2, 2)
+        val firstDestination = GridPoint(3, 2)
+        val alternativeDestination = GridPoint(2, 3)
+
+        fun proposal(destination: GridPoint, anchor: GridPoint, timestamp: Long): NavigationProposal {
+            val width = 5
+            val height = 5
+            val classes = Array(width * height) { MinimapCellClass.UNKNOWN }
+            val confidences = FloatArray(width * height)
+            listOf(frontier, anchor).forEach { cell ->
+                val index = cell.y * width + cell.x
+                classes[index] = MinimapCellClass.WALKABLE
+                confidences[index] = 0.90f
+            }
+            val snapshot = NavigationGrid(width, height, classes, confidences, 1L)
+            return NavigationProposal(
+                start = frontier,
+                nextStep = destination,
+                goal = destination,
+                reachable = true,
+                mapConfidence = 0.95f,
+                playerConfidence = 0.95f,
+                targetConfidence = 0.95f,
+                mapRevision = 1L,
+                targetPoint = NormalizedPoint(0.68f, 0.43f),
+                routeLength = 1,
+                minimapTargetPoint = NormalizedPoint(0.20f, 0.79f),
+                routeCells = listOf(frontier, destination),
+                routeCellClasses = listOf(MinimapCellClass.WALKABLE, MinimapCellClass.UNKNOWN),
+                routeCellConfidences = listOf(0.90f, 0f),
+                minimapDestinationCell = destination,
+                frontierCell = frontier,
+                corridorAnchorCell = anchor,
+                corridorAnchorClass = MinimapCellClass.WALKABLE,
+                corridorAnchorConfidence = 0.90f,
+                sourceFrameTimestampMillis = timestamp,
+                gridSnapshot = snapshot,
+            )
+        }
+
+        var current = GameObservation(
+            state = GameState.FLOOR_MAP,
+            stateConfidence = 0.95f,
+            targets = emptyList(),
+            capturedAtMillis = now,
+            frameWidth = 1220,
+            frameHeight = 2712,
+            navigationProposal = proposal(firstDestination, GridPoint(1, 2), now),
+        )
+        val input = RecordingInput()
+        val engine = GameAutomationEngine(
+            recognizer = GameScreenRecognizer { current },
+            policy = GameAutomationPolicy(),
+            input = input,
+            events = AutomationEventSink {},
+            clockMillis = { now },
+            postconditionTimeoutMillis = 1_000L,
+        )
+        engine.start()
+
+        val first = assertIs<BotCommand.Tap>(engine.process(frame(now)).command)
+        assertEquals(GameTarget.MINIMAP_DESTINATION, first.target)
+        assertEquals(1, input.tapCount)
+
+        now = 2_501L
+        current = current.copy(
+            capturedAtMillis = now,
+            navigationProposal = proposal(firstDestination, GridPoint(1, 2), now),
+        )
+        assertIs<BotCommand.Wait>(
+            engine.process(frame(now)).command,
+            "A timed-out minimap request with fresh player/map evidence should be cleared for replanning, not halt on stale state",
+        )
+
+        now = 4_000L
+        current = current.copy(
+            capturedAtMillis = now,
+            navigationProposal = proposal(alternativeDestination, GridPoint(2, 1), now),
+        )
+        val alternative = assertIs<BotCommand.Tap>(engine.process(frame(now)).command)
+        assertEquals(GameTarget.MINIMAP_DESTINATION, alternative.target)
+        assertEquals(alternativeDestination, alternative.expectedPlayerCell)
+        assertEquals(2, input.tapCount, "The fresh alternative may be tapped once; the expired destination must not be resent")
+    }
+
 }
