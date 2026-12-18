@@ -451,4 +451,23 @@ class CombatScreenAnalyzerTest {
         assertTrue(observation.recognitionDiagnostics?.contains("ocr=stale") == true)
     }
 
+
+    @Test
+    fun openMenuWithDegradedPanelStillRecognizesDescendFromAlignedActionAndBackAnchors() = runBlocking {
+        val frame = canonicalReferenceFrame("Вход в подземелье.jpg")
+        // The live capture had panel≈0.788, descend≈0.808 and Back≈0.926.
+        // Damage only the panel anchor while preserving the independently aligned controls.
+        fillRegion(frame, 15f / 691f, 250f / 1536f, 676f / 691f, 278f / 1536f, 0, 0, 0)
+
+        val recognition = analyzer.analyze(frame)
+        assertEquals(
+            CombatVisualState.DUNGEON_ENTRY_MENU,
+            recognition.state,
+            recognition.diagnostics ?: "No entry-menu diagnostics returned",
+        )
+        val observation = DungeonScreenRecognizer().recognize(frame)
+        assertEquals(GameState.DUNGEON_ENTRY_MENU, observation.state)
+        assertEquals(listOf(GameTarget.DESCEND_DUNGEON), observation.targets.map { it.kind })
+    }
+
 }
