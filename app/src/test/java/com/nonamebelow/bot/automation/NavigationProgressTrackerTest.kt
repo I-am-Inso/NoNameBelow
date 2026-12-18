@@ -129,9 +129,8 @@ class NavigationProgressTrackerTest {
         assertFalse(tracker.isEdgeBlocked(player, destination, 10L))
 
         tracker.observe(player, 11L)
-        assertEquals(
-            setOf(destination),
-            tracker.deferredMinimapDestinations,
+        assertTrue(
+            tracker.deferredMinimapDestinations == setOf(destination),
             "A map reveal is not a floor transition and must not erase deferred terminals",
         )
 
