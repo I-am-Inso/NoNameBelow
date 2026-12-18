@@ -49,6 +49,23 @@ class MinimapFrameAnalyzerTest {
         assertFalse("A thin wall must remain non-traversable", result.grid.isTraversable(GridPoint(30, 30), 0.85f))
     }
 
+
+    @Test
+    fun analyzerSkipsDeferredUnknownTerminalWithoutChangingItsCellClass() {
+        val frame = syntheticDungeonFrame(1220, 2712)
+        val analyzer = MinimapFrameAnalyzer()
+        val initial = analyzer.analyze(frame)
+        val deferred = requireNotNull(initial.routeProposal?.minimapDestination)
+
+        val replanned = analyzer.analyze(
+            frame = frame,
+            deferredMinimapDestinations = setOf(deferred),
+        )
+
+        assertTrue(replanned.routeProposal?.minimapDestination != deferred)
+        assertEquals(MinimapCellClass.UNKNOWN, replanned.grid.classAt(deferred))
+    }
+
     private fun syntheticDungeonFrame(
         width: Int,
         height: Int,
