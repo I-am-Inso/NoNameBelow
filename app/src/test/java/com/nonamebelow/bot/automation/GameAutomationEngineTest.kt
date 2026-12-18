@@ -1805,6 +1805,162 @@ class GameAutomationEngineTest {
 
 
     @Test
+    fun minimapTimeoutAfterPartialProgressReplansFromCurrentWalkableCell() = runBlocking {
+        var now = 1_000L
+        val source = GridPoint(2, 2)
+        val intermediate = GridPoint(3, 2)
+        val oldFrontier = GridPoint(4, 2)
+        val oldDestination = GridPoint(5, 2)
+        val alternativeDestination = GridPoint(3, 3)
+
+        fun proposal(
+            start: GridPoint,
+            frontier: GridPoint,
+            anchor: GridPoint,
+            destination: GridPoint,
+            timestamp: Long,
+            revision: Long,
+        ): NavigationProposal {
+            val width = 7
+            val height = 7
+            val walkable = setOf(source, intermediate, oldFrontier, frontier, anchor, start)
+            val classes = Array(width * height) { MinimapCellClass.UNKNOWN }
+            val confidences = FloatArray(width * height)
+            walkable.forEach { cell ->
+                val index = cell.y * width + cell.x
+                classes[index] = MinimapCellClass.WALKABLE
+                confidences[index] = 0.90f
+            }
+            val snapshot = NavigationGrid(width, height, classes, confidences, revision)
+            val route = if (destination == oldDestination) {
+                listOf(start, intermediate, frontier, destination).distinct()
+            } else {
+                listOf(start, destination)
+            }
+            val routeClasses = route.map { snapshot.classAt(it) ?: MinimapCellClass.UNKNOWN }
+            val routeConfidences = route.map { snapshot.confidenceAt(it) ?: 0f }
+            return NavigationProposal(
+                start = start,
+                nextStep = route.getOrNull(1),
+                goal = destination,
+                reachable = true,
+                mapConfidence = 0.95f,
+                playerConfidence = 0.95f,
+                targetConfidence = 0.95f,
+                mapRevision = revision,
+                targetPoint = NormalizedPoint(0.68f, 0.43f),
+                routeLength = route.size - 1,
+                minimapTargetPoint = NormalizedPoint(0.20f + destination.x * 0.01f, 0.79f + destination.y * 0.01f),
+                routeCells = route,
+                routeCellClasses = routeClasses,
+                routeCellConfidences = routeConfidences,
+                minimapDestinationCell = destination,
+                frontierCell = frontier,
+                corridorAnchorCell = anchor,
+                corridorAnchorClass = MinimapCellClass.WALKABLE,
+                corridorAnchorConfidence = 0.90f,
+                sourceFrameTimestampMillis = timestamp,
+                gridSnapshot = snapshot,
+            )
+        }
+
+        var current = GameObservation(
+            state = GameState.FLOOR_MAP,
+            stateConfidence = 0.95f,
+            targets = emptyList(),
+            capturedAtMillis = now,
+            frameWidth = 1220,
+            frameHeight = 2712,
+            navigationProposal = proposal(
+                start = source,
+                frontier = oldFrontier,
+                anchor = intermediate,
+                destination = oldDestination,
+                timestamp = now,
+                revision = 1L,
+            ),
+        )
+        val input = RecordingInput()
+        val events = mutableListOf<AutomationEvent>()
+        val tracker = NavigationProgressTracker()
+        var deferred = emptySet<GridPoint>()
+        val recognizer = object : GameScreenRecognizer, NavigationMemoryAwareRecognizer {
+            override fun updateNavigationMemory(visitedCells: Set<GridPoint>, failedEdges: Set<NavigationEdge>) = Unit
+            override fun updateDeferredMinimapDestinations(destinations: Set<GridPoint>) {
+                deferred = destinations
+            }
+            override suspend fun recognize(frame: ScreenFrame): GameObservation =
+                current.copy(capturedAtMillis = frame.capturedAtMillis)
+        }
+        val engine = GameAutomationEngine(
+            recognizer = recognizer,
+            policy = GameAutomationPolicy(),
+            input = input,
+            events = AutomationEventSink { events += it },
+            clockMillis = { now },
+            postconditionTimeoutMillis = 1_000L,
+            navigationTracker = tracker,
+        )
+        engine.start()
+
+        val first = assertIs<BotCommand.Tap>(engine.process(frame(now)).command)
+        assertEquals(oldDestination, first.expectedPlayerCell)
+        assertEquals(1, input.tapCount)
+
+        now = 1_500L
+        current = current.copy(
+            capturedAtMillis = now,
+            navigationProposal = proposal(
+                start = intermediate,
+                frontier = oldFrontier,
+                anchor = intermediate,
+                destination = oldDestination,
+                timestamp = now,
+                revision = 2L,
+            ),
+        )
+        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        assertTrue(events.any { it.name == "MOVEMENT_PROGRESS" })
+
+        now = 2_700L
+        current = current.copy(
+            capturedAtMillis = now,
+            navigationProposal = proposal(
+                start = intermediate,
+                frontier = oldFrontier,
+                anchor = intermediate,
+                destination = oldDestination,
+                timestamp = now,
+                revision = 2L,
+            ),
+        )
+        assertIs<BotCommand.Wait>(
+            engine.process(frame(now)).command,
+            "A fresh WALKABLE player cell after partial progress is a safe replanning origin",
+        )
+        assertTrue(events.any { it.name == "MINIMAP_DESTINATION_DEFERRED" })
+        assertTrue(oldDestination in tracker.deferredMinimapDestinations)
+        assertTrue(tracker.failedDirectedEdges.isEmpty())
+
+        now = 3_000L
+        current = current.copy(
+            capturedAtMillis = now,
+            navigationProposal = proposal(
+                start = intermediate,
+                frontier = intermediate,
+                anchor = source,
+                destination = alternativeDestination,
+                timestamp = now,
+                revision = 2L,
+            ),
+        )
+        val alternative = assertIs<BotCommand.Tap>(engine.process(frame(now)).command)
+        assertEquals(alternativeDestination, alternative.expectedPlayerCell)
+        assertEquals(2, input.tapCount, "The alternative may be tapped once; the old destination must not be retried")
+        assertTrue(oldDestination in deferred)
+    }
+
+    @Test
     fun unsafeMinimapTimeoutClearsPendingActionAndSuppressesOldDestinationAfterResume() = runBlocking {
         var now = 1_000L
         val frontier = GridPoint(2, 2)
