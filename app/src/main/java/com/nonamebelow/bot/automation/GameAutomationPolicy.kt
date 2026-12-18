@@ -72,7 +72,7 @@ class GameAutomationPolicy(
                 expectedPlayerCell = proposal.goal,
                 sourcePlayerCell = proposal.start,
                 verifyIntermediateProgress = true,
-                progressAnchorPlayerCell = proposal.frontierCell?.takeIf { it != proposal.start },
+                progressAnchorPlayerCell = proposal.frontierCell,
             )
         }
 
