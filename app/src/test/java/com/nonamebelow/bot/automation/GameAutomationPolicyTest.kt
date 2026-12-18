@@ -218,6 +218,7 @@ class GameAutomationPolicyTest {
         assertEquals(GameTarget.MINIMAP_DESTINATION, tap.target)
         assertEquals(destination, tap.expectedPlayerCell)
         assertEquals(null, tap.progressAnchorPlayerCell, "the current player cell must not count as arrival")
+        assertEquals(start, tap.frontierRevealPlayerCell, "the current frontier may confirm exact terminal reveal without counting as movement progress")
     }
 
     @Test fun shortRouteKeepsGameFieldExplorationInputEvenWhenMinimapPointExists() {
