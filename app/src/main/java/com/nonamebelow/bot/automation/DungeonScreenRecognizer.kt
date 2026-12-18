@@ -110,10 +110,12 @@ class DungeonScreenRecognizer(
                 stablePlayerFrames = 0
                 val descendTarget = screen.descendTarget
                     ?: return observation(frame, GameState.UNKNOWN, UNKNOWN_CONFIDENCE, screen.diagnostics)
-                val menuConfidence = if (screen.diagnostics?.contains("entry-menu=open-ocr") == true) {
-                    OCR_ASSISTED_ENTRY_MENU_CONFIDENCE
-                } else {
-                    0.96f
+                val menuConfidence = when {
+                    screen.diagnostics?.contains("entry-menu=open-ocr") == true ->
+                        OCR_ASSISTED_ENTRY_MENU_CONFIDENCE
+                    screen.diagnostics?.contains("entry-menu=open-degraded") == true ->
+                        DEGRADED_ENTRY_MENU_CONFIDENCE
+                    else -> 0.96f
                 }
                 return GameObservation(
                     state = GameState.DUNGEON_ENTRY_MENU,
@@ -393,6 +395,7 @@ class DungeonScreenRecognizer(
         const val RECOGNIZED_CONFIDENCE = 0.91f
         const val ENTRY_CONFIDENCE = 0.93f
         const val OCR_ASSISTED_ENTRY_MENU_CONFIDENCE = 0.93f
+        const val DEGRADED_ENTRY_MENU_CONFIDENCE = 0.93f
         const val MAX_ENTRY_OCR_EVIDENCE_AGE_MILLIS = 900L
         const val ENTRY_LOCKED_CONFIDENCE = 0.96f
         const val COMBAT_CONFIDENCE = 0.96f

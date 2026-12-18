@@ -1,5 +1,17 @@
 # Agent instructions — No Name Below Bot
 
+## Актуальная контрольная точка — 2026-12-18 (dungeon-entry menu degraded-anchor recovery)
+
+- **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. Do not merge, close or retarget either PR without explicit user approval.
+- **Starting HEAD:** `8dfde31e5fb5be2a61d2ff70e8346258cf4223cc`. Test-only CI #1195/#1196 failed exactly one new regression test; 240/241 Android tests passed. Kotlin Core Checks passed in both runs.
+- **Confirmed cause:** the new regression produced title ratio 0.0726, open panel 0.9865, open descend 0.7603, Back 1.0, with aligned transforms. The menu was classified ambiguous because the production gate required descend correlation >=0.90 despite the other independent anchors and title confirming the open menu. This matches the live diagnostic range (~0.68–0.81) that previously prevented DESCEND_DUNGEON from being emitted.
+- **Narrow correction:** preserve the existing strict path and locked-menu detection. Add a degraded-capture path only when the title is confirmed, panel remains >=0.82, Back remains >=0.90, descend remains >=0.70, all three transforms agree, and open panel/action scores are no weaker than their locked counterparts. Mark this state separately and lower only its observation/target confidence to 0.93. A missing Back anchor remains UNKNOWN/WAIT; locked menu remains locked/no target.
+- **Regression tests:** retain the live-score reproduction; add a negative case that removes the Back anchor and must not authorize a descend tap. Existing locked-menu, partial-signature and OCR geometry guards remain in place.
+- **Exact-head CI / APK / device:** pending for this implementation commit. No APK is authorized or built in this slice; no physical-device or in-game verification has occurred.
+- **Next:** verify the new degraded-open path and all locked/partial-anchor negatives on exact HEAD. If CI passes, prepare an APK only after the user's explicit authorization and then validate HOME → entry → descend → loading → FLOOR_MAP on the phone.
+ 
+---
+
 ## Актуальная контрольная точка — 2026-12-17 (exact minimap destination reveal guard)
 
 - **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. Do not merge, close, retarget or delete either PR without explicit user approval.

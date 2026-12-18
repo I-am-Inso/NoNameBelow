@@ -96,6 +96,25 @@ class CombatScreenAnalyzer(
             )
         }
 
+        // Live captures can lose correlation in part of the small descend-button ROI.
+        // Recover only when the title, panel, Back control and partial action template all
+        // agree on one transform, and the open templates beat their locked counterparts.
+        // The locked-menu decision above remains authoritative and never exposes a target.
+        val openDegradedAnchorsConfirmed = titleConfirmed &&
+            match.openPanel.score >= MIN_ENTRY_PANEL_OPEN_TEMPLATE_SCORE &&
+            match.openDescend.score >= MIN_ENTRY_DEGRADED_BUTTON_TEMPLATE_SCORE &&
+            match.backButton.score >= MIN_ENTRY_BACK_TEMPLATE_SCORE &&
+            match.openPanel.score >= match.lockedPanel.score &&
+            match.openDescend.score >= match.lockedDescend.score &&
+            openTransformAgrees
+        if (openDegradedAnchorsConfirmed) {
+            return CombatScreenRecognition(
+                state = CombatVisualState.DUNGEON_ENTRY_MENU,
+                descendTarget = match.openDescendTarget(),
+                diagnostics = entryDiagnostics(title, minimap, match, "open-degraded"),
+            )
+        }
+
         // OCR can resolve an ambiguous menu, but only with independent geometric anchors.
         // A positively recognized locked menu is handled above and can never be upgraded.
         val openOcrConfirmed = entryMenuOcrEvidence?.confirmsOpenMenu == true &&
@@ -263,6 +282,7 @@ class CombatScreenAnalyzer(
         const val MIN_ENTRY_PANEL_OPEN_TEMPLATE_SCORE = 0.82f
         const val MIN_ENTRY_PANEL_LOCKED_TEMPLATE_SCORE = 0.90f
         const val MIN_ENTRY_BUTTON_TEMPLATE_SCORE = 0.90f
+        const val MIN_ENTRY_DEGRADED_BUTTON_TEMPLATE_SCORE = 0.70f
         const val MIN_ENTRY_BACK_TEMPLATE_SCORE = 0.90f
         const val PARTIAL_ANCHOR_SCORE = 0.70f
         const val PARTIAL_TITLE_RATIO = 0.03f

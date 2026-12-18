@@ -21,3 +21,11 @@ Canonical source files (unchanged originals, all JPEG 1220×2712):
 Acceptance: both open examples expose only the descend target; the locked example exposes no descend target and waits. Background, title, description and monster portraits may vary without changing the state. Unknown or low-confidence frames remain fail-safe.
 
 No cloud inference, image upload, OpenCV dependency or fixed phone-resolution assumption is introduced.
+
+## Live-capture degraded-anchor recovery checkpoint — 2026-12-18
+
+- RED evidence: commit `8dfde31e5fb5be2a61d2ff70e8346258cf4223cc`, CI #1195/#1196; the new test failed with the expected menu-ambiguous assertion while the remaining 240/241 Android tests passed. Exact observed scores: title 0.0726, panel 0.9865, descend 0.7603, Back 1.0.
+- Root cause: the descend score floor of 0.90 rejected a partially degraded button despite three aligned anchors and confirmed title evidence.
+- GREEN implementation: add a separate degraded-open path with panel >=0.82, descend >=0.70, Back >=0.90, confirmed title, shared transform, and open-vs-locked template comparison. Locked recognition runs first. Emit confidence 0.93 for this path.
+- Negative guard: if Back anchor is missing, recognition stays uncertain and policy waits; no DESCEND_DUNGEON target.
+- Exact-head CI pending. No APK/device/game verification.

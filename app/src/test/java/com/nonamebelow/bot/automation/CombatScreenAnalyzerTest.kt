@@ -370,6 +370,23 @@ class CombatScreenAnalyzerTest {
     }
 
     @Test
+    fun degradedOpenMenuDoesNotAuthorizeDescendWhenBackAnchorIsMissing() = runBlocking {
+        val frame = canonicalReferenceFrame("Вход в подземелье.jpg")
+        fillRegion(frame, 78f / 691f, 1460f / 1536f, 616f / 691f, 1485f / 1536f, 0, 0, 0)
+
+        val recognition = analyzer.analyze(frame)
+        assertEquals(
+            CombatVisualState.DUNGEON_ENTRY_MENU_UNCERTAIN,
+            recognition.state,
+            recognition.diagnostics ?: "No entry-menu diagnostics returned",
+        )
+        val observation = DungeonScreenRecognizer().recognize(frame)
+        assertEquals(GameState.UNKNOWN, observation.state)
+        assertTrue(observation.targets.isEmpty())
+        assertTrue(GameAutomationPolicy().decide(observation) is BotCommand.Wait)
+    }
+
+    @Test
     fun russianOcrResolvesAmbiguousEntryMenuOnlyWithMatchingGeometry() = runBlocking {
         val frame = canonicalReferenceFrame("Вход в подземелье.jpg")
         makeEntryMenuAmbiguous(frame)

@@ -47,3 +47,8 @@ No OpenCV, OCR, cloud service, external frame transfer or new runtime dependency
 3. Existing open, locked, gold-only false-positive, HOME, loading, combat and floor-map regression tests pass.
 4. Push and PR CI pass for the exact source commit; any APK must be built from that tested commit.
 5. Open/locked behavior is then checked on a physical Android device and in the game. CI alone is not device/game verification.
+
+
+## Live-capture degraded-anchor recovery — 2026-12-18
+
+The strict open-menu matcher remains preferred. A bounded recovery is permitted only when title evidence is confirmed, panel score is at least 0.82, Back score at least 0.90, descend score at least 0.70, all three anchors share an aligned scale/translation, and open panel/action matches are no weaker than their locked variants. The locked-menu classifier runs first and cannot be upgraded by this path. Missing any required anchor remains UNKNOWN with no action target. Degraded recognition emits 0.93 confidence rather than the normal 0.96.
