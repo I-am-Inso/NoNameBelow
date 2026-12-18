@@ -1,3 +1,18 @@
+## Актуальная контрольная точка — 2026-12-18 (gold minimap exit-bar investigation)
+
+- **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 remains OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. Neither PR was merged, closed or retargeted.
+- **User evidence:** enlarged minimap screenshot shows two short gold bars at room/corridor boundaries, one horizontal and one vertical. They are plausible closed-exit indicators. The uploaded image is an enlarged/cropped view; its dimensions and absolute pixel coordinates are not native-screen calibration data.
+- **Visual analysis:** the gold cores look approximately 3:1 in aspect ratio in the enlarged crop. Nearby confounders include a glowing round player glyph, a larger hollow room outline, hatch stripes and corridor edges. These observations are descriptive only; no production thresholds have been calibrated.
+- **Code audit:** `MinimapFrameAnalyzer` still produces only WALKABLE/UNKNOWN cells and selects the largest plausible gold/violet connected component as the player. The existing 10 minimap reference fixtures are generated from full-resolution originals by `app/build.gradle.kts`; no manually reviewed passage-marker annotation manifest exists. The live BFS/action engine has no passage-marker candidate input.
+- **Architecture:** new proposed spec `docs/superpowers/specs/2026-12-18-minimap-closed-passage-marker-design.md`, implementation plan `docs/superpowers/plans/2026-12-18-minimap-closed-passage-marker.md`, and proposed ADR-012 `docs/adr/ADR-012-minimap-closed-passage-markers.md`. Treat markers as semantic candidates, not WALKABLE/BLOCKED cells. Horizontal and vertical orientations must be supported; no classification as ordinary/key-locked from the bar alone.
+- **Safety boundary:** no live tap behavior changed. The detector must remain offline/diagnostic until all ten native-resolution minimap references have positive/negative annotations and hard-negative tests. A candidate must be linked to a reachable confirmed corridor in the same frame; ambiguous candidates produce no action. Later live integration requires a separate test-first change and post-tap map-reveal verification.
+- **Commits:** spec `1facdbcf904e0f51c6a9492b5a58cbb5271674e0`; plan `b964c8d4c4e6001cd9a8ebbf7dd383ca936f72d2`; ADR `3f9e509894e8ccb09a3527fc8bfbb3b58b3e5ce0`. Roadmap update follows.
+- **Baseline CI / APK:** prior exact HEAD `3d9abfec449318fc3ab93d5b216ad345d6c3ba02` passed CI #1240 (run `50267869292`) and published pre-release `ci-build-1240-1`, SHA-256 `ac785d142218cf06361604773156cc6802439f562ed89c7476f0eb3c6a1483f3`. That APK predates ADR-012 and contains no passage-marker detection.
+- **Device/game:** no new APK, phone test or in-game test for this proposal. Current minimap click behavior remains unchanged and unverified on device.
+- **Next:** inspect and annotate all native-resolution minimap references; add generated test-only ROI fixtures and a diagnostic-only candidate detector with RED/ GREEN tests. Do not enable marker taps until dataset precision and coordinate mapping are demonstrated. Do not merge PR #9/#10 without explicit approval.
+
+---
+
 ## Актуальная контрольная точка — 2026-12-18 (false HOME and degraded dungeon-entry recovery)
 
 - **Repository / branch / PR:** `I-am-Inso/NoNameBelow`; `fix/dungeon-entry-loading-and-overlay-safety`; PR #10 OPEN/DRAFT, stacked on PR #9 OPEN/DRAFT. Neither PR was merged, closed or retargeted.
