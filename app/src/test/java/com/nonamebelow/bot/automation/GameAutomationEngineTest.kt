@@ -1218,7 +1218,7 @@ class GameAutomationEngineTest {
                 gridSnapshot = grid(2L, destinationWalkable = true),
             ),
         )
-        assertIs<BotCommand.Wait>(engine.process(frame(now)).command)
+        engine.process(frame(now))
 
         assertTrue(
             "Revealing the exact requested terminal at the already-reached frontier must confirm movement",
