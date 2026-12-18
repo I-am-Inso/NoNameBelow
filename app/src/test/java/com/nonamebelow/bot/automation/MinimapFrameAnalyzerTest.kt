@@ -4,6 +4,7 @@ import com.nonamebelow.bot.platform.ScreenFrame
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -64,6 +65,45 @@ class MinimapFrameAnalyzerTest {
 
         assertTrue(replanned.routeProposal?.minimapDestination != deferred)
         assertEquals(MinimapCellClass.UNKNOWN, replanned.grid.classAt(deferred))
+    }
+
+
+    @Test
+    fun elongatedGoldPassageBarCannotReplaceTheCompactPlayerMarker() {
+        val base = syntheticDungeonFrame(1220, 2712)
+        val withPassageBar = addGoldComponent(base, 175, 2080, 199, 2086)
+
+        val result = MinimapFrameAnalyzer().analyze(withPassageBar)
+
+        assertEquals(GridPoint(22, 23), result.playerCell)
+    }
+
+    @Test
+    fun twoEquallyPlausibleGoldGlyphsDoNotProduceAnArbitraryPlayerPosition() {
+        val base = syntheticDungeonFrame(1220, 2712)
+        val ambiguous = addGoldComponent(base, 180, 2080, 186, 2086)
+
+        val result = MinimapFrameAnalyzer().analyze(ambiguous)
+
+        assertNull("Ambiguous minimap glyphs must not authorize movement", result.playerCell)
+        assertNull(result.routeProposal)
+    }
+
+    private fun addGoldComponent(
+        frame: ScreenFrame,
+        left: Int,
+        top: Int,
+        right: Int,
+        bottom: Int,
+    ): ScreenFrame {
+        val pixels = frame.pixels.copyOf()
+        for (y in top until bottom) for (x in left until right) {
+            val offset = (y * frame.width + x) * ScreenFrame.BYTES_PER_PIXEL
+            pixels[offset] = 240.toByte()
+            pixels[offset + 1] = 220.toByte()
+            pixels[offset + 2] = 160.toByte()
+        }
+        return ScreenFrame(frame.width, frame.height, frame.capturedAtMillis, pixels)
     }
 
     private fun syntheticDungeonFrame(
