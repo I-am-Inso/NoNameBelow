@@ -111,9 +111,9 @@ sealed interface BotCommand {
         val verifyIntermediateProgress: Boolean = false,
         /** Last known frontier used only to measure intermediate progress, never as successful arrival. */
         val progressAnchorPlayerCell: GridPoint? = null,
+        val semanticNodeId: String? = null,
         /** Frontier cell used only to confirm exact UNKNOWN-terminal reveal; distinct from movement progress. */
         val frontierRevealPlayerCell: GridPoint? = null,
-        val semanticNodeId: String? = null,
     ) : BotCommand
 
     data class Wait(val reason: String) : BotCommand
