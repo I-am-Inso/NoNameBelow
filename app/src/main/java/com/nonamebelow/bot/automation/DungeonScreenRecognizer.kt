@@ -46,6 +46,7 @@ class DungeonScreenRecognizer(
         lastSemanticAnalysisAtMillis = Long.MIN_VALUE
         previousPlayerCell = null
         stablePlayerFrames = 0
+        playerPositionContinuityGuard.reset()
         visitedCells.clear()
         frontierObjectiveTracker.reset()
     }
@@ -74,6 +75,7 @@ class DungeonScreenRecognizer(
 
     private var previousPlayerCell: GridPoint? = null
     private var stablePlayerFrames = 0
+    private val playerPositionContinuityGuard = PlayerPositionContinuityGuard()
     private val visitedCells = linkedSetOf<GridPoint>()
     private val frontierObjectiveTracker = FrontierObjectiveTracker()
 
@@ -239,7 +241,10 @@ class DungeonScreenRecognizer(
             )
         } catch (_: IllegalArgumentException) { null }
         val cell = minimap?.playerCell
-        if (cell == null) {
+        val continuity = cell?.let { playerPositionContinuityGuard.evaluate(it, frame.capturedAtMillis) }
+        if (cell == null || continuity?.accepted != true) {
+            // Keep the last confirmed anchor when a candidate is implausible. A static
+            // decorative glyph must not replace the player position after two frames.
             previousPlayerCell = null
             stablePlayerFrames = 0
         } else if (cell == previousPlayerCell) {
@@ -249,7 +254,14 @@ class DungeonScreenRecognizer(
             stablePlayerFrames = 1
         }
 
-        if (stablePlayerFrames >= REQUIRED_STABLE_PLAYER_FRAMES && cell != null) visitedCells.add(cell)
+        if (stablePlayerFrames >= REQUIRED_STABLE_PLAYER_FRAMES && cell != null) {
+            if (playerPositionContinuityGuard.confirm(cell, frame.capturedAtMillis)) {
+                visitedCells.add(cell)
+            } else {
+                previousPlayerCell = null
+                stablePlayerFrames = 0
+            }
+        }
 
         val proposal = if (stablePlayerFrames >= REQUIRED_STABLE_PLAYER_FRAMES &&
             minimap != null && minimap.walkableCellCount >= MINIMUM_WALKABLE_CELLS
@@ -326,6 +338,13 @@ class DungeonScreenRecognizer(
                     append("home-candidate-suppressed badge=${features.floorBadgeTextLikeRatio} minimapGold=${features.minimapGoldRatio} hudGold=${features.hudGoldRatio} ")
                 }
                 append("minimap-player=${minimap?.playerCell} markerCandidates=${minimap?.playerMarkerCandidateCount ?: 0} markerAmbiguous=${minimap?.playerMarkerAmbiguous ?: false}")
+                continuity?.takeIf { !it.accepted }?.let { rejected ->
+                    append(
+                        " player-cell-rejected from=${rejected.previousCell} to=${cell}" +
+                            " jump=${rejected.displacementCells} max=${rejected.maximumAllowedCells}" +
+                            " ageMs=${rejected.elapsedMillis}"
+                    )
+                }
             },
         )
     }
