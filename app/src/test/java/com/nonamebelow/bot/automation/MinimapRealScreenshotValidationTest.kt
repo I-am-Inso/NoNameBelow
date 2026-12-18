@@ -43,6 +43,8 @@ class MinimapRealScreenshotValidationTest {
             report += reference.name + ": player=" + player +
                 ", expected=" + reference.player +
                 ", confidence=" + analysis.playerConfidence +
+                ", markerCandidates=" + analysis.playerMarkerCandidateCount +
+                ", markerAmbiguous=" + analysis.playerMarkerAmbiguous +
                 ", walkable=" + analysis.walkableCellCount +
                 ", routeLength=" + (route?.path?.size ?: 0)
 

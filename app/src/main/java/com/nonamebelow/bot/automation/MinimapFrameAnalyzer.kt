@@ -198,6 +198,13 @@ class MinimapFrameAnalyzer(
             val boxHeight = maxY - minY + 1
             if (componentArea !in MIN_MARKER_AREA..MAX_MARKER_AREA) continue
             if (boxWidth > MAX_MARKER_EDGE || boxHeight > MAX_MARKER_EDGE) continue
+            // The minimap compass is mounted on the top frame and can look like a
+            // second gold player glyph. Ignore frame-mounted UI markers before ranking.
+            if (minX < MIN_MARKER_BORDER_MARGIN_PIXELS ||
+                minY < MIN_MARKER_BORDER_MARGIN_PIXELS ||
+                maxX >= region.width - MIN_MARKER_BORDER_MARGIN_PIXELS ||
+                maxY >= region.height - MIN_MARKER_BORDER_MARGIN_PIXELS
+            ) continue
             // Closed-passage bars are elongated; the player glyph is compact.
             val aspectRatio = maxOf(boxWidth, boxHeight).toFloat() / minOf(boxWidth, boxHeight)
             if (aspectRatio > MAX_MARKER_ASPECT_RATIO) continue
@@ -274,6 +281,7 @@ class MinimapFrameAnalyzer(
         private const val MIN_MARKER_AREA = 8
         private const val MAX_MARKER_AREA = 2_000
         private const val MAX_MARKER_EDGE = 100
+        private const val MIN_MARKER_BORDER_MARGIN_PIXELS = 18
         private const val MAX_MARKER_ASPECT_RATIO = 2.0f
         private const val MIN_MARKER_FILL_RATIO = 0.12f
         private const val AMBIGUOUS_MARKER_AREA_RATIO = 0.80f

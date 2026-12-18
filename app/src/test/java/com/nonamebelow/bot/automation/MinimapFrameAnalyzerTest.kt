@@ -80,6 +80,19 @@ class MinimapFrameAnalyzerTest {
         assertEquals(false, result.playerMarkerAmbiguous)
     }
 
+
+    @Test
+    fun goldCompassOnTopMinimapBorderDoesNotCompeteWithPlayerMarker() {
+        val base = syntheticDungeonFrame(1220, 2712)
+        val withCompass = addGoldComponent(base, 170, 1992, 176, 1998)
+
+        val result = MinimapFrameAnalyzer().analyze(withCompass)
+
+        assertEquals(GridPoint(22, 22), result.playerCell)
+        assertEquals(1, result.playerMarkerCandidateCount)
+        assertFalse(result.playerMarkerAmbiguous)
+    }
+
     @Test
     fun twoEquallyPlausibleGoldGlyphsDoNotProduceAnArbitraryPlayerPosition() {
         val base = syntheticDungeonFrame(1220, 2712)
