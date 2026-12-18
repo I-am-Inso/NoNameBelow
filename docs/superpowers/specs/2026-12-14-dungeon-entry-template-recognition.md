@@ -51,4 +51,12 @@ No OpenCV, OCR, cloud service, external frame transfer or new runtime dependency
 
 ## Live-capture degraded-anchor recovery — 2026-12-18
 
-The strict open-menu matcher remains preferred. A bounded recovery is permitted only when title evidence is confirmed, panel score is at least 0.82, Back score at least 0.90, descend score at least 0.70, all three anchors share an aligned scale/translation, and open panel/action matches are no weaker than their locked variants. The locked-menu classifier runs first and cannot be upgraded by this path. Missing any required anchor remains UNKNOWN with no action target. Degraded recognition emits 0.93 confidence rather than the normal 0.96.
+The strict open-menu matcher remains preferred. A bounded recovery is permitted only when title evidence is confirmed, panel score is at least 0.75, Back score at least 0.90, descend score at least 0.70, all three anchors share an aligned scale/translation, and open panel/action scores exceed their locked counterparts by at least 0.30/0.18. This path also requires confirmed title evidence; the strict path remains preferred. The locked-menu classifier runs first and cannot be upgraded by this path. Missing any required anchor remains UNKNOWN with no action target. Degraded recognition emits 0.93 confidence rather than the normal 0.96.
+
+
+## Live-capture regression correction — 2026-12-18
+
+- The production capture scored open panel 0.788, descend 0.808 and Back 0.926; the locked counterparts scored 0.231 and 0.514. The former 0.82 panel floor rejected this clearly open, aligned menu.
+- The degraded path now uses panel >= 0.75 plus the independent open-vs-locked margins, confirmed title, descend and Back floors, and shared geometry. Locked-menu recognition remains first and authoritative.
+- Regression test uses a degraded open-panel score of approximately 0.7585 while retaining aligned action/Back anchors; the no-Back negative remains fail-closed.
+- Implementation commit `b857260d6d927807fe4a086e21fbbfaf8e91c91a`; exact-head PR CI #1239 PASS. APK and phone/game verification are separate and were not performed for this app-code commit.

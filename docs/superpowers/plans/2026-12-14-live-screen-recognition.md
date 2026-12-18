@@ -90,3 +90,13 @@
 - Push #557 and PR #558: PASS for `8422a402e7f8989e1984897d5eadbd33a2defdf8`.
 - APK build/release: skipped intentionally; no APK artifact was published for this source commit.
 - Phone/game: not tested. Keep PR #10 OPEN/DRAFT.
+
+
+## HOME false-positive regression guard — 2026-12-18
+
+- [x] Reproduce a dungeon HUD frame with gold patches matching both HOME button ROIs; confirm the old recognizer incorrectly returns HOME.
+- [x] Evaluate complete floor-map evidence before HOME and veto HOME when floor badge, minimap or HUD gold evidence is present.
+- [x] Fail closed to UNKNOWN when only partial conflicting dungeon evidence exists; do not issue the HOME tap.
+- [x] Add suppressed-candidate diagnostics and verify genuine HOME fixtures retain their existing target.
+- [x] Exact-head PR CI #1239 for `b857260d6d927807fe4a086e21fbbfaf8e91c91a`: Kotlin Core Checks and Android Unit Tests PASS.
+- [ ] Physical-device/game verification: pending.

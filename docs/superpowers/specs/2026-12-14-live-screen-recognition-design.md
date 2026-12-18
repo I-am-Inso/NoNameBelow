@@ -71,3 +71,12 @@ Kotlin/Android, package com.nonamebelow.bot; MediaProjection + AccessibilityServ
 - Push CI [#557](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49313510604) and PR CI [#558](https://github.com/I-am-Inso/NoNameBelowBot/actions/runs/49313522103): PASS for source commit `8422a402e7f8989e1984897d5eadbd33a2defdf8`.
 - Kotlin core checks and the full Android unit-test suite passed. The debug APK build and release steps were skipped by the `[no-apk]` policy.
 - Physical-device and in-game verification remain pending.
+
+
+## HOME false-positive regression guard — 2026-12-18
+
+- A HOME color candidate is no longer sufficient when any independent dungeon HUD cue is present (floor badge, minimap gold, or HUD gold). If the complete floor-map signature is present, FLOOR_MAP wins; if only partial conflicting evidence exists, the frame remains UNKNOWN rather than authorizing the HOME tap.
+- This prevents decorative gold regions in dungeon gameplay from resetting floor-local navigation memory and dispatching the fixed HOME-entry coordinate.
+- The recognizer records a compact `home-candidate-suppressed` diagnostic with the relevant ratios when this conflict occurs.
+- Test-first RED: `homeColoredDecorationsCannotOverrideRecognizedDungeonAnchors` failed on commit `7c20019`; exact implementation `b857260d6d927807fe4a086e21fbbfaf8e91c91a` passed exact-head PR CI #1239.
+- Device/game verification remains pending.

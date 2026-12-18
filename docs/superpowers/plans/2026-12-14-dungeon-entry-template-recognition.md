@@ -29,3 +29,12 @@ No cloud inference, image upload, OpenCV dependency or fixed phone-resolution as
 - GREEN implementation: add a separate degraded-open path with panel >=0.82, descend >=0.70, Back >=0.90, confirmed title, shared transform, and open-vs-locked template comparison. Locked recognition runs first. Emit confidence 0.93 for this path.
 - Negative guard: if Back anchor is missing, recognition stays uncertain and policy waits; no DESCEND_DUNGEON target.
 - Exact-head CI pending. No APK/device/game verification.
+
+
+## Live-capture regression correction — 2026-12-18
+
+- [x] Add a regression with a degraded open panel (~0.7585) while action and Back anchors remain strong and aligned; verify it fails UNKNOWN before the fix.
+- [x] Preserve the locked-menu-first guard and missing-Back negative.
+- [x] Add a degraded-open gate requiring title, panel >= 0.75, descend >= 0.70, Back >= 0.90, common transform, and open-over-locked score margins >= 0.30/0.18.
+- [x] Exact-head PR CI #1239 on `b857260d6d927807fe4a086e21fbbfaf8e91c91a`: Kotlin Core Checks and Android Unit Tests PASS.
+- [ ] Physical-device/game verification: pending; no APK was built for the app-code commit.
